@@ -1,0 +1,143 @@
+import json
+
+import pytest
+from fakes import legion_go, put
+from steamy import settings as cfg, system
+from steamy.power import HeatCap, Power
+
+GPU = "/sys/class/drm/card0/device/power_dpm_force_performance_level"
+GOV = "/sys/devices/system/cpu/cpu1/cpufreq/scaling_governor"
+
+
+@pytest.fixture
+def go(tmp_path):
+    s = legion_go(tmp_path / "root")
+    return s, Power(s, str(tmp_path / "originals.json"), delay=0)
+
+
+def only(*parts):
+    return lambda p: p in parts
+
+
+def test_tdp_is_applied_and_put_back(go):
+    s, p = go
+    prof = dict(p.current_profile(), tdp=40)
+    assert p.apply(prof, only("tdp"))
+    assert p.mode() == "custom"
+    assert p.rails() == {"ppt_pl3_fppt": 40, "ppt_pl2_sppt": 35, "ppt_pl1_spl": 30}
+    assert p.restore("tdp") and p.mode() == "balanced"
+
+
+def test_custom_mode_original_gets_its_watts_back(tmp_path):
+    s = legion_go(tmp_path / "root", mode="custom")
+    p = Power(s, str(tmp_path / "o.json"), delay=0)
+    before = p.rails()
+    p.apply(dict(p.current_profile(), tdp=8), only("tdp"))
+    p.restore("tdp")
+    assert p.mode() == "custom" and p.rails() == before
+
+
+def test_disabled_parts_are_never_written(go):
+    s, p = go
+    p.apply(dict(p.current_profile(), tdp=8, gpuMode="BATTERY", powerGovernor="performance"), only())
+    assert s.writes == []
+
+
+def test_current_profile_changes_nothing_but_the_mode(go):
+    s, p = go
+    p.apply(p.current_profile(), only("gpu", "cpu"))
+    assert p.gpu_level() == "auto" and p.cpu_state()["powerGovernor"] == "powersave"
+
+
+def test_gpu_and_cpu_round_trip(go):
+    s, p = go
+    p.apply(dict(p.current_profile(), gpuMode="BATTERY", smt=False, cpuBoost=False,
+                 powerGovernor="performance"), only("gpu", "cpu"))
+    assert s.read(GPU) == "low" and s.read(GOV) == "performance" and not p.cpu_state()["smt"]
+    p.restore("gpu"), p.restore("cpu")
+    assert s.read(GPU) == "auto" and s.read(GOV) == "powersave"
+    assert p.cpu_state()["smt"] and p.cpu_state()["cpuBoost"] and p.originals == {}
+
+
+def test_originals_survive_a_crash_but_not_a_reboot(go, tmp_path):
+    s, p = go
+    p.apply(dict(p.current_profile(), tdp=8, gpuMode="BATTERY"), only("tdp", "gpu"))
+    p2 = Power(s, p.path, delay=0)
+    p2.apply(dict(p.current_profile(), tdp=9), only("tdp"))
+    assert p2.originals["tdp"]["mode"] == "balanced" and p2.originals["gpu"]["level"] == "auto"
+    put(tmp_path / "root", "/proc/sys/kernel/random/boot_id", "boot-2")
+    assert set(Power(s, p.path).originals) == {"tdp"}
+
+
+def test_charge_limit(go):
+    s, p = go
+    assert p.charge_type() == "Standard"
+    p.limit_charge()
+    assert p.charge_type() == "Long_Life"
+    p.restore("charge")
+    assert p.charge_type() == "Standard"
+
+
+def test_missing_kernel_driver_is_a_failure_not_a_crash(tmp_path):
+    s = legion_go(tmp_path / "root")
+    s.glob = lambda pattern: []
+    p = Power(s, str(tmp_path / "o.json"), delay=0)
+    assert p.set_tdp(10) is False and p.set_gpu({}) is False and s.writes == []
+
+
+def test_heat_cap():
+    h, cap = HeatCap(), None
+    for t in range(1, 302):
+        cap = h.tick(t, 89, 88, 300, 25)
+    assert cap == 22
+    for t in range(302, 620):
+        cap = h.tick(t, 70, 88, 300, 25)
+    assert cap is None
+    for t in range(1000, 1007):
+        cap = h.tick(t, 93, 88, 300, 25)
+    assert cap == 22
+    for t in range(1007, 9000):
+        cap = h.tick(t, 93, 88, 300, 25)
+    assert cap == HeatCap.FLOOR_W
+
+
+def test_settings_start_off_and_reject_junk():
+    d = cfg.clean(None)
+    assert not any(d[k] for k in ("fan_enabled", "gpu_enabled", "cpu_enabled", "charge_limit", "heat_cap_enabled"))
+    assert d["power_owner"] == "steamos"
+    assert cfg.clean({"steps": "x", "preset": "silenziosa", "alert_temp": 500, "profiles": {"a": 1}}) == dict(d, alert_temp=95)
+    d["steps"].append(1)
+    assert len(cfg.DEFAULTS["steps"]) == 6
+
+
+def test_import(go, tmp_path):
+    _, p = go
+    root = tmp_path / "settings"
+    for name, data in {
+        "Legion of Fans": {"preset": "silenziosa", "steps": [15, 25, 45, 75, 100, 100], "enabled": True, "tdp_enabled": True,
+                           "tdp_profiles": {"default": {"tdp": 10, "powerGovernor": "performance"}, "730": {"tdp": 25, "gpuMode": "?"}}},
+        "SimpleDeckyTDP": {"enableTdpProfiles": True, "tdpProfiles": {
+            "default": {"tdp": 12, "smt": False, "powerControls": {"amd-pstate-epp": {"powerGovernor": "powersave", "epp": "power"}}}}},
+    }.items():
+        (root / name).mkdir(parents=True)
+        (root / name / "settings.json").write_text(json.dumps(data))
+    s = cfg.clean(None)
+    assert cfg.import_sources(str(root)) == ["Legion of Fans", "SimpleDeckyTDP"]
+    assert cfg.import_old(s, str(root), "Legion of Fans", p.current_profile()) == 2
+    assert s["preset"] == "quiet" and s["profiles"]["730"]["gpuMode"] == "BALANCE"
+    assert s["profiles"]["default"]["powerGovernor"] == "powersave"
+    assert cfg.import_old(s, str(root), "SimpleDeckyTDP", p.current_profile()) == 1
+    assert s["profiles"]["default"]["epp"] == "power" and s["profiles"]["default"]["tdp"] == 12
+    assert not s["fan_enabled"] and s["power_owner"] == "steamos"
+
+
+def test_conflicts(go, tmp_path):
+    s, _ = go
+    home = tmp_path / "homebrew"
+    for n in ("SimpleDeckyTDP", "Legion of Fans", "LegionGoRemapper"):
+        (home / "plugins" / n).mkdir(parents=True)
+        (home / "plugins" / n / "plugin.json").write_text(json.dumps({"name": n}))
+    (home / "settings").mkdir()
+    (home / "settings" / "loader.json").write_text(json.dumps({"disabled_plugins": ["Legion of Fans"]}))
+    put(tmp_path / "root", "/proc/77/comm", "hhd")
+    assert [c["name"] for c in system.conflicts(s, str(home))] == ["SimpleDeckyTDP", "Handheld Daemon"]

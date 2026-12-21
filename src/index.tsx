@@ -1,0 +1,377 @@
+import { ButtonItem, DropdownItem, PanelSection, Router, staticClasses } from "@decky/ui";
+import { addEventListener, definePlugin, removeEventListener, toaster } from "@decky/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaFan, FaStethoscope } from "react-icons/fa";
+import { api, type HistoryPoint, type State } from "./api";
+import { CurveChart, HistoryChart, tempColor } from "./charts";
+import { PowerSection, profileName } from "./power";
+import { fanVerdict, probeVerdict, T } from "./strings";
+import { ACCENT, Styles } from "./styles";
+import { FanIcon, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
+
+const PRESETS = ["quiet", "balanced", "cool", "max", "auto", "custom"];
+const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v)}°`);
+const watts = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)} W`);
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** Moving one point drags its neighbours, so the curve can never go down. */
+function moveStep(steps: number[], index: number, value: number) {
+  return steps.map((v, i) => (i === steps.length - 1 ? 100 : i === index ? value : i > index ? Math.max(v, value) : Math.min(v, value)));
+}
+
+function FanControls({ state, act }: { state: State; act: Act }) {
+  const { fan, settings: s } = state;
+  const inGame = s.per_game && state.game.appid;
+  const gameChoice = inGame && state.power.has_game_profile ? (state.power.profile.fan ?? "") : "";
+  const presetOptions = PRESETS.map((k) => ({ data: k, label: T.fan.presets[k] }));
+  return (
+    <>
+      <Toggle
+        label={T.fan.control}
+        help={s.fan_enabled ? T.fan.controlOn(fan.guard_temp) : T.fan.controlOff}
+        on={s.fan_enabled}
+        disabled={!state.ec_ok}
+        set={(v) => act(api.setSetting("fan_enabled", v))}
+      />
+      {fan.gave_up && s.fan_enabled && (
+        <Row>
+          <ButtonItem layout="below" onClick={() => act(api.retryFan())}>
+            {T.fan.retry}
+          </ButtonItem>
+        </Row>
+      )}
+      <Row>
+        <DropdownItem
+          label={T.fan.preset}
+          layout="below"
+          description={T.fan.presetHelp[s.preset]}
+          rgOptions={presetOptions}
+          selectedOption={s.preset}
+          onChange={(o) => act(api.setFanPreset(o.data, false))}
+        />
+      </Row>
+      {inGame && (
+        <Row>
+          <DropdownItem
+            label={T.fan.presetGame(T.power.game(state.game.name))}
+            layout="below"
+            rgOptions={[{ data: "", label: T.fan.sameAsUsual }, ...presetOptions]}
+            selectedOption={gameChoice}
+            onChange={(o) => act(api.setFanPreset(o.data, true))}
+          />
+        </Row>
+      )}
+      <Section id="curve" icon={<FaFan />} title={T.fan.curve} hint={fan.requested != null ? `${fan.requested}%` : undefined}>
+        <Row>
+          <div className="sl-card">
+            <CurveChart
+              stepTemps={fan.step_temps}
+              steps={fan.choice === "custom" ? s.steps : (fan.presets[fan.choice] ?? fan.presets.cool)}
+              temp={state.sensors.control_temp}
+              duty={fan.requested}
+              auto={fan.choice === "auto"}
+            />
+          </div>
+        </Row>
+        {s.preset === "custom" &&
+          fan.step_temps.map((t, i) => (
+            <Slide
+              key={t}
+              label={(v) => `${t}°C: ${v}%`}
+              help={i === fan.step_temps.length - 1 ? T.fan.locked : undefined}
+              value={s.steps[i]}
+              min={0}
+              max={100}
+              step={5}
+              disabled={i === fan.step_temps.length - 1}
+              save={(v) => act(api.setSteps(moveStep(s.steps, i, v)))}
+            />
+          ))}
+      </Section>
+    </>
+  );
+}
+
+function BatterySection({ state, act }: { state: State; act: Act }) {
+  const B = T.battery;
+  const { settings: s, sensors: x, power } = state;
+  const flow = !x.battery_w ? B.idle : x.battery_w > 0 ? B.charging(x.battery_w) : B.using(x.battery_w);
+  return (
+    <>
+      <Row>
+        <div className="sl-card sl-kv">
+          <span>{B.level}</span>
+          <span>
+            {x.battery_pct ?? "–"}%, {flow}
+          </span>
+        </div>
+      </Row>
+      {power.charge_supported && (
+        <Toggle
+          label={B.limit}
+          help={!s.charge_limit && power.charge_type === "Long_Life" ? B.limitAlready : B.limitHelp}
+          on={s.charge_limit}
+          disabled={!state.supported}
+          set={(v) => act(api.setSetting("charge_limit", v))}
+        />
+      )}
+      <Toggle label={B.alert} help={B.alertHelp} on={s.alert_enabled} set={(v) => act(api.setSetting("alert_enabled", v))} />
+      {s.alert_enabled && (
+        <Slide label={B.alertTemp} value={s.alert_temp} min={70} max={95} save={(v) => act(api.setSetting("alert_temp", v))} />
+      )}
+    </>
+  );
+}
+
+function HelpSection({ state, act }: { state: State; act: Act }) {
+  const H = T.help;
+  const [note, setNote] = useState<string | null>(null);
+  const { fan, info } = state;
+  const say = (p: Promise<string | null>) => act(p.then(setNote, () => setNote(H.reportFailed)));
+  return (
+    <>
+      {fan.probe && !fan.probing && (
+        <Row>
+          <VerdictBox v={probeVerdict(fan.probe)} />
+        </Row>
+      )}
+      <Row>
+        <ButtonItem
+          layout="below"
+          description={fan.probing ? H.checking : H.checkHelp}
+          disabled={!state.ec_ok}
+          onClick={() =>
+            fan.probing ? act(api.stopFanCheck()) : say(api.startFanCheck().then((r) => H.checkStart[r] ?? null))
+          }
+        >
+          {fan.probing ? H.checkStop : H.check}
+        </ButtonItem>
+      </Row>
+      <Row>
+        <ButtonItem layout="below" description={H.reportHelp} onClick={() => say(api.saveReport().then(H.reportSaved))}>
+          {H.report}
+        </ButtonItem>
+      </Row>
+      {note && <Note>{note}</Note>}
+      {state.full_speed != null && (
+        <Toggle label={H.override} help={H.overrideHelp} on={state.full_speed} set={(v) => act(api.setFullSpeed(v))} />
+      )}
+      {state.import_sources.map((src) => (
+        <Row key={src}>
+          <ButtonItem layout="below" description={H.importHelp} onClick={() => say(api.importSettings(src).then(H.imported))}>
+            {H.import(src)}
+          </ButtonItem>
+        </Row>
+      ))}
+      <Row>
+        <div className="sl-card" style={{ marginTop: 8 }}>
+          <div className="sl-metric-label" style={{ marginBottom: 6 }}>{H.lightTitle}</div>
+          {H.lights.map(([color, text]) => (
+            <div key={text} className="sl-note">
+              <span className="sl-dot" style={{ background: color }} />
+              {text}
+            </div>
+          ))}
+        </div>
+      </Row>
+      <Row>
+        <div className="sl-card sl-kv" style={{ marginTop: 8 }}>
+          <span>{H.info.bios}</span>
+          <span>{info.bios ?? "–"}</span>
+          <span>{H.info.mode}</span>
+          <span>{state.mode ?? "–"}</span>
+          <span>{H.info.lost}</span>
+          <span>{fan.reasserts}</span>
+        </div>
+      </Row>
+      <Note>
+        {H.info.os}: {info.os ?? "–"}
+        <br />
+        {H.info.kernel}: {info.kernel}
+      </Note>
+    </>
+  );
+}
+
+function Content() {
+  const [state, setState] = useState<State | null>(null);
+  const [history, setHistory] = useState<HistoryPoint[]>([]);
+  const tick = useRef(0);
+  const refresh = useCallback(async () => {
+    try {
+      setState(await api.getState());
+      if (tick.current++ % 2 === 0) setHistory(await api.getHistory());
+    } catch (e) {
+      console.error("Steamy Legion: refresh failed", e);
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(refresh, 1000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+  const act: Act = async (p) => {
+    try {
+      await p;
+    } catch (e) {
+      console.error("Steamy Legion: action failed", e);
+    }
+    await refresh();
+  };
+
+  if (!state) {
+    return (
+      <div className="sl">
+        <Styles />
+        <PanelSection>
+          <Note>{T.loading}</Note>
+        </PanelSection>
+      </div>
+    );
+  }
+  const { sensors: x, settings: s, stats: st, fan } = state;
+  const M = T.metrics;
+  return (
+    <div className="sl">
+      <Styles />
+      <PanelSection>
+        {!state.supported && <Note warn>{T.unsupported(state.info.model)}</Note>}
+        {state.supported && !state.ec_ok && <Note warn>{T.ecMissing}</Note>}
+        <Row>
+          <div className="sl-card sl-hero">
+            {state.ec_ok && <VerdictBox v={fanVerdict(fan, state.rpm, state.mode)} />}
+            {state.full_speed && <VerdictBox v={{ tone: "bad", text: T.help.overrideOn }} />}
+            <div className="sl-row3">
+              <Mini label={M.cpu} value={deg(x.cpu_c)} color={tempColor(x.cpu_c)} sub={x.cpu_mhz ? `${(x.cpu_mhz / 1000).toFixed(1)} GHz` : undefined} />
+              <Mini label={M.gpu} value={deg(x.gpu_c)} color={tempColor(x.gpu_c)} />
+              <Mini label={M.board} value={deg(x.board_c)} color={tempColor(x.board_c)} sub={`${M.ssd} ${deg(x.nvme_c)}`} />
+            </div>
+            <div className="sl-row3" style={{ gridTemplateColumns: "1fr 1fr" }}>
+              <Mini
+                label={M.fan}
+                value={
+                  <>
+                    <FanIcon rpm={state.rpm} size={12} /> {state.rpm == null ? "–" : `${state.rpm.toLocaleString("en-US")} RPM`}
+                  </>
+                }
+                sub={fan.requested != null ? `${M.asked} ${fan.requested}%` : undefined}
+              />
+              <Mini label={M.power} value={watts(x.apu_w)} sub={`${M.limit} ${state.power.rails.ppt_pl1_spl ?? "–"} W`} />
+            </div>
+          </div>
+        </Row>
+        {state.conflicts.map((c) => (
+          <Note key={c.name} warn>
+            {T.conflict(c.name, c.controls)}
+          </Note>
+        ))}
+        {fan.foreign_table && <Note warn>{T.foreignTable}</Note>}
+
+        <FanControls state={state} act={act} />
+
+        <Section id="power" icon={<FaBolt />} title={T.power.title} hint={s.power_owner === "plugin" ? profileName(state) : T.power.steamos}>
+          <PowerSection state={state} act={act} />
+        </Section>
+        <Section id="battery" icon={<FaBatteryThreeQuarters />} title={T.battery.title} hint={x.battery_pct != null ? `${x.battery_pct}%` : undefined}>
+          <BatterySection state={state} act={act} />
+        </Section>
+        <Section id="stats" icon={<FaChartArea />} title={T.stats.title}>
+          <Row>
+            <div className="sl-card">
+              <div className="sl-metric-label" style={{ marginBottom: 6 }}>{T.chart.title}</div>
+              <HistoryChart points={history} alertTemp={s.alert_temp} guardTemp={fan.guard_temp} />
+              <div className="sl-kv" style={{ marginTop: 10 }}>
+                <span>{T.stats.time}</span>
+                <span>{mmss(st.seconds)}</span>
+                <span>{T.stats.tempMax}</span>
+                <span>{deg(st.temp_max)}</span>
+                <span>{T.stats.tempAvg}</span>
+                <span>{deg(st.temp_avg)}</span>
+                <span>{T.stats.hot}</span>
+                <span>{mmss(st.above_85_s)}</span>
+                <span>{T.stats.rpm}</span>
+                <span>{st.rpm_max?.toLocaleString("en-US") ?? "–"} RPM</span>
+                <span>{T.stats.watts}</span>
+                <span>{watts(st.watts_max)}</span>
+              </div>
+            </div>
+          </Row>
+          <Row>
+            <ButtonItem layout="below" onClick={() => act(api.resetStats())}>
+              {T.stats.reset}
+            </ButtonItem>
+          </Row>
+        </Section>
+        <Section id="help" icon={<FaStethoscope />} title={T.help.title}>
+          <HelpSection state={state} act={act} />
+        </Section>
+        <Note>
+          {T.name} {state.version}
+        </Note>
+      </PanelSection>
+    </div>
+  );
+}
+
+function runningGame(): { appid: number | null; name: string | null } {
+  try {
+    const app = Router.MainRunningApp;
+    return app ? { appid: Number(app.appid), name: app.display_name ?? null } : { appid: null, name: null };
+  } catch {
+    return { appid: null, name: null };
+  }
+}
+
+export default definePlugin(() => {
+  const icon = <FaFan />;
+  const onHot = addEventListener<[temp: number]>("temp_alert", (t) => {
+    toaster.toast({ title: T.name, body: T.toast.hot(t), icon });
+  });
+  const onGaveUp = addEventListener<[reason: string]>("fan_gave_up", () => {
+    toaster.toast({ title: T.toast.gaveUpTitle, body: T.toast.gaveUp, icon });
+  });
+
+  // Follow the running game while the menu is closed. Steam sometimes reports "no
+  // game" for a few seconds, so a game counts as closed after 10 seconds without it.
+  let last: number | null | undefined;
+  let missing = 0;
+  const gameTimer = setInterval(() => {
+    const g = runningGame();
+    if (g.appid == null && last != null && ++missing < 5) return;
+    missing = 0;
+    if (g.appid === last) return;
+    api.setRunningGame(g.appid, g.name).then(
+      () => (last = g.appid),
+      (e) => console.error("Steamy Legion: game change failed", e),
+    );
+  }, 2000);
+
+  const hooks: { unregister: () => void }[] = [];
+  try {
+    type Register = (cb: () => void) => { unregister: () => void };
+    const sys = (window as unknown as { SteamClient?: { System?: Record<string, Register | undefined> } }).SteamClient?.System;
+    const a = sys?.RegisterForOnSuspendRequest?.(() => void api.onSuspend());
+    const b = sys?.RegisterForOnResumeFromSuspend?.(() => void api.onResume());
+    for (const h of [a, b]) if (h) hooks.push(h);
+  } catch (e) {
+    console.warn("Steamy Legion: no sleep hooks, the backend detects waking up by itself", e);
+  }
+
+  return {
+    name: T.name,
+    titleView: (
+      <div className={staticClasses.Title} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ color: ACCENT, display: "inline-flex" }}>{icon}</span>
+        {T.name}
+      </div>
+    ),
+    content: <Content />,
+    icon,
+    onDismount() {
+      removeEventListener("temp_alert", onHot);
+      removeEventListener("fan_gave_up", onGaveUp);
+      clearInterval(gameTimer);
+      hooks.forEach((h) => h.unregister());
+    },
+  };
+});

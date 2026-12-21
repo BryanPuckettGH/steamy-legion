@@ -1,0 +1,11 @@
+{
+  "name": "Steamy Legion",
+  "author": "Bryan Puckett",
+  "flags": ["root"],
+  "api_version": 1,
+  "publish": {
+    "tags": ["legion go", "fan", "tdp", "root"],
+    "description": "Fan and power control for the original Lenovo Legion Go that checks the real fan speed and tells you the truth.",
+    "image": ""
+  }
+}

@@ -1,0 +1,29 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install pytest
+      - run: python -m pytest -q tests
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: bash scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: SteamyLegion, path: out/SteamyLegion.zip }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create "$GITHUB_REF_NAME" out/SteamyLegion.zip --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }
