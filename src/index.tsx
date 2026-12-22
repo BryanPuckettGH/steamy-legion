@@ -7,6 +7,7 @@ import { CurveChart, HistoryChart, tempColor } from "./charts";
 import { PowerSection, profileName } from "./power";
 import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
+import { useUpdate } from "./update";
 import { FanIcon, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
 
 const PRESETS = ["quiet", "balanced", "cool", "max", "auto", "custom"];
@@ -220,6 +221,7 @@ function Content() {
   const [state, setState] = useState<State | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const tick = useRef(0);
+  const update = useUpdate();
   const refresh = useCallback(async () => {
     try {
       setState(await api.getState());
@@ -258,6 +260,7 @@ function Content() {
     <div className="sl">
       <Styles />
       <PanelSection>
+        {update.available && update.ui}
         {!state.supported && <Note warn>{T.unsupported(state.info.model)}</Note>}
         {state.supported && !state.ec_ok && <Note warn>{T.ecMissing}</Note>}
         <Row>
@@ -328,6 +331,7 @@ function Content() {
         <Section id="help" icon={<FaStethoscope />} title={T.help.title}>
           <HelpSection state={state} act={act} />
         </Section>
+        {!update.available && update.ui}
         <Note>
           {T.name} {state.version}
         </Note>

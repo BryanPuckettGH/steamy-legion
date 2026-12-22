@@ -14,7 +14,7 @@ Fill this in as results arrive. A saved report has most of the answers.
 | Full diagnosis (from 1.2.0) | | |
 | Fan in the BIOS | Quiet | |
 | Performance (red) mode | Not tried by hand, the diagnosis covers it | |
-| History | Bought used, was packed with dust, probably loud in Windows too (from memory) | Bought used |
+| History | Was packed with dust, probably loud in Windows too | |
 | Windows, Full Fan Speed on or off | | |
 | Windows, 30 minutes with it off | | |
 

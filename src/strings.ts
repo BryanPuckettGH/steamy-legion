@@ -179,6 +179,21 @@ export const T = {
     info: { bios: "BIOS", os: "System", kernel: "Kernel", mode: "Power mode", chip: "Fan chip sensors (Lenovo's names)", lost: "Times the fan was taken back" },
   },
 
+  update: {
+    check: "Check for updates",
+    install: (v: string) => `Update to ${v}`,
+    busy: "Working on it…",
+    none: "You have the newest version.",
+    failed: "The update did not start. Nothing was changed. You can still install the zip from GitHub.",
+    errors: {
+      offline: "GitHub could not be reached. Check the Wi-Fi and try again.",
+      not_found: "The update was not found on GitHub. Is the repository still public?",
+      too_soon: "The new version is still being published. Try again in 5 minutes.",
+      bad_file: "The downloaded file was damaged, so nothing was changed. Try again later.",
+      up_to_date: "You have the newest version.",
+    } as Record<string, string>,
+  },
+
   stats: {
     title: "This session",
     time: "Time",

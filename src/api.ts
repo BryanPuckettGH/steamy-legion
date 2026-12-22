@@ -68,6 +68,9 @@ export type Fan = {
   presets: Record<string, number[]>;
 };
 
+export type UpdateCheck = { latest: string | null; available: boolean; error: string | null };
+export type UpdateFile = { error: string } | { error?: undefined; path: string; version: string; hash: string };
+
 export type State = {
   version: string;
   supported: boolean;
@@ -127,6 +130,8 @@ export const api = {
   setFanPreset: callable<[name: string, thisGame: boolean], boolean>("set_fan_preset"),
   setSteps: callable<[steps: number[]], boolean>("set_steps"),
   retryFan: callable<[], boolean>("retry_fan"),
+  checkUpdate: callable<[now: boolean], UpdateCheck>("check_update"),
+  downloadUpdate: callable<[], UpdateFile>("download_update"),
   startDiagnosis: callable<[], string>("start_diagnosis"),
   stopDiagnosis: callable<[], boolean>("stop_diagnosis"),
   setFullSpeed: callable<[on: boolean], boolean>("set_full_speed"),

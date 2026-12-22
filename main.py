@@ -13,7 +13,7 @@ import time
 from collections import deque
 
 import decky
-from steamy import hw, settings as cfg, system
+from steamy import hw, settings as cfg, system, update
 from steamy.diagnose import LOUD_RPM, START_C, Diagnosis, dump, static_findings
 from steamy.fan import AUTO, CUSTOM, GUARD_C, PRESETS, STEP_TEMPS, AutoCurve, FanController, interp, sanitize_steps
 from steamy.power import GPU_MODES, PARTS, HeatCap, Power
@@ -26,6 +26,7 @@ TUG_LIMIT = 6         # corrections within a minute before we stop insisting
 MAX_LOOP_ERRORS = 5
 QUIET_RPM = 4500
 WAKE_LOG_S = 180      # how long the fan is followed closely after waking up
+UPDATE_EVERY_S = 6 * 3600
 STOPPED_HOT_C = 80    # a standing fan is fine on a cool device, never at this temperature
 
 
@@ -53,6 +54,7 @@ class Plugin:
         self.before_sleep = {}
         self.mode_change = None       # what last changed the power mode, for the panel
         self._stopped_since = None
+        self.update = {"latest": None, "at": None}   # newest version on GitHub
         self.states = system.ChipStates(os.path.join(RUNTIME, "chip-states.json"))
         self.sys = hw.Sys(log=decky.logger.error)
         self.settings = cfg.load(SETTINGS)
@@ -602,6 +604,31 @@ class Plugin:
     async def on_resume(self):
         self._woke_up(time.monotonic())
         return True
+
+    # ------------------------------------------------------------ updates
+    async def check_update(self, now: bool = False):
+        """The panel asks this when it opens. GitHub itself is asked every six hours,
+        or at once with `now`."""
+        t = time.monotonic()
+        version, error = getattr(decky, "DECKY_PLUGIN_VERSION", "?"), None
+        if now or self.update["at"] is None or t - self.update["at"] >= UPDATE_EVERY_S:
+            self.update["at"] = t
+            try:
+                self.update["latest"] = await asyncio.to_thread(update.latest)
+            except update.UpdateError as e:
+                error = str(e)
+        latest = self.update["latest"]
+        return {"latest": latest, "available": update.newer(latest, version), "error": error}
+
+    async def download_update(self):
+        """Downloads and checks the new version. Decky does the installing."""
+        try:
+            r = await asyncio.to_thread(update.download, RUNTIME, getattr(decky, "DECKY_PLUGIN_VERSION", "?"))
+        except update.UpdateError as e:
+            self._event("update_failed", why=str(e))
+            return {"error": str(e)}
+        self._event("update_downloaded", version=r["version"])
+        return r
 
     async def save_report(self):
         now = time.monotonic()

@@ -14,15 +14,21 @@ You need Decky Loader. If Legion of Fans, SimpleDeckyTDP or Legion Center is on,
 
 **From the zip**
 
-1. Download `SteamyLegion.zip` on the Legion Go: open [download/SteamyLegion.zip](download/SteamyLegion.zip) and press the download button. While this repository is private you have to be signed in to GitHub.
+1. Download `SteamyLegion.zip` on the Legion Go: open [download/SteamyLegion.zip](download/SteamyLegion.zip) and press the download button.
 2. In Game Mode open Decky, go to its settings, General, and turn on Developer mode.
 3. In the new Developer tab choose **Install Plugin from ZIP File** and pick the file.
 
-**With one command** (Desktop Mode, Konsole; only works while this repository is public)
+**With one command** (Desktop Mode, Konsole)
 
 ```bash
 curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-legion/main/install.sh | bash
 ```
+
+## Updates
+
+Open Steamy Legion. When there is a new version, an **Update** button is at the top: press it and confirm. Settings are kept. Without one, **Check for updates** is at the bottom.
+
+The panel asks GitHub for the newest version number when you open it, at most every 6 hours. Nothing about you or the device is sent. The download is checked before the old version is removed.
 
 ## First five minutes
 
@@ -73,7 +79,7 @@ pnpm run typecheck
 pnpm run package   # download/SteamyLegion.zip
 ```
 
-`download/SteamyLegion.zip` is built by hand with the last command and committed. Raise the version in `package.json` with each new one. The GitHub build only runs when started from the Actions tab.
+`download/SteamyLegion.zip` is built by hand with the last command and committed. Raise the version in `package.json` with each new one: once it is on `main`, every installed copy offers it as an update. GitHub runs the tests on every push, and one of them fails if the zip was not rebuilt.
 
 | File | Holds |
 |---|---|
@@ -81,6 +87,7 @@ pnpm run package   # download/SteamyLegion.zip
 | `py_modules/steamy/diagnose.py` | The full diagnosis |
 | `py_modules/steamy/power.py` | TDP, GPU, CPU, charge limit, restoring originals |
 | `py_modules/steamy/hw.py` | The only code that touches the hardware |
+| `py_modules/steamy/update.py` | Finding and checking updates |
 | `src/strings.ts` | Every visible word, ready for translation |
 | `tests/fakes.py` | The simulated Legion Go |
 

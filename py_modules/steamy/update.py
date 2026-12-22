@@ -1,0 +1,91 @@
+"""Updates from GitHub: whatever version is on the main branch is the latest one.
+
+Decky's installer deletes the old version before it checks the new one. So the zip
+is downloaded and checked here first, and Decky only ever gets a file that is good.
+"""
+
+import hashlib
+import io
+import json
+import os
+import ssl
+import urllib.request
+import zipfile
+
+NAME = "Steamy Legion"
+BASE = "https://raw.githubusercontent.com/BryanPuckettGH/steamy-legion/main/"
+MAX_BYTES = 5_000_000
+# Decky's own Python may not know where the system keeps its certificates.
+CERTIFICATES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/cert.pem")
+NEEDED = ("main.py", "plugin.json", "package.json", "dist/index.js", "py_modules/steamy/fan.py")
+
+
+class UpdateError(Exception):
+    """Its text is a code the panel turns into a sentence."""
+
+
+def parse(version):
+    """(1, 3, 0), or None for anything that is not a plain release number."""
+    parts = str(version).split(".")
+    return tuple(int(p) for p in parts) if len(parts) == 3 and all(p.isdecimal() for p in parts) else None
+
+
+def newer(version, than):
+    a, b = parse(version), parse(than)
+    return bool(a and b and a > b)
+
+
+def get(path):
+    ca = next((c for c in CERTIFICATES if os.path.exists(c)), None)
+    try:
+        with urllib.request.urlopen(BASE + path, timeout=15, context=ssl.create_default_context(cafile=ca)) as r:
+            data = r.read(MAX_BYTES + 1)
+    except OSError as e:   # every urllib error is one
+        raise UpdateError("not_found" if getattr(e, "code", None) == 404 else "offline") from e
+    if len(data) > MAX_BYTES:
+        raise UpdateError("bad_file")
+    return data
+
+
+def latest(fetch=get):
+    try:
+        version = json.loads(fetch("package.json"))["version"]
+    except (ValueError, KeyError, TypeError) as e:
+        raise UpdateError("bad_file") from e
+    if not parse(version):
+        raise UpdateError("bad_file")
+    return version
+
+
+def check_zip(data, version):
+    """Raises unless this is a complete, undamaged Steamy Legion of that version."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names = z.namelist()
+            if any(not n.startswith(NAME + "/") or ".." in n.split("/") for n in names):
+                raise UpdateError("bad_file")
+            if any(f"{NAME}/{n}" not in names for n in NEEDED) or z.testzip():
+                raise UpdateError("bad_file")
+            name = json.loads(z.read(f"{NAME}/plugin.json"))["name"]
+            found = json.loads(z.read(f"{NAME}/package.json"))["version"]
+    except (zipfile.BadZipFile, ValueError, KeyError, TypeError) as e:
+        raise UpdateError("bad_file") from e
+    if name != NAME:
+        raise UpdateError("bad_file")
+    if found != version:   # GitHub can serve an old copy for a few minutes
+        raise UpdateError("too_soon")
+
+
+def download(folder, current, fetch=get):
+    """Fetches the newest version. Returns what Decky's installer needs."""
+    version = latest(fetch)
+    if not newer(version, current):
+        raise UpdateError("up_to_date")
+    data = fetch("download/SteamyLegion.zip")
+    check_zip(data, version)
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "update.zip")
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(path + ".tmp", path)
+    return {"path": path, "version": version, "hash": hashlib.sha256(data).hexdigest()}
