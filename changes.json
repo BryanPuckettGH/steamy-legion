@@ -1,0 +1,151 @@
+[
+  {
+    "version": "2.4.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: \"Check for updates\" opens this window, wherever you are on the page.",
+      "It shows the version you have, the version you will get, and what changed.",
+      "If you skipped a few versions, you see the changes of all of them."
+    ]
+  },
+  {
+    "version": "2.3.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: get Glowy Legion from here, the app for stick lights, buttons and startup movies. Once you have it, the same button opens it."
+    ]
+  },
+  {
+    "version": "2.2.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: Kid Mode. A four digit PIN keeps every setting as it is.",
+      "After three wrong tries there is a wait. If you forget the PIN, uninstall the app and install it again.",
+      "New: save your settings under a name, on the desktop, an SD card or a USB drive, and bring them back later."
+    ]
+  },
+  {
+    "version": "2.1.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: you decide when the choices switch: never, with the charger, or at a battery level.",
+      "New: \"Help me save my game\" lowers the power when the battery is almost empty. It can also dim the screen and turn off Wi-Fi and Bluetooth.",
+      "New: \"About this app\", with a logo."
+    ]
+  },
+  {
+    "version": "2.0.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: one set of choices for the battery and one for when it is plugged in.",
+      "Copying settings from other apps is gone."
+    ]
+  },
+  {
+    "version": "1.9.1",
+    "date": "2026-12-22",
+    "changes": [
+      "Graphics and processor moved to Advanced.",
+      "Fixed: buttons in the fan window lay on top of each other."
+    ]
+  },
+  {
+    "version": "1.9.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: draw your own fan curve, by touch or with the controller.",
+      "Advanced is sorted into groups."
+    ]
+  },
+  {
+    "version": "1.8.1",
+    "date": "2026-12-22",
+    "changes": [
+      "Graphics and processor stay automatic when you pick a kind of game.",
+      "Clearer words for total power."
+    ]
+  },
+  {
+    "version": "1.8.0",
+    "date": "2026-12-22",
+    "changes": [
+      "One question comes first: Together, Separately or Off. Then you only see the settings you need.",
+      "Off gives everything back to the Legion Go."
+    ]
+  },
+  {
+    "version": "1.7.2",
+    "date": "2026-12-22",
+    "changes": [
+      "Fixed: an error page could show up right after an update.",
+      "A message tells you when an update is finished."
+    ]
+  },
+  {
+    "version": "1.7.1",
+    "date": "2026-12-22",
+    "changes": [
+      "The new screens open by themselves after an update."
+    ]
+  },
+  {
+    "version": "1.7.0",
+    "date": "2026-12-22",
+    "changes": [
+      "Three fan speeds: Quiet, Balanced and Loud. Quiet stops the fan while it is cool.",
+      "Fan and power can be set apart.",
+      "New: Full power.",
+      "It follows the Legion button + Y shortcut."
+    ]
+  },
+  {
+    "version": "1.6.0",
+    "date": "2026-12-22",
+    "changes": [
+      "Three choices that set the fan, the power and the light together."
+    ]
+  },
+  {
+    "version": "1.5.0",
+    "date": "2026-12-22",
+    "changes": [
+      "One choice for fan, power and light."
+    ]
+  },
+  {
+    "version": "1.4.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: a silent fan choice.",
+      "New: keep Lenovo's full speed setting turned off, so the fan does not get stuck on loud."
+    ]
+  },
+  {
+    "version": "1.3.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: update from inside the app."
+    ]
+  },
+  {
+    "version": "1.2.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: a full diagnosis that finds out why the fan is loud."
+    ]
+  },
+  {
+    "version": "1.1.0",
+    "date": "2026-12-22",
+    "changes": [
+      "It can tell when Lenovo's full speed setting is stuck on."
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-12-21",
+    "changes": [
+      "The first version: fan and power control that checks the real fan speed."
+    ]
+  }
+]

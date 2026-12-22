@@ -87,3 +87,30 @@ def test_whether_the_sister_app_is_there(tmp_path):
     (tmp_path / "settings").mkdir()
     (tmp_path / "settings/loader.json").write_text('{"disabled_plugins": ["Glowy Legion"]}')
     assert system.plugins(str(tmp_path)) == {update.SISTER: False}
+
+
+CHANGES = json.loads((ROOT / "changes.json").read_text())
+
+
+def test_every_version_says_what_changed():
+    versions = [v["version"] for v in CHANGES]
+    assert versions[0] == VERSION
+    assert versions == sorted(versions, key=update.parse, reverse=True) and len(set(versions)) == len(versions)
+    assert all(v["changes"] and len(set(v["changes"])) == len(v["changes"]) for v in CHANGES)
+
+
+def test_changes_of_all_skipped_versions():
+    listed = lambda path: json.dumps(CHANGES).encode()
+    assert [v["version"] for v in update.changes("1.9.1", "2.1.0", listed)] == ["2.1.0", "2.0.0"]
+    assert update.changes(VERSION, VERSION, listed) == []
+
+
+@pytest.mark.parametrize("data", [b"", b"<html>", b"{}", b"[1]", b'[{"version": "9.0.0"}]', b'[{"version": "9.0.0", "changes": 3}]', b"null"])
+def test_a_broken_list_of_changes_does_not_stop_an_update(data):
+    assert update.changes("1.0.0", "9.0.0", lambda path: data) == []
+
+
+def test_no_network_for_the_list():
+    def fetch(path):
+        raise update.UpdateError("offline")
+    assert update.changes("1.0.0", "9.0.0", fetch) == []

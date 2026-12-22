@@ -358,8 +358,6 @@ export const T = {
   update: {
     check: "Check for updates",
     install: (v: string) => `Update to ${v}`,
-    busy: "Working on it…",
-    none: "You have the newest version.",
     done: (v: string) => `Updated to ${v}`,
     reopen: (v: string) => `Version ${v} is installed. Restart Steam once to finish the update.`,
     broken: "This page could not be shown. Restarting Steam usually fixes it. The fan keeps running as set.",

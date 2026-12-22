@@ -28,7 +28,7 @@ curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-legion/main/ins
 
 ## Updates
 
-Open Steamy Legion. When there is a new version, an **Update** button is at the top: press it and confirm. Settings are kept. The new screens open by themselves; if they cannot, the panel says so and offers a **Restart Steam** button. Without one, **Check for updates** is at the bottom.
+Open Steamy Legion. When there is a new version, an **Update** button is at the top: press it to see what changed, then update. Settings are kept. The new screens open by themselves; if they cannot, the panel says so and offers a **Restart Steam** button. Without one, **Check for updates** is at the bottom, and shows what changed so far.
 
 The panel asks GitHub for the newest version number when you open it, at most every 6 hours. Nothing about you or the device is sent. The download is checked before the old version is removed.
 
@@ -113,7 +113,7 @@ pnpm run typecheck
 pnpm run package   # download/SteamyLegion.zip
 ```
 
-`download/SteamyLegion.zip` is built by hand with the last command and committed. Raise the version in `package.json` with each new one: once it is on `main`, every installed copy offers it as an update. GitHub runs the tests on every push, and one of them fails if the zip was not rebuilt.
+`download/SteamyLegion.zip` is built by hand with the last command and committed. Raise the version in `package.json` with each new one, and say what changed in `changes.json`, in plain words: once it is on `main`, every installed copy offers it as an update. GitHub runs the tests on every push, and one of them fails if the zip was not rebuilt.
 
 | File | Holds |
 |---|---|

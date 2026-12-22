@@ -944,7 +944,9 @@ class Plugin:
             except update.UpdateError as e:
                 error = str(e)
         latest = self.update["latest"]
-        return {"latest": latest, "available": update.newer(latest, version), "error": error}
+        available = update.newer(latest, version)
+        changes = await asyncio.to_thread(update.changes, version, latest) if now and available else []
+        return {"latest": latest, "available": available, "error": error, "changes": changes}
 
     async def download_update(self):
         """Downloads and checks the new version. Decky does the installing."""

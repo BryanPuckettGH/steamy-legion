@@ -1,9 +1,13 @@
 import { ButtonItem, PanelSection } from "@decky/ui";
 import { Component, useEffect, useState, type ReactNode } from "react";
-import { api, type UpdateCheck } from "./api";
+import { api } from "./api";
+import { SteamyLogo } from "./logo";
 import { T } from "./strings";
+import { ACCENT, ACCENT_SOFT } from "./styles";
 import { version as BUILT } from "../package.json";
+import CHANGES from "../changes.json";
 import { Note, Row } from "./ui";
+import { openUpdateWindow } from "./updatewindow";
 
 const INSTALL = 0; // Decky's numbers for its install window
 const UPDATE = 2;
@@ -14,7 +18,7 @@ type DeckyBackend = { call: (route: string, ...args: unknown[]) => Promise<unkno
 
 async function install(sister = false): Promise<string | null> {
   const file = await (sister ? api.downloadSister() : api.downloadUpdate());
-  if (file.error !== undefined) return T.update.errors[file.error] ?? T.update.failed;
+  if (file.error !== undefined) return explain(file.error);
   const decky = (window as unknown as { DeckyBackend?: DeckyBackend }).DeckyBackend;
   if (!decky?.call) return T.update.failed;
   await decky.call("utilities/install_plugin", `file://${file.path}`, file.name, file.version, file.hash, sister ? INSTALL : UPDATE);
@@ -152,43 +156,36 @@ export class SafePage extends Component<{ children: ReactNode }, { broken: boole
 /** The backend is newer than these screens: the page above was not replaced. */
 export const isOldPage = (running: string) => /^\d+\.\d+\.\d+$/.test(running) && running !== BUILT;
 
-/** At the top when there is a new version, otherwise a quiet button at the bottom. */
+const explain = (error: string) => T.update.errors[error] ?? T.update.failed;
+
+const openUpdates = () =>
+  openUpdateWindow({
+    name: T.name,
+    version: BUILT,
+    logo: <SteamyLogo size={52} />,
+    accent: ACCENT,
+    accentSoft: ACCENT_SOFT,
+    history: CHANGES,
+    check: () => api.checkUpdate(true),
+    install: () => install(),
+    explain,
+  });
+
+/** At the top when there is a new version, otherwise a quiet button at the bottom. Both
+ * open the same window. */
 export function useUpdate() {
-  const [check, setCheck] = useState<UpdateCheck | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  const run = async (job: () => Promise<string | null>) => {
-    setBusy(true);
-    setNote(null);
-    try {
-      setNote(await job());
-    } catch (e) {
-      console.error("Steamy Legion: update failed", e);
-      setNote(T.update.failed);
-    }
-    setBusy(false);
-  };
+  const [latest, setLatest] = useState<string | null>(null);
   useEffect(() => {
-    api.checkUpdate(false).then(setCheck, () => undefined);
+    api.checkUpdate(false).then((r) => setLatest(r.available ? r.latest : null), () => undefined);
   }, []);
-  const look = () =>
-    run(async () => {
-      const r = await api.checkUpdate(true);
-      setCheck(r);
-      return r.error ? (T.update.errors[r.error] ?? T.update.failed) : r.available ? null : T.update.none;
-    });
-  const available = check?.available ?? false;
   return {
-    available,
+    available: latest !== null,
     ui: (
-      <>
-        <Row>
-          <ButtonItem layout="below" disabled={busy} onClick={() => void (available ? run(() => install()) : look())}>
-            {busy ? T.update.busy : available ? T.update.install(check?.latest ?? "") : T.update.check}
-          </ButtonItem>
-        </Row>
-        {note && <Note>{note}</Note>}
-      </>
+      <Row>
+        <ButtonItem layout="below" onClick={openUpdates}>
+          {latest === null ? T.update.check : T.update.install(latest)}
+        </ButtonItem>
+      </Row>
     ),
   };
 }

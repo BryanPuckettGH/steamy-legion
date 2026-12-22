@@ -1,4 +1,5 @@
 import { callable } from "@decky/api";
+import type { Found } from "./updatewindow";
 
 export type Num = number | null;
 
@@ -77,7 +78,6 @@ export type Fan = {
   presets: Record<string, number[]>;
 };
 
-export type UpdateCheck = { latest: string | null; available: boolean; error: string | null };
 export type UpdateFile = { error: string } | { error?: undefined; name: string; path: string; version: string; hash: string };
 
 /** Choices are kept for each of these. */
@@ -157,7 +157,7 @@ export const api = {
   setControl: callable<[how: string, source: Source], boolean>("set_control"),
   setPower: callable<[name: string, source: Source], boolean>("set_power"),
   setEngine: callable<[part: "gpu" | "cpu", value: string, source: Source], boolean>("set_engine"),
-  checkUpdate: callable<[now: boolean], UpdateCheck>("check_update"),
+  checkUpdate: callable<[now: boolean], Found>("check_update"),
   downloadUpdate: callable<[], UpdateFile>("download_update"),
   downloadSister: callable<[], UpdateFile>("download_sister"),
   startDiagnosis: callable<[], string>("start_diagnosis"),
