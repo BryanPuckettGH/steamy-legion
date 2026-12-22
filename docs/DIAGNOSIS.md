@@ -101,4 +101,4 @@ It stops at 70°C. The mode, watts, table and override are put back, also when i
 - [ ] At 90°C the fan goes to 100%
 - [ ] Killing the plugin never leaves the fan on an old table after restart
 - [ ] Uninstalling returns fan, power and charging to how they were
-- [ ] Everything on screen is in English
+- [ ] Everything on screen is in the language of Steam, or in English where there is no translation

@@ -1,6 +1,7 @@
 import { DropdownItem } from "@decky/ui";
 import { api, type Preset, type Profile, type Settings, type State } from "./api";
-import { sourceName, T } from "./strings";
+import { heatCapHelp, sourceName } from "./say";
+import { T } from "./strings";
 import { Group, Note, Row, Slide, Toggle, type Act } from "./ui";
 
 const P = T.power;
@@ -107,7 +108,7 @@ export function HeatGroup({ state, act }: Props) {
   const set = (name: keyof Settings) => (v: unknown) => act(api.setSetting(name, v, state.source.shown));
   return (
     <Group title={A.groups.heat}>
-      <Toggle label={A.heatCap} help={A.heatCapHelp(state)} on={s.heat_cap_enabled} set={set("heat_cap_enabled")} />
+      <Toggle label={A.heatCap} help={heatCapHelp(state)} on={s.heat_cap_enabled} set={set("heat_cap_enabled")} />
       {s.heat_cap_enabled && (
         <>
           <Slide label={A.heatCapTemp} value={s.heat_cap_temp} min={75} max={90} save={set("heat_cap_temp")} />

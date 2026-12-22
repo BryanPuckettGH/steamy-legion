@@ -168,6 +168,13 @@ class FanController:
             self.event("release_failed")
         return False
 
+    def end_other(self):
+        """Somebody picked "Automatic" here, so another tool's table has to go."""
+        if self.foreign_table and not self.driving:
+            self.ec.set_switch(False)
+            self.foreign_table = self.ec.switch() == 1
+            self.event("other_speeds_ended", ok=not self.foreign_table)
+
     def write_table(self, table, now):
         """True once the controller holds `table` and is told to follow it."""
         on, current = self.ec.switch(), self.ec.table()

@@ -29,9 +29,9 @@ const CSS = `
 .sl-bar { height: 5px; width: 100%; background: rgba(255,255,255,0.09); border-radius: 3px; overflow: hidden; margin-top: 4px; }
 .sl-bar > div { height: 100%; border-radius: 3px; transition: width .6s ease; }
 
-.sl-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-.sl-mini { background: rgba(255,255,255,0.035); border-radius: 8px; padding: 6px 8px; }
-.sl-mini-label { display: flex; align-items: center; gap: 5px; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: ${TEXT_DIM}; }
+.sl-tiles { display: grid; gap: 6px; }
+.sl-mini { background: rgba(255,255,255,0.035); border-radius: 8px; padding: 6px 7px; }
+.sl-mini-label { display: flex; align-items: center; gap: 5px; font-size: 10px; text-transform: uppercase; letter-spacing: .03em; color: ${TEXT_DIM}; }
 .sl-mini-value { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .sl-mini-sub { font-size: 10px; color: ${TEXT_FAINT}; }
 
@@ -59,6 +59,10 @@ const CSS = `
 
 /* A pop-up must fit the screen of a handheld: long ones scroll inside. */
 .sl-scroll { max-height: max(150px, min(62vh, calc(100vh - 230px))); overflow-y: auto; padding: 3px; }
+/* While there is more to scroll to, the bottom fades out. Without scrolling there is no animation, so no fade. */
+@property --sl-more { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes sl-more { from { --sl-more: 40px; } to { --sl-more: 0px; } }
+.sl-scroll { mask-image: linear-gradient(#000 calc(100% - var(--sl-more)), #0002); animation: sl-more linear both; animation-timeline: scroll(self); animation-range: calc(100% - 40px) 100%; }
 .sl-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
 .sl-pick { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; font-size: 14px; font-weight: 600; }
 .sl-pick small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.35; color: ${TEXT_DIM}; }

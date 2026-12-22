@@ -17,7 +17,7 @@ import time
 from contextlib import contextmanager
 
 from . import hw
-from .handhelds import CUSTOM, KNOWN, LOW, MIDDLE
+from .handhelds import CUSTOM, HIGH, KNOWN, LOW, MIDDLE
 
 ATTRIBUTES = "/sys/class/firmware-attributes"
 STEADY, SHORT, PEAK = RAILS = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
@@ -32,6 +32,7 @@ CPU_VALUES = {
 CPU = "/sys/devices/system/cpu"
 SMT = f"{CPU}/smt/control"
 BOOST = f"{CPU}/cpufreq/boost"
+BOOSTS = f"{CPU}/cpufreq/policy*/boost"     # and one for each core
 CHARGE_TO = 80      # percent, where the device takes a number
 GONE_S = 20         # after this long without an answer, the watts files count as missing
 UNREADABLE = "cannot be read"
@@ -59,6 +60,7 @@ class Power:
         self.log = log or (lambda msg: None)
         self.delay = delay
         self.closed = False
+        self.rival = False      # another app that sets the power is on
         self.lock = threading.RLock()
         self.path = state_path   # originals, kept on disk so a crash cannot lose them
         self.originals = self._load()
@@ -142,6 +144,9 @@ class Power:
         the files already show them, because the device may do something else."""
         ok = True
         with self._change():
+            if (not self.closed and not self.rival and (enabled("tdp") or enabled("cpu"))
+                    and self._cores_left_behind()):
+                self._set_boost("1")      # nobody chose this, so it is not remembered either
             for part, fn in (("tdp", lambda: self.set_power(*self.goal(profile), tries, again)),
                              ("gpu", lambda: self.set_gpu(profile)),
                              ("cpu", lambda: self.set_cpu(profile))):
@@ -336,6 +341,11 @@ class Power:
             return self.rail_targets(preset.watts).get(STEADY, preset.watts[0])
         return (preset.plugged or preset.watts if plugged else preset.watts)[0]
 
+    def mode_watts(self, mode, plugged):
+        """The steady watts of the maker's mode in use, or 0 when nobody knows."""
+        id = next((i for i, p in self.h.presets.items() if not p.write and self.pick(p.modes) == mode), None)
+        return self.watts(id, plugged) or 0
+
     def own_mode(self, tdp):
         """The mode for someone's own watts."""
         if not self.h.profile:
@@ -350,6 +360,14 @@ class Power:
         if profile.get("mode"):
             return profile["mode"], self.rail_targets(profile["watts"]) if profile.get("watts") else None
         return self.own_mode(profile["tdp"]), self.rail_targets(profile["tdp"])
+
+    def other(self, profile):
+        """A profile that is clearly not this one: the most watts, or another mode where it has them already."""
+        mode, rails = self.goal(profile)
+        most = {**profile, "tdp": self.top()}
+        if not profile.get("mode") and self.goal(most)[1] != rails:
+            return most
+        return {**profile, "mode": self.pick(MIDDLE if mode == self.pick(HIGH) else HIGH), "watts": None}
 
     def holds(self, mode, rails):
         return (mode is None or self.mode() == mode) and (rails is None or self.rails() == rails)
@@ -580,9 +598,21 @@ class Power:
 
     def cpu_state(self):
         f = f"{CPU}/cpu0/cpufreq"
-        return {"cpuBoost": self.s.read(BOOST) == "1",
+        return {"cpuBoost": self.s.read(BOOST) == "1" and not self._cores_left_behind(),
                 "powerGovernor": self.s.read(f"{f}/scaling_governor"),
                 "epp": self.s.read(f"{f}/energy_performance_preference")}
+
+    def _cores_left_behind(self):
+        """Cores without boost although it is on. SimpleDeckyTDP switches them off one by one,
+        and they stay off when it goes, until a restart."""
+        return [f for f in self.s.glob(BOOSTS) if self.s.read(f) == "0"] if self.s.read(BOOST) == "1" else []
+
+    def _set_boost(self, want):
+        ok = self.s.write(BOOST, want)      # Linux brings every core in line, also when it had this number before
+        for f in self._cores_left_behind():
+            self.s.write(f, "1")            # an older one does not
+        self._free_the_cores(want == "1")
+        return ok
 
     def _cpu_for(self, p):
         mode = p.get("cpuMode", "manual")
@@ -616,7 +646,7 @@ class Power:
 
     def set_cpu(self, p, remember=True):
         if remember:
-            self._remember("cpu", self.cpu_state())
+            self._remember("cpu", {**self.cpu_state(), "cpuBoost": self.s.read(BOOST) == "1"})
         # Up to 2.7 half of the threads could be switched off. Handhelds can freeze when they
         # wake up like that, so this only brings back what such a version left behind.
         if self.originals.get("cpu", {}).get("smt") and self.s.read(SMT) == "off":
@@ -625,10 +655,9 @@ class Power:
         opt = self.cpu_options()
         ok = True
         if opt["boost_supported"]:
-            want = "1" if p.get("cpuBoost", True) else "0"
-            if self.s.read(BOOST) != want:
-                ok = self.s.write(BOOST, want) and ok
-                self._free_the_cores(want == "1")
+            boost = bool(p.get("cpuBoost", True))
+            if self.cpu_state()["cpuBoost"] != boost:
+                ok = self._set_boost("1" if boost else "0") and ok
         gov, epp = p.get("powerGovernor"), p.get("epp")
         todo = [("scaling_governor", gov, gov in opt["governors"]),
                 ("energy_performance_preference", epp, epp in opt["epps"] and gov != "performance")]
@@ -659,19 +688,33 @@ class Power:
                 or bool(v and v.isdecimal() and 0 < int(v) <= CHARGE_TO))
 
     def charge_stops_at(self):
-        """Percent. From a little below that the battery may go down on purpose, also on the charger."""
+        """Percent. Near that the battery may go down on purpose, also on the charger."""
         v = self.charge_type() or ""
         return int(v) if v.isdecimal() and 0 < int(v) < 100 else CHARGE_TO if self.charge_limited() else 100
 
-    def limit_charge(self):
+    def limit_charge(self, again=False):
+        """`again` is for a battery that charges on although the file still has the limit."""
         cur = self.charge_type()
         if cur is None or not self.h.charge_limit:
             return False
-        if self.charge_limited() and cur != "0":
+        if self.charge_limited() and cur != "0" and not again:
             return True
         self._remember("charge", cur)
         file = self.charge_file()
+        if again and file.endswith("charge_level"):
+            self._put(file, 100)      # a Steam Deck may skip a number that it already has
         return self._put(file, "Long_Life" if file.endswith("types") else CHARGE_TO)
+
+    def charge_once(self):
+        """Up to 100 % for now. The limit stays ours, and limit_charge puts it back."""
+        cur, file = self.charge_type(), self.charge_file()
+        if cur is None or not self.h.charge_limit:
+            return False
+        self._remember("charge", cur)
+        full = "100"
+        if file.endswith("types"):
+            full = "Fast" if self.originals["charge"] == "Fast" else "Standard"
+        return cur == full or self._put(file, full)
 
     def charge_fully(self):
         """For handhelds that stop at about 80% although nobody asked for a limit."""

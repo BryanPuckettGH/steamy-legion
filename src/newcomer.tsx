@@ -4,6 +4,7 @@ import { ButtonItem, ConfirmModal, Focusable, showModal } from "@decky/ui";
 import { useState } from "react";
 import { openWeb } from "./about";
 import { api, type State } from "./api";
+import { me, newHere } from "./say";
 import { T } from "./strings";
 import { Styles } from "./styles";
 import { TELL_PATH, TELL_SIZE } from "./tell-qr";
@@ -68,7 +69,7 @@ export function Newcomer({ state, act }: { state: State; act: Act }) {
       <>
         <Row>
           <div style={{ marginTop: 10 }}>
-            <VerdictBox v={{ tone: "wait", text: N.unknown, detail: N.unknownHelp(state) }} />
+            <VerdictBox v={{ tone: "wait", text: N.unknown, detail: N.unknownHelp(me(state)) }} />
           </div>
         </Row>
         {tell}
@@ -88,7 +89,7 @@ export function Newcomer({ state, act }: { state: State; act: Act }) {
     );
   if (!can.power) return null;
   if (handheld.works !== null) return null;
-  if (control === "off" || stats.seconds < PLAYED_S) return <Note>{N.first(state)}</Note>;
+  if (control === "off" || stats.seconds < PLAYED_S) return <Note>{newHere(state)}</Note>;
   const answer = (works: boolean) => {
     setThanks(works);
     void act(api.tellWorks(works));
@@ -96,7 +97,7 @@ export function Newcomer({ state, act }: { state: State; act: Act }) {
   return (
     <Row>
       <div style={{ marginTop: 10 }}>
-        <VerdictBox v={{ tone: "idle", text: N.ask(state), detail: N.askHelp }} />
+        <VerdictBox v={{ tone: "idle", text: N.ask(me(state)), detail: N.askHelp }} />
         <Focusable className="sl-buttons" flow-children="row">
           <Press onPress={() => answer(true)}>{N.yes}</Press>
           <Press onPress={() => answer(false)}>{N.no}</Press>

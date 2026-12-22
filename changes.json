@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.10.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: the app also speaks Spanish, German, French, Portuguese and Chinese. It follows the language of Steam. A computer translated it, so please tell us on GitHub when something sounds odd.",
+      "New: \"Charge to 100% this one time\", for example before a trip. The 80% limit comes back by itself.",
+      "If the battery charges past the 80% limit, the app sets the limit again.",
+      "ROG Ally and Steam Deck: some stay slow after sleep, whatever you pick. The app now tells you, and what has helped other owners. On a ROG Ally it also tries to prevent it.",
+      "Other apps can leave things behind: a slow processor after SimpleDeckyTDP, or loud fans on an MSI Claw. When you pick something here, that ends now.",
+      "The top shows only what your handheld can measure. On an MSI Claw you now see what the battery gives.",
+      "Long windows fade out at the bottom while there is more to see."
+    ]
+  },
+  {
     "version": "2.9.0",
     "date": "2026-12-22",
     "changes": [

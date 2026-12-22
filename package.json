@@ -1,12 +1,12 @@
 {
   "name": "steamy-legion",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "description": "Fan and power for handhelds on SteamOS, in plain words. A Decky Loader plugin made on the Lenovo Legion Go.",
   "repository": "https://github.com/BryanPuckettGH/steamy-legion",
   "type": "module",
   "scripts": {
     "build": "rollup -c",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && node scripts/check-words.mjs",
     "test": "python3 -m pytest -q tests",
     "package": "bash scripts/package.sh"
   },

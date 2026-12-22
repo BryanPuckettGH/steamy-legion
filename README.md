@@ -22,11 +22,13 @@ The app finds out which handheld it is on and shows only what works there.
 |---|---|---|---|
 | **Legion Go** | One press, or your own watts | Full control, checked against the measured speed | **Yes** |
 | Legion Go 2, Legion Go S | One press, or your own watts | Lenovo's own | Not yet |
-| ROG Ally, Ally X, Xbox Ally, Xbox Ally X | One press, or your own watts | ASUS's own, or cooler | Not yet |
+| ROG Ally, Ally X, Xbox Ally, Xbox Ally X | One press, or your own watts (not on the X20) | ASUS's own, or cooler | Not yet |
 | Steam Deck LCD and OLED | One press, or your own watts | Valve's own, with a warning when it stands still | Not yet |
 | MSI Claw | One press, MSI's three modes | MSI's own, or cooler | Not yet |
 | Zotac Zone | One press, or your own watts | Zotac's own | Not yet |
 | GPD, AYANEO, ONEXPLAYER, AOKZOE, AYN | Temperatures, battery, graphics and processor only | Not changed | Not yet |
+
+It is made for SteamOS. Bazzite should work too, but that was only tried on pretend handhelds.
 
 **"Not yet" means exactly that:** it is built from the Linux drivers and from what owners measured, and tested on pretend versions of those handhelds. The app says so too. On a handheld it does not know, it changes nothing.
 
@@ -34,7 +36,7 @@ Do you own one of these? [Two minutes of your time](https://github.com/BryanPuck
 
 ## Install
 
-You need [Decky Loader](https://decky.xyz/). If another app sets your fan or power, such as SimpleDeckyTDP, PowerControl or Legion of Fans, turn it off in Decky first. LegionGoRemapper can stay.
+You need [Decky Loader](https://decky.xyz/). If another app sets your fan or power, such as SimpleDeckyTDP, PowerControl or Legion of Fans, turn it off in Decky first and restart the handheld once: what it set stays until then. LegionGoRemapper can stay.
 
 **With one command** (Desktop Mode, Konsole)
 
@@ -89,8 +91,9 @@ Drag the fan speed for each temperature, or change it with the controller. From 
 
 - **Temperatures, fan speed and watts** in one look, with a history for this session.
 - **Graphics and processor**, for those who want them, under Advanced.
-- **Battery:** how long it still lasts with what you picked, a message when the charger is too weak for it, and a charge limit.
+- **Battery:** how long it still lasts with what you picked, a message when the charger is too weak for it, and a charge limit that you can lift for one full charge.
 - **Heat:** a warning when it gets hot, and lower watts when it stays hot.
+- **Six languages:** English, Spanish, German, French, Portuguese and Chinese. The app follows the language of Steam. A computer translated them, so [corrections are welcome](https://github.com/BryanPuckettGH/steamy-legion/issues/new/choose).
 - **Kid Mode:** a four digit PIN in front of every setting. It cannot stop someone from removing the app or using Desktop Mode. Forgot the PIN? Uninstall the app in Decky's settings and install it again.
 - **Save and restore settings** as named files on the desktop, an SD card or a USB drive.
 - **[Glowy Legion](https://github.com/BryanPuckettGH/glowy-legion)** is the other half: lights, buttons and startup movies. Each app can install and open the other, and one PIN covers both.
@@ -153,10 +156,10 @@ pnpm run package   # download/SteamyLegion.zip
 | `py_modules/steamy/curvefan.py` | Fans that Linux can steer: ROG Ally, MSI Claw |
 | `py_modules/steamy/diagnose.py` | Why is the fan loud? |
 | `py_modules/steamy/hw.py` | The only code that touches the Legion Go's fan chip |
-| `src/strings.ts` | Every visible word, ready for translation |
+| `src/strings/` | Every visible word, one file per language. `src/say.ts` decides which of them to say |
 | `tests/fakes.py`, `tests/handheld_sim.py` | The pretend Legion Go, and 23 other pretend handhelds |
 
-To add a handheld, start in `handhelds.py`. Every model there is tried by `tests/test_handhelds.py` on its own.
+To add a handheld, start in `handhelds.py`. Every model there is tried by `tests/test_handhelds.py` on its own. To add a language, copy `src/strings/en.ts`, translate it and name it in `src/strings/index.ts`. `pnpm run typecheck` tells you what is missing.
 
 ## Say thanks
 

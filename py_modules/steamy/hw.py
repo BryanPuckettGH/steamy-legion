@@ -271,6 +271,7 @@ def read_sensors(s):
         "board_c": s.num(f"{acpi}/temp1_input", 1000) if acpi else None,
         "apu_w": apu_w,
         "gpu_busy": s.int(busy[0]) if busy else None,
+        "gpu_mhz": s.num(f"{gpu}/freq1_input", 1_000_000, 0) if gpu else None,
         "cpu_mhz": round(sum(freqs) / len(freqs) / 1000) if freqs else None,
         "battery_pct": s.int(f"{bat}/capacity"),
         "battery_status": status,

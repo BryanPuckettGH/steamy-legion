@@ -12,6 +12,7 @@ DEFAULTS = {
     "keep_override_off": False,
     "fan_needs_custom": False,  # found out by the plugin: see _use_custom_instead
     "charge_limit": False,
+    "charge_once": False,       # with the limit on: up to 100 % this one time
     "charge_full": False,       # the opposite, see Power.charge_fully. Never both
     "per_game": True,
     "heat_cap_enabled": False,
@@ -137,6 +138,7 @@ def clean(raw):
         if isinstance(raw.get(k), (int, float)):
             s[k] = max(lo, min(hi, int(raw[k])))
     s["charge_full"] = s["charge_full"] and not s["charge_limit"]
+    s["charge_once"] = s["charge_once"] and s["charge_limit"]
     if raw.get("switch_by") in SWITCHES:
         s["switch_by"] = raw["switch_by"]
     sets = raw.get("sets")

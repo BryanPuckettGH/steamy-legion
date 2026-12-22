@@ -34,6 +34,7 @@ RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
 CHECK_EVERY_S = 5
 CHECK_SELDOM_S = 60   # where the watts can fall back by themselves in the middle of a game
 LOOK_S, LOOK_OPEN_S = 30, 2     # how often the watts are read, and how often while the panel is open
+CHARGE = ("charge_limit", "charge_once", "charge_full")
 UPDATING_S = 300      # Decky uninstalls the old version while it installs a new one
 LOCKED_CHECK_S = 60   # in Kid Mode it never gives up for good, only slows down
 TUG_LIMIT = 6         # corrections within a minute before we stop insisting
@@ -47,11 +48,19 @@ SWITCH_S = 3          # a plug that wiggles does not switch back and forth
 OVERRIDE_RETRY_S = 10    # pause between two attempts to switch the override off
 OVERRIDE_TRIES = 6       # within ten minutes, then something else wants it on
 DRAW_S = 90           # the battery's watts are averaged over this long, because games go up and down
+ONCE_S = 60           # unplugged this long, "charge to 100% once" is over. A plug may wiggle
+LIMIT_LOST = 3        # percent above the charge limit and still charging: it is not kept
+LIMIT_LOST_S, LIMIT_AGAIN_S = 180, 600      # for this long, and so long between two attempts
+FULL_ENOUGH = 15      # percent below full. Up there a Deck lets its battery sink on the charger, on purpose
 WEAK_POINTS = 3       # a Legion Go loses a point or two on the charger and gets them back. This is more
 STOPPED_HOT_C = 80    # a standing fan is fine on a cool device, never at this temperature
 LOUDER_RPM = 800      # this much can be heard
 OVER_S = 45           # this long clearly above the limit is no short burst any more
 CALM_S = 4            # after a charger change or a wake-up some devices refuse new watts for a moment
+STIR_S = 15           # after a wake-up, see _stir
+FAN_CHOICES = {"control", "choice", "fan"}      # picking one of these says what the fan should do
+BUSY = 95             # percent. The graphics chip works, so it should not rest
+SLOW_W, SLOW_MHZ, SLOW_S = 8, 250, 45      # and at this few watts or this clock for so long, it is stuck
 DOWNLOADS_S = 10     # while SteamOS holds the watts for downloads, ask this often whether it is over
 REPEAT_S = (1, 3, 6)  # and Lenovo's puts its own watts in again a little later, while the files still show ours
 
@@ -100,6 +109,9 @@ class Plugin:
         self._flow = deque(maxlen=DRAW_S)      # watts out of (below 0) or into the battery, one per second
         self._most_plugged = None     # the highest battery level since the charger went in
         self.weak_charger = False     # plugged in, and the battery still goes down
+        self._once_plugged = False    # "charge to 100% once" has had a charger
+        self._once_out = None         # and since when it has none any more
+        self._limit_lost_since = None     # the battery charges on past the limit
         self._over_since = None
         self.limit_ignored = False    # the watts were accepted, but the chip uses more
         self.seen_watts = {}          # (mode, plugged in): what the device itself said, where it can
@@ -150,6 +162,9 @@ class Plugin:
         # have ended this app too early, and other choices can be in use by now.
         self._give_back = set(PARTS)
         self._downloads, self._downloads_at = False, -1e9     # see _downloading
+        self._stir_until = 0          # see _stir
+        self.stays_slow = None        # since it slept: what frees it, "plug" or "nap"
+        self._slow_since = None
         self._repeat = []             # when to write them once more, whatever the files say
         self._held = False            # the battery is low, and the maker holds the watts
         self._looked_at = self._asked_at = -1e9
@@ -256,6 +271,8 @@ class Plugin:
         self._save()
         self._event("picked", source=source, **what)
         if self._in_use(source):
+            if self.fan_ok and FAN_CHOICES & set(what) and self.now.control() != "off" and not self.now.drives_fan():
+                self.fan.end_other()
             await self._hand_over(before)
         return True
 
@@ -352,8 +369,11 @@ class Plugin:
                 self._note_mode(now)
                 await self._watch_battery(now, s["ac_online"], s["battery_pct"])
                 await self._watch_charger(s)
+                await self._watch_once(now, s)
+                await self._watch_charge_limit(now, s)
                 self._watch_noise(now, temp, s)
                 self._watch_wake(now, temp)
+                await self._watch_slow(now, s)
                 await self._watch_stopped(now, temp)
                 if self.fan_ok and not self._diagnosing():
                     gave_up, driving = self.fan.gave_up, self.fan.driving
@@ -378,6 +398,7 @@ class Plugin:
                         self.fan_ok = True
                         self.fan.startup()
                     self.conflicts = system.conflicts(self.sys, decky.DECKY_HOME)
+                    self.power.rival = any("power" in c["controls"] for c in self.conflicts)
                     # Steam no longer says when it goes to sleep, so keep one from shortly before.
                     if self.ec_ok and boottime() - now - self._asleep < 1:
                         self.before_sleep = self.ec.snapshot()
@@ -481,6 +502,7 @@ class Plugin:
             self._event("charger", connected=plugged, battery=percent)
             self.quiet_until = max(self.quiet_until, now + GAME_SETTLED_S)   # SteamOS may react too
             self._something_happened(now)
+            self.stays_slow = None
         self._ac = plugged
         if self._diagnosing():
             return
@@ -512,10 +534,40 @@ class Plugin:
             self._most_plugged, self.weak_charger = percent, False
         self._most_plugged = max(self._most_plugged or 0, percent)
         if (not self.weak_charger and percent <= self._most_plugged - WEAK_POINTS
-                and average is not None and average < -2 and percent < self.power.charge_stops_at() - 5):
+                and average is not None and average < -2 and percent < self.power.charge_stops_at() - FULL_ENOUGH):
             self.weak_charger = True
             self._event("weak_charger", battery=percent, watts=average)
             await decky.emit("weak_charger", percent)
+
+    async def _watch_once(self, now, s):
+        """The charge limit comes back by itself: when the battery is full, or unplugged again."""
+        if not self.settings["charge_once"]:
+            self._once_plugged, self._once_out = False, None
+            return
+        plugged, percent = s["ac_online"], s["battery_pct"] or 0
+        self._once_plugged = self._once_plugged or plugged
+        self._once_out = None if plugged or not self._once_plugged else self._once_out or now
+        full = percent >= 100 or percent >= 95 and (s["battery_status"] == "Full" or not plugged)
+        if full or self._once_out is not None and now - self._once_out >= ONCE_S:
+            self.settings["charge_once"] = False      # _power_loop writes the limit within a minute
+            self._save()
+            self._event("charge_once_over", battery=percent, full=full)
+            if full:
+                await decky.emit("charged_once")
+
+    async def _watch_charge_limit(self, now, s):
+        """Owners saw their battery fill up although the file still said 80. "Not charging" above
+        the limit is fine, that is what a limit does. Not tried on a real one."""
+        if not (self.supported and self.settings["charge_limit"] and not self.settings["charge_once"]
+                and s["battery_status"] == "Charging"
+                and (s["battery_pct"] or 0) >= self.power.charge_stops_at() + LIMIT_LOST):
+            self._limit_lost_since = None
+            return
+        self._limit_lost_since = self._limit_lost_since or now
+        if now - self._limit_lost_since >= LIMIT_LOST_S:
+            self._limit_lost_since = now + LIMIT_AGAIN_S - LIMIT_LOST_S
+            self._event("charge_limit_again", battery=s["battery_pct"])
+            await asyncio.to_thread(self.power.limit_charge, again=True)
 
     def _average_flow(self):
         return round(sum(self._flow) / len(self._flow), 1) if len(self._flow) >= 15 else None
@@ -605,6 +657,27 @@ class Plugin:
             self._event("fan_stopped_hot", temp=temp, why=why, driving=self.fan.driving)
             self._stopped_since = now + 120   # warn again in two minutes if it lasts
             await decky.emit("fan_stopped_hot", temp, why)
+
+    async def _watch_slow(self, now, s):
+        """After sleep some handhelds stay at a few watts or at the lowest clock, whatever
+        is asked. A light game looks different: it does not keep the graphics chip busy."""
+        cure, watts, mhz = self.hand.slow_cure, s["apu_w"], s["gpu_mhz"]
+        if not cure or self.woke_at is None or (s["gpu_busy"] or 0) < BUSY or (s["control_temp"] or 100) >= STOPPED_HOT_C:
+            self._slow_since = None
+            return
+        if cure == "plug":
+            allowed = self._limit() or self.power.mode_watts(self._mode, self._ac)
+            stuck = watts is not None and watts < SLOW_W <= allowed / 1.5
+        else:
+            stuck = mhz is not None and 0 < mhz <= SLOW_MHZ and self.power.gpu_level() == "auto"
+        if not stuck:
+            self.stays_slow = self._slow_since = None
+            return
+        self._slow_since = self._slow_since or now
+        if now - self._slow_since >= SLOW_S and not self.stays_slow:
+            self.stays_slow = cure
+            self._event("slow_after_sleep", watts=watts, mhz=mhz)
+            await decky.emit("slow_after_sleep", cure)
 
     def _compare_fans(self, now, temp):
         """With chosen speeds the fans of an Xbox Ally X were measured never to go below
@@ -705,6 +778,8 @@ class Plugin:
                     if not (self._enabled("gpu") or self._enabled("cpu")):
                         continue
                 held = self._battery_holds(now)
+                if now < self._stir_until and self._enabled("tdp") and not held and self.heat.cap is None:
+                    prof = self.power.other(prof)
                 if (self._force or self._repeat or self._applied != (key, prof)) and await self._downloading():
                     self._force = True      # as soon as it is over
                     continue
@@ -800,6 +875,13 @@ class Plugin:
             self.fan.reset(now)
         self._force = True
         self._something_happened(now)
+        self.stays_slow = self._slow_since = None
+        if self.hand.stir and self.power.works():
+            # An owner of a ROG Ally compared: with a plugin that wrote the same watts again it
+            # stayed at a few watts after a long sleep. With one that first wrote others it did
+            # not (SimpleDeckyTDP, BSD-3). One comparison, so this is likely, not proven.
+            self._stir_until = now + STIR_S
+            self._repeat.append(now + STIR_S + REPEAT_S[1])
 
     # ------------------------------------------------------------ called by the panel
     def _watts_of(self, choice):
@@ -872,6 +954,7 @@ class Plugin:
             "can": self._abilities(),
             "watts": {c: self._watts_of(c) for c in ("indie", "middle", "aaa", "full")} if self.hand.presets else {},
             "limit": self._limit(), "limit_ignored": self.limit_ignored, "fan_stopped": self.fan_stopped,
+            "stays_slow": self.stays_slow,
             "ec_ok": self.ec_ok, "ec_error": self.ec.error if self.ec else None,
             "settings": {**{k: v for k, v in self.settings.items() if k != "sets"},
                          **{k: v for k, v in shown.data.items() if k != "profiles"},
@@ -936,12 +1019,13 @@ class Plugin:
             value = max(lo, min(hi, int(value)))
         else:
             return False
-        if not self.supported and name in ("keep_override_off", "charge_limit", "charge_full"):
+        if not self.supported and name in ("keep_override_off", *CHARGE):
             return False
         before = self.now
         s[name] = value
         if value and name in ("charge_limit", "charge_full"):      # one or the other
             s["charge_full" if name == "charge_limit" else "charge_limit"] = False
+        s["charge_once"] = s["charge_once"] and s["charge_limit"]
         self._save()
         self._event("setting", name=name, value=value)
         if name == "save_game":
@@ -949,7 +1033,7 @@ class Plugin:
         if name in ("switch_level", "save_game", "save_game_level"):
             self._look_again(before)
         self._force = True
-        if name in ("charge_limit", "charge_full"):
+        if name in CHARGE:
             await asyncio.to_thread(self._hold_charge)
         return True
 
@@ -957,7 +1041,7 @@ class Plugin:
         """Every minute as well, because a restart or SteamOS can change it."""
         s = self.settings
         if self.supported and s["charge_limit"]:
-            self.power.limit_charge()
+            self.power.charge_once() if s["charge_once"] else self.power.limit_charge()
             return
         self.power.restore("charge")
         if self.supported and s["charge_full"]:
@@ -1226,7 +1310,7 @@ class Plugin:
         await self._stop_diagnosis()
         before = self.now
         # Whether the fan needs Custom mode was found out on the other device, if it was another one.
-        self.settings = {**cfg.clean(found), "fan_needs_custom": False}
+        self.settings = {**cfg.clean(found), "fan_needs_custom": False, "charge_once": False}
         self.saving_stopped = False
         self._save()
         self._event("backup", restored=True)

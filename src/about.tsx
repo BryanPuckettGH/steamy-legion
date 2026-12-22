@@ -4,6 +4,7 @@ import { FaBolt, FaFan, FaGithub, FaLifeRing } from "react-icons/fa";
 import { GlowyLogo, SteamyLogo } from "./logo";
 import { CoffeeCard } from "./coffee";
 import type { State } from "./api";
+import { aboutDevice, aboutPoints, sisterDoes } from "./say";
 import { T } from "./strings";
 import { Styles } from "./styles";
 import { useSister } from "./update";
@@ -18,8 +19,8 @@ export function openWeb(address: string) {
 }
 
 /** The other app: get it, or open it. */
-export function SisterCard({ installed, before }: { installed: boolean | null; before?: () => void }) {
-  const { press, label, note } = useSister(installed, before);
+export function SisterCard({ state, before }: { state: State; before?: () => void }) {
+  const { press, label, note } = useSister(state.sister, before);
   return (
     <>
       <Focusable className="sl-sec-head sl-sec" onActivate={press} onClick={press}>
@@ -27,7 +28,7 @@ export function SisterCard({ installed, before }: { installed: boolean | null; b
           <GlowyLogo size={36} />
           <span>
             {T.sister.name}
-            <small className="sl-sister">{T.sister.what}</small>
+            <small className="sl-sister">{sisterDoes(state)}</small>
           </span>
         </span>
         <span className="sl-chip" style={{ flex: "none" }}>{label}</span>
@@ -52,12 +53,12 @@ function AboutModal({ state, closeModal, close }: { state: State; closeModal?: (
           <SteamyLogo size={84} />
           <div>
             <div className="sl-about-name">{T.name}</div>
-            <span className="sl-chip">{A.version(state.version)}</span> <span className="sl-chip">{A.device(state)}</span>
+            <span className="sl-chip">{A.version(state.version)}</span> <span className="sl-chip">{aboutDevice(state)}</span>
             <div className="sl-note" style={{ marginTop: 6 }}>{A.what}</div>
           </div>
         </div>
         <div className="sl-about-list">
-          {A.points(state).map(([title, text], i) => (
+          {aboutPoints(state).map(([title, text], i) => (
             <div key={title} className="sl-about-point">
               <span>{ICONS[i]}</span>
               <div>
@@ -68,7 +69,7 @@ function AboutModal({ state, closeModal, close }: { state: State; closeModal?: (
           ))}
         </div>
         <div className="sl-metric-label">{A.sister}</div>
-        <SisterCard installed={state.sister} before={leave} />
+        <SisterCard state={state} before={leave} />
         <CoffeeCard wide before={leave} />
         <Focusable className="sl-credit sl-credit-card" onActivate={visit} onClick={visit}>
           <FaGithub size={22} />
@@ -77,7 +78,10 @@ function AboutModal({ state, closeModal, close }: { state: State; closeModal?: (
             <small>{T.credit.link}</small>
           </div>
         </Focusable>
-        <div className="sl-note" style={{ textAlign: "center", marginTop: 10 }}>{A.thanks}</div>
+        <div className="sl-note" style={{ textAlign: "center", marginTop: 10 }}>
+          {A.translated && <div style={{ marginBottom: 6 }}>{A.translated}</div>}
+          {A.thanks}
+        </div>
       </div>
     </ConfirmModal>
   );

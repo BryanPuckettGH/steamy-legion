@@ -5,14 +5,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FaCheck, FaChevronDown, FaChevronRight, FaFan } from "react-icons/fa";
 import { HOT, OK, WARM } from "./charts";
 import type { State } from "./api";
-import { T, type Verdict } from "./strings";
+import { exactly, type Verdict } from "./say";
 import { ACCENT, TEXT_DIM } from "./styles";
 
 export const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v)}°`);
-export const watts = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)}\u00a0W`);
-
-export const batteryFlow = ({ battery_w: w, battery_status: status }: State["sensors"]) =>
-  w == null ? (T.battery.status[status ?? ""] ?? T.battery.idle) : !w ? T.battery.idle : w > 0 ? T.battery.charging(w) : T.battery.using(w);
+export const watts = (v: number | null | undefined) => (v == null ? "–" : exactly(v));
 
 /** Whether the time until it is empty can be worked out: right after a change it takes some seconds. */
 export const runsDown = ({ battery_w: w, battery_wh: held }: State["sensors"]) => held != null && w != null && w < 0;

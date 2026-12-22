@@ -19,12 +19,14 @@ from .fan import GUARD_C, GUARD_CLEAR_C, MAX_ATTEMPTS, STEP_TEMPS, SUSPEND_PAUSE
 
 SLOWEST = 5             # percent. Nobody has tried whether these fans may stop completely
 HOT_C = 80              # from here on the maker's own speed is the least
+LIKELY, USUAL = range(50, 91), 65      # percent. ASUS and MSI turn at 67 to 74 % at HOT_C
 SETTLE_S = 15           # the asked speed must hold this long before the measured one counts
 CONTESTED_PER_MIN = 6   # each time costs twenty writes, so give up sooner than in fan.py
 WRITE_TRIES = 3
 FAR_APART = 40          # percent between two requests that cannot sound the same
 APART = 25
 STANDING_S = 20
+OTHER_S = 5             # between two looks at whether another tool drives the fans
 ROUNDED = 3             # the Claw's driver keeps whole percents, rounded down when written and when read
 
 
@@ -48,6 +50,7 @@ class CurveFan:
         self._lost = deque()
         self._guard_hold = False
         self._paused_until = None
+        self._other_at = -1e9         # when we last looked for another tool's speeds
         self._forget()
 
     def _forget(self):
@@ -69,7 +72,8 @@ class CurveFan:
         return bool(self._fans())
 
     def _makers_least(self):
-        """Percent at HOT_C with the maker's own speeds, which are in the files until ours are written."""
+        """Percent at HOT_C with the maker's own speeds, which are in the files until ours are
+        written. On an ASUS those of another tool may still be there, so not every number counts."""
         least = 0
         for fan in self._fans():
             curve = [(self.s.int(f"{fan}_auto_point{i}_temp"), self.s.int(f"{fan}_auto_point{i}_pwm"))
@@ -81,7 +85,7 @@ class CurveFan:
                 if t0 <= HOT_C < t1:
                     speed = v0 + (v1 - v0) * (HOT_C - t0) / (t1 - t0)
             least = max(least, round(speed * 100 / 255))
-        return least
+        return least if least in LIKELY else USUAL
 
     def _wanted(self, steps):
         """[(temperature, 0-255)] for every point the device has."""
@@ -120,9 +124,15 @@ class CurveFan:
             self.driving = True
             self.event("crash_cleanup", ok=self.release())
         else:
-            self.foreign_table = True     # another tool's: say so, do not touch it
-            self.event("foreign_table")
+            self._watch_other()
         self.least = self._makers_least()
+
+    def _watch_other(self):
+        """Speeds that are on and not ours are another tool's: say so, do not touch them."""
+        on = not self.driving and any(self._on())
+        if on and not self.foreign_table:
+            self.event("foreign_table")
+        self.foreign_table = on
 
     def _drop_marker(self):
         try:
@@ -154,9 +164,7 @@ class CurveFan:
             return True
         self.requested = None
         for _ in range(3):
-            for fan in self._fans():
-                if self.s.read(f"{fan}_enable") == "1":     # on the Ally, one of them switches both off
-                    self.s.write(f"{fan}_enable", 2)
+            self._switch_off()
             if not any(self._on()):
                 # They do nothing while the device decides, but somebody may switch them on later.
                 for name, value in self._old_points().items():
@@ -167,6 +175,20 @@ class CurveFan:
                 return True
         self.event("release_failed")
         return False
+
+    def end_other(self):
+        """Somebody picked "Automatic" here, so another tool's speeds have to go. On an Ally the
+        next change of the mode ends them. On a Claw nothing else does."""
+        if self.driving or not any(self._on()):
+            return
+        self._switch_off()
+        self.foreign_table = any(self._on())
+        self.event("other_speeds_ended", ok=not self.foreign_table)
+
+    def _switch_off(self):
+        for fan in self._fans():
+            if self.s.read(f"{fan}_enable") == "1":     # on the Ally, one of them switches both off
+                self.s.write(f"{fan}_enable", 2)
 
     def _put_back(self, path, value):
         """Until it reads as before: a little more is needed where the driver rounds down."""
@@ -204,8 +226,9 @@ class CurveFan:
         if steps is None:
             self.release()
             self.status = "off"
-            if self.foreign_table and not any(self._on()):
-                self.foreign_table = False
+            if now - self._other_at >= OTHER_S:
+                self._other_at = now
+                self._watch_other()
             return
         if self._paused_until is not None:
             if now < self._paused_until:

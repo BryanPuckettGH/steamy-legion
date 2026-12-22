@@ -2,7 +2,8 @@ import { ConfirmModal, Focusable, showModal } from "@decky/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { api, type State } from "./api";
 import { HOT, tempColor } from "./charts";
-import { sourceName, T } from "./strings";
+import { curveGuard, fans, me, sourceName } from "./say";
+import { T } from "./strings";
 import { ACCENT, Styles, TEXT_DIM } from "./styles";
 import { Press } from "./ui";
 
@@ -129,7 +130,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
   const { source } = first;   // stays the same while this is open, also when the charger goes in
   const { step_temps: temps, presets, choice } = first.fan;
   const last = temps.length - 1;
-  const names = T.fan.list(first);
+  const names = fans(first);
   const hot = Math.ceil((first.fan.least_hot ?? 0) / STEP) * STEP;
   const least = temps.map((t) => Math.max(first.can.fan_slowest, t >= 80 ? hot : 0));
   const [steps, setSteps] = useState(() => startCurve(first).map((v, i) => Math.max(least[i], v)));
@@ -213,12 +214,12 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
         {!small && (
           <Focusable className="sl-buttons" flow-children="row">
             {slower}
-            <div className="sl-reading">{C.at(temps[selected], steps[selected])}</div>
+            <div className="sl-reading">{(steps[selected] ? C.at : C.atOff)(temps[selected], steps[selected])}</div>
             {faster}
           </Focusable>
         )}
         <div className="sl-note" style={{ marginTop: 8, color: failed || risky ? "#ffa64d" : undefined }}>
-          {failed ? C.failed : risky ? C.risky(first, risky) : C.guard(temps[last], first)}
+          {failed ? C.failed : risky ? C.risky(risky, me(first)) : curveGuard(temps[last], first)}
         </div>
       </div>
     </ConfirmModal>

@@ -120,9 +120,10 @@ def helpers(s):
 
 def journal():
     """What the kernel and SteamOS said about power and fans since boot. Only
-    matching lines are kept, so nothing unrelated ends up in the report."""
+    matching lines are kept, so nothing unrelated ends up in the report. journalctl
+    ignores capitals only while there are none in the pattern."""
     out = []
-    for args in (["-k", "-g", "lenovo|gamezone|asus|msi.wmi|steamdeck|platform.profile|thermal|fan|embedded controller|PM: suspend"],
+    for args in (["-k", "-g", "lenovo|gamezone|asus|msi.wmi|steamdeck|platform.profile|thermal|fan|embedded controller|pm: suspend"],
                  ["_COMM=steamos-manager", "-g", "profile|tdp|fan|error"]):
         try:
             r = subprocess.run(["journalctl", "-b", "--no-pager", "-q", "--no-hostname", "-n", "200", *args],

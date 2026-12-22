@@ -40,6 +40,8 @@ class Handheld:
     least: tuple = ()                  # (steady, short, peak): fewer are not kept, whatever the limits say
     asked_only: bool = False           # the watts files repeat what was last asked for. Picking a mode, the
                                        # charger and sleep change the real ones, and the files do not notice
+    stir: bool = False                 # after sleep it can stay at a few watts until it is told other ones
+    slow_cure: str = None              # and what frees it when that did not: "plug" the charger, or a "nap"
     insist: bool = True                # False: the system sets other watts for good reasons, so never put
                                        # ours back unless something happened
     download_watts: int = 0            # SteamOS holds these, and a slow fan, while games download with the
@@ -85,7 +87,7 @@ def _asus(indie, middle, aaa, plugged, attributes="asus-armoury", **more):
 
 
 ASUS = {"profile": "asus-wmi", "fan": "curve", "fan_hwmon": "asus_custom_fan_curve", "fan_points": 8, "maker": "ASUS",
-        "charge_zero": True}
+        "charge_zero": True, "slow_cure": "plug"}
 
 # Owners of the Claws report that the files take any watts, and that the device then keeps
 # its own. So only the maker's three modes, until somebody proves more.
@@ -98,18 +100,19 @@ KNOWN = {
     "go2": _lenovo(8, 16, 20, takes_once=True, low_battery=20),
     "gos": _lenovo(10, 15, 25, plugged=(10, 15, 30), takes_once=True, low_battery=20, least=(5, 15, 20)),
     # The most these two give is what ASUS's own fastest mode already uses.
-    "ally": _asus(10, 15, 25, 30, full=False),
-    "ally_x": _asus(13, 17, 25, 30, full=False),
-    "xbox_ally_x": _asus(13, 17, 25, 35),
+    "ally": _asus(10, 15, 25, 30, full=False, stir=True),
+    "ally_x": _asus(13, 17, 25, 30, full=False, stir=True),
+    "xbox_ally_x": _asus(13, 17, 25, 35, stir=True),
     # Two owners measured: its modes work. One of them saw it ignore every watt setting, and the
     # other a charge limit below 100%. So neither is offered.
-    "xbox_ally_x20": _asus(13, 18, 25, 34, attributes=None, full=False, charge_limit=False),
+    "xbox_ally_x20": _asus(13, 18, 25, 34, attributes=None, full=False, charge_limit=False, stir=True),
     # No firmware attributes on this one: SteamOS uses the graphics driver, in performance mode.
     "xbox_ally": Handheld({"indie": Preset(HIGH, (6,)), "middle": Preset(HIGH, (15,)), "aaa": Preset(HIGH, (20,))},
                           caps=(4, 20), low=4, own=HIGH, full=False, **ASUS),
     # Valve's own program runs the fan of the Deck, so it is only shown.
     "deck_lcd": Handheld({"indie": Preset((), (6,)), "middle": Preset((), (10,)), "aaa": Preset((), (15,))},
-                         caps=(3, 15), low=3, insist=False, download_watts=6, full=False, maker="Valve"),
+                         caps=(3, 15), low=3, insist=False, download_watts=6, slow_cure="nap", full=False,
+                         maker="Valve"),
     "zotac_zone": Handheld({"indie": Preset(CUSTOM, (8, 12, 15)), "middle": Preset(CUSTOM, (15, 20, 24)),
                             "aaa": Preset(CUSTOM, (22, 28, 28))},
                            attributes="zotac_zone_platform", profile="zotac_zone_platform", own=CUSTOM, low=8,

@@ -2,6 +2,7 @@ import { ConfirmModal, Focusable, showModal, TextField } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
 import { FaDesktop, FaSave, FaSdCard } from "react-icons/fa";
 import { api, type Backup, type Place, type State } from "./api";
+import { me } from "./say";
 import { T } from "./strings";
 import { Styles } from "./styles";
 import { Card, Press } from "./ui";
@@ -77,20 +78,20 @@ function BackupModal({ state, closeModal, close, done }: { state: State; closeMo
           ))}
         </Focusable>
         <Focusable className="sl-buttons">
-          <Press on onPress={() => void run(api.saveBackup(place, name), (n) => B.saved(String(n), placeName(place)), B.saveFailed)}>
+          <Press on onPress={() => void run(api.saveBackup(place, name), (n) => (place === "device" ? B.savedHere(String(n)) : B.saved(String(n), placeName(place))), B.saveFailed)}>
             {B.saveNow}
           </Press>
         </Focusable>
         {note && <div className="sl-note" style={{ color: "#fff", textAlign: "center" }}>{note}</div>}
         <div className="sl-group">{B.list}</div>
-        <div className="sl-note" style={{ margin: "8px 0" }}>{backups?.length === 0 ? B.none : locked ? B.locked : B.restoreHelp(state)}</div>
+        <div className="sl-note" style={{ margin: "8px 0" }}>{backups?.length === 0 ? B.none : locked ? B.locked : B.restoreHelp(me(state))}</div>
         {backups?.map((b) => (
           <div key={`${b.place}/${b.name}`} style={{ marginBottom: 8 }}>
             <Card
               on={same(picked, b)}
               icon={<FaSave />}
               title={b.name}
-              text={`${placeName(b.place)}, ${b.saved_at ? new Date(b.saved_at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "?"}${b.fits ? "" : `. ${B.otherModel}`}`}
+              text={`${placeName(b.place)}, ${b.saved_at ? new Date(b.saved_at * 1000).toLocaleString(T.locale, { dateStyle: "medium", timeStyle: "short" }) : "?"}${b.fits ? "" : `. ${B.otherModel}`}`}
               pick={() => pick(b)}
             />
             {same(picked, b) && !locked && (

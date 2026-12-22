@@ -13,6 +13,7 @@ import { SteamyLogo } from "./logo";
 import { Newcomer } from "./newcomer";
 import { engineChanged } from "./power";
 import { AdvancedSection, BatterySection, HelpSection, HistorySection } from "./sections";
+import { conflict, helpHint, noPower, slowVerdict, stoppedToast } from "./say";
 import { T } from "./strings";
 import { ACCENT, Styles } from "./styles";
 import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdate } from "./update";
@@ -76,7 +77,7 @@ function Content() {
         <Hero state={state} act={act} />
         {state.conflicts.map((c) => (
           <Note key={c.name} warn>
-            {T.conflict(c.name, c.controls)}
+            {conflict(c.name, c.controls)}
           </Note>
         ))}
         {state.fan.foreign_table && <Note warn>{T.foreignTable}</Note>}
@@ -84,7 +85,7 @@ function Content() {
         {state.supported && !state.can.power && (
           <Row>
             <div style={{ marginTop: 10 }}>
-              <VerdictBox v={T.noPower(state)} />
+              <VerdictBox v={noPower(state)} />
             </div>
           </Row>
         )}
@@ -105,7 +106,7 @@ function Content() {
         <Section id="stats" icon={<FaChartArea />} title={T.stats.title}>
           <HistorySection state={state} history={history} act={act} />
         </Section>
-        <Section id="help" icon={<FaStethoscope />} title={T.help.title} hint={T.help.hint(state)}>
+        <Section id="help" icon={<FaStethoscope />} title={T.help.title} hint={helpHint(state)}>
           <HelpSection state={state} act={act} />
         </Section>
         <Section
@@ -120,7 +121,7 @@ function Content() {
         </Section>
         {!update.available && update.ui}
         <Row>
-          <SisterCard installed={state.sister} />
+          <SisterCard state={state} />
         </Row>
         <Row>
           <Focusable className="sl-sec-head sl-sec" onActivate={about} onClick={about}>
@@ -160,16 +161,23 @@ function runningGame(): { appid: number | null; name: string | null } {
 export default definePlugin(() => {
   const icon = <FaFan />;
   const onHot = addEventListener<[temp: number]>("temp_alert", (t) => {
-    toaster.toast({ title: T.name, body: T.toast.hot(t), icon });
+    toaster.toast({ title: T.name, body: T.toast.hot(Math.round(t)), icon });
   });
   const onStopped = addEventListener<[temp: number | null, why?: string]>("fan_stopped_hot", (t, why) => {
-    toaster.toast({ title: T.name, body: T.toast.stopped(t, why), icon, duration: 10000 });
+    toaster.toast({ title: T.name, body: stoppedToast(t, why), icon, duration: 10000 });
   });
   const onRunsAgain = addEventListener<[]>("fan_runs_again", () => {
     toaster.toast({ title: T.name, body: T.toast.runsAgain, icon });
   });
   const onWeak = addEventListener<[percent: number]>("weak_charger", () => {
     toaster.toast({ title: T.toast.weakTitle, body: T.toast.weak, icon, duration: 10000 });
+  });
+  const onSlow = addEventListener<[cure: string]>("slow_after_sleep", (cure) => {
+    const { text, detail } = slowVerdict(cure);
+    toaster.toast({ title: text, body: detail, icon, duration: 12000 });
+  });
+  const onCharged = addEventListener<[]>("charged_once", () => {
+    toaster.toast({ title: T.name, body: T.toast.chargedOnce, icon });
   });
   const onDiagnosis = addEventListener<[conclusion: string]>("diagnosis_done", () => {
     toaster.toast({ title: T.name, body: T.toast.diagnosis, icon });
@@ -238,6 +246,8 @@ export default definePlugin(() => {
       removeEventListener("fan_stopped_hot", onStopped);
       removeEventListener("fan_runs_again", onRunsAgain);
       removeEventListener("weak_charger", onWeak);
+      removeEventListener("charged_once", onCharged);
+      removeEventListener("slow_after_sleep", onSlow);
       clearInterval(gameTimer);
       stopReplacing();
       hooks.forEach((h) => h.unregister());

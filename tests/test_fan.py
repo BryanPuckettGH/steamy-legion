@@ -169,6 +169,16 @@ def test_another_tools_table_is_left_alone(rig):
     assert r.ec.ops == [] and r.fan.foreign_table
 
 
+def test_another_tools_table_ends_when_automatic_is_picked(rig):
+    r = rig()
+    r.fan.end_other()
+    assert r.ec.ops == []
+    r.ec._switch = 1
+    r.fan.startup()
+    r.fan.end_other()
+    assert r.ec.ops == [("switch", 0)] and not r.fan.foreign_table
+
+
 def test_sleep_and_wake(rig):
     r = rig()
     r.run(40)

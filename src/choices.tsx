@@ -16,7 +16,8 @@ import { api, type Source, type State } from "./api";
 import { CurveChart } from "./charts";
 import { openCurve } from "./curve";
 import { openKid } from "./kid";
-import { fanOnTop, powerProblem, sourceAbout, sourceName, T } from "./strings";
+import { controls, fanMissing, fanOnTop, fans as fansFor, gameModes, pair, powerProblem, powers as powersFor, sourceAbout, sourceName, timeLeft } from "./say";
+import { T } from "./strings";
 import { ACCENT } from "./styles";
 import { openSwitch } from "./switch";
 import { Note, Row, runsDown, Slide, VerdictBox, type Act } from "./ui";
@@ -37,7 +38,7 @@ export function SourceChoice({ state, show, act }: { state: State; show: (source
       {saving.on && (
         <Row>
           <div style={{ marginTop: 10 }}>
-            <VerdictBox v={{ tone: "wait", ...S.saving }} />
+            <VerdictBox v={{ tone: "wait", text: S.saving, detail: S.savingHelp }} />
           </div>
           <ButtonItem layout="below" onClick={() => act(api.stopSaving())}>
             {S.stopSaving}
@@ -62,7 +63,7 @@ export function SourceChoice({ state, show, act }: { state: State; show: (source
           <>
             <div className="sl-metric-label" style={{ paddingTop: 14 }}>{S.title}</div>
             <Focusable className="sl-tabs sl-two" flow-children="row">
-              {S.order.map((id, i) => (
+              {(["battery", "charger"] as const).map((id, i) => (
                 <Focusable key={id} className={`sl-tab${shown === id ? " on" : ""}`} onActivate={() => show(id)} onClick={() => show(id)}>
                   <span className="sl-tab-name">
                     {icons[i]} {sourceName(state, id)}
@@ -74,7 +75,7 @@ export function SourceChoice({ state, show, act }: { state: State; show: (source
             <div className="sl-note" style={{ marginTop: 6 }}>{sourceAbout(state)}</div>
             {/* Next to the choices, because they make it last longer or shorter. */}
             {state.source.live && runsDown(state.sensors) && (
-              <div className="sl-note">{T.battery.left}: {T.battery.about(state.battery.minutes_left)}</div>
+              <div className="sl-note">{pair(T.battery.left, timeLeft(state.battery.minutes_left))}</div>
             )}
             {state.battery.weak_charger && <div className="sl-note" style={{ marginTop: 6, color: "#ffa64d" }}>{T.battery.weak}</div>}
           </>
@@ -90,7 +91,7 @@ export function MainChoice({ state, act }: { state: State; act: Act }) {
   const C = T.control;
   const M = T.modes;
   const { settings: s, power, source } = state;
-  const list = C.list(state);
+  const list = controls(state);
   // Without power "together" is no answer any more, except where the fan follows it.
   const control = list.some(([id]) => id === state.control) ? state.control : "off";
   const app = source.live && s.power_owner === "app";   // the notes below are about the choices in use
@@ -129,19 +130,19 @@ export function MainChoice({ state, act }: { state: State; act: Act }) {
           </ButtonItem>
         </Row>
       )}
-      {app && !state.kid.locked && state.legion_button && <Note>{M.button(state.legion_button)}</Note>}
+      {app && !state.kid.locked && state.legion_button && <Note>{M.button[state.legion_button]}</Note>}
     </>
   );
 }
 
 function GameChoice({ state, act }: { state: State; act: Act }) {
   const M = T.modes;
-  const game = state.settings.per_game && state.game.appid ? T.power.game(state.game.name) : null;
+  const game = state.settings.per_game && state.game.appid ? (state.game.name ?? T.power.thisGame) : null;
   return (
     <Row>
       <div className="sl-metric-label">{M.title}</div>
       <Focusable className="sl-modes">
-        {M.list(state).map(([id, color, text]) => {
+        {gameModes(state).map(([id, color, text]) => {
           const on = state.game_mode === id;
           const pick = () => void act(api.setGameMode(id, state.source.shown));
           return (
@@ -167,11 +168,11 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
   const F = T.fan;
   const P = T.power;
   const { settings: s, fan, power, source } = state;
-  const game = s.per_game && state.game.appid ? P.game(state.game.name) : null;
+  const game = s.per_game && state.game.appid ? (state.game.name ?? P.thisGame) : null;
   const fanNow = s.fan_enabled ? fan.choice : "device";
   const powerNow = s.power_owner === "app" ? (state.game_mode ?? "middle") : "steamos";
-  const powers = P.list(state);
-  const fans = F.list(state);
+  const powers = powersFor(state);
+  const fans = fansFor(state);
   const options = (list: Record<string, [string, string]>) => Object.entries(list).map(([data, [label]]) => ({ data, label }));
   const [opened, setOpened] = useState(0);
   const edit = () => {
@@ -184,7 +185,7 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
   };
   return (
     <>
-      {state.can.fan_missing && <Note>{T.fanMissing(state)}</Note>}
+      {state.can.fan_missing && <Note>{fanMissing(state)}</Note>}
       {state.can.fan && (
         <Row>
           <DropdownItem

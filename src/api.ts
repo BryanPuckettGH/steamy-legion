@@ -25,6 +25,7 @@ export type Settings = {
   gpu_enabled: boolean;
   cpu_enabled: boolean;
   charge_limit: boolean;
+  charge_once: boolean;    // up to 100 % this one time, with the limit on
   charge_full: boolean;
   per_game: boolean;
   heat_cap_enabled: boolean;
@@ -42,7 +43,10 @@ export type Settings = {
   save_bluetooth: boolean;
 };
 
-export type Finding = { code: string; [k: string]: unknown };
+export type Finding =
+  | { code: "ec_version"; bios: string; ec: string }
+  | { code: "other_tool"; name: string }
+  | { code: "sensor_hot"; name: string; temp: number; cpu: number };
 
 export type Diagnosis = {
   conclusion: string;
@@ -130,6 +134,7 @@ export type State = {
   limit: Num;
   limit_ignored: boolean;
   fan_stopped: "broken" | "hot" | null;
+  stays_slow?: "plug" | "nap" | null;    // since it slept, and what frees it
   ec_ok: boolean;
   ec_error: string | null;
   settings: Settings;

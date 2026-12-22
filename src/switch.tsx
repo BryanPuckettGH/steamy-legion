@@ -2,6 +2,7 @@ import { ConfirmModal, Focusable, showModal } from "@decky/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { FaBatteryHalf, FaBluetoothB, FaEquals, FaLifeRing, FaPlug, FaSun, FaWifi } from "react-icons/fa";
 import { api, type Settings, type State } from "./api";
+import { levelNote, saveHelp } from "./say";
 import { T } from "./strings";
 import { Styles } from "./styles";
 import { Card, Press } from "./ui";
@@ -50,19 +51,19 @@ function SwitchModal({ first, closeModal, close, done }: { first: State; closeMo
       <div className="sl sl-scroll">
         <Styles />
         <Focusable className="sl-picks" flow-children="grid">
-          {S.list.map(([id, title, text]) => (
-            <Card key={id} on={source.by === id} icon={ICONS[id]} title={title} text={text} pick={() => void act(api.setSwitch(id))} />
+          {(["same", "charger", "level"] as const).map((id) => (
+            <Card key={id} on={source.by === id} icon={ICONS[id]} title={T.source.by[id]} text={S.about[id]} pick={() => void act(api.setSwitch(id))} />
           ))}
         </Focusable>
         {source.by === "level" && (
           <>
             <Percent text={S.at(s.switch_level)} value={s.switch_level} min={20} max={80} save={(v) => set("switch_level", v)} />
-            <div className="sl-note">{S.levelNote(sensors.battery_pct ?? null)}</div>
+            <div className="sl-note">{levelNote(sensors.battery_pct ?? null)}</div>
           </>
         )}
         <div className="sl-group">{S.emptyTitle}</div>
         <div style={{ height: 8 }} />
-        <Card on={s.save_game} icon={<FaLifeRing />} title={S.save} text={S.saveHelp(state)} pick={() => set("save_game", !s.save_game)} />
+        <Card on={s.save_game} icon={<FaLifeRing />} title={S.save} text={saveHelp(state)} pick={() => set("save_game", !s.save_game)} />
         {s.save_game && (
           <>
             <Percent text={S.saveAt(s.save_game_level)} value={s.save_game_level} min={5} max={20} save={(v) => set("save_game_level", v)} />
