@@ -3,6 +3,7 @@
 import json
 import os
 import platform
+import subprocess
 import time
 
 # name -> what it also tries to control
@@ -54,6 +55,8 @@ def device_info(s):
     return {
         "model": s.read("/sys/class/dmi/id/product_name"),
         "bios": s.read("/sys/class/dmi/id/bios_version"),
+        "bios_release": s.read("/sys/class/dmi/id/bios_release"),
+        "ec_release": s.read("/sys/class/dmi/id/ec_firmware_release"),
         "os": " ".join(x for x in (rel("NAME"), rel("VERSION_ID"), rel("BUILD_ID")) if x) or None,
         "kernel": platform.release(),
         # Lenovo's kernel driver may grow real fan support one day; worth knowing.
@@ -61,7 +64,126 @@ def device_info(s):
     }
 
 
-def report(data, events, history):
+def steamos_default_mode(s):
+    """The mode SteamOS itself prefers for this model, from its own device files.
+    Valve's file for 83E1 says "custom", which is why the light goes purple."""
+    for path in s.glob("/usr/share/steamos-manager/devices/*.toml") + s.glob("/usr/share/steamos-manager/*.toml"):
+        text = s.read(path) or ""
+        if '"83E1"' in text:
+            for line in text.splitlines():
+                if line.strip().startswith("suggested_default"):
+                    return line.split("=", 1)[1].strip().strip('"')
+    return None
+
+
+def all_temps(s):
+    out = {}
+    for f in s.glob("/sys/class/hwmon/hwmon*/temp*_input"):
+        chip = s.read(os.path.dirname(f) + "/name")
+        label = s.read(f.replace("_input", "_label")) or os.path.basename(f)[:-6]
+        out[f"{chip} {label}"] = s.num(f, 1000)
+    for z in s.glob("/sys/class/thermal/thermal_zone*"):
+        out[f"zone {s.read(z + '/type')}"] = s.num(z + "/temp", 1000)
+    return out
+
+
+def kernel_fans(s):
+    """Fan files of the kernel's own drivers. Since 7.0 Lenovo's driver can hold a
+    target speed (fan1_target, 0 = automatic), which would be one more thing to rule out."""
+    return {f"{s.read(os.path.dirname(f) + '/name')} {os.path.basename(f)}": s.read(f)
+            for f in s.glob("/sys/class/hwmon/hwmon*/fan*_*") + s.glob("/sys/class/hwmon/hwmon*/pwm*")}
+
+
+def helpers(s):
+    """Background programs that are known to change fans or power."""
+    known = ("hhd", "steamos-manager", "powerstation", "ryzenadj", "tuned", "power-profiles-", "thermald",
+             "auto-cpufreq", "tlp")
+    return sorted({n for n in (s.read(p) for p in s.glob("/proc/[0-9]*/comm")) if n and n.startswith(known)})
+
+
+def journal():
+    """What the kernel and SteamOS said about power and fans since boot. Only
+    matching lines are kept, so nothing unrelated ends up in the report."""
+    out = []
+    for args in (["-k", "-g", "lenovo|gamezone|platform.profile|thermal|fan|embedded controller|PM: suspend"],
+                 ["_COMM=steamos-manager", "-g", "profile|tdp|fan|error|warn"]):
+        try:
+            r = subprocess.run(["journalctl", "-b", "--no-pager", "-q", "--no-hostname", "-n", "60", *args],
+                               capture_output=True, text=True, timeout=10, env={"PATH": "/usr/bin:/bin"})
+            out += r.stdout.splitlines()
+        except (OSError, subprocess.TimeoutExpired) as e:
+            out.append(f"journal not readable: {type(e).__name__}")
+    return out
+
+
+class ChipStates:
+    """The last chip snapshot taken while roaring and the last one while quiet. Kept
+    on disk, because the two moments can be days apart."""
+
+    def __init__(self, path):
+        self.path = path
+        try:
+            with open(path) as f:
+                self.data = {k: {**v, "bytes": {int(o): b for o, b in v["bytes"].items()}}
+                             for k, v in json.load(f).items()}
+        except (OSError, ValueError, AttributeError, KeyError, TypeError):
+            self.data = {}
+
+    def keep(self, kind, snapshot, **about):
+        if not snapshot:
+            return
+        self.data[kind] = {"when": time.strftime("%Y-%m-%d %H:%M:%S"), **about, "bytes": snapshot}
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path + ".tmp", "w") as f:
+                json.dump(self.data, f)
+            os.replace(self.path + ".tmp", self.path)
+        except OSError:
+            pass
+
+    def lines(self, diff):
+        out = [f"{k}: " + ", ".join(f"{a}={b}" for a, b in v.items() if a != "bytes") for k, v in self.data.items()]
+        if "loud" in self.data and "quiet" in self.data:
+            out.append("changed from loud to quiet:")
+            out += diff(self.data["loud"]["bytes"], self.data["quiet"]["bytes"]) or ["nothing"]
+        else:
+            out.append("needs one loud and one quiet moment to compare")
+        return out
+
+
+class History:
+    """Events that survive restarts, because this problem comes and goes."""
+    MAX_BYTES = 200_000
+
+    def __init__(self, path):
+        self.path = path
+
+    def add(self, when, code, kw):
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            if os.path.exists(self.path) and os.path.getsize(self.path) > self.MAX_BYTES:
+                os.replace(self.path, self.path + ".old")
+            with open(self.path, "a") as f:
+                f.write(json.dumps([round(when), code, kw], default=str) + "\n")
+        except OSError:
+            pass   # a full disk must never stop the fan loop
+
+    def read(self, limit=400):
+        rows = []
+        for p in (self.path + ".old", self.path):
+            try:
+                with open(p) as f:
+                    for line in f:
+                        try:
+                            rows.append(json.loads(line))
+                        except ValueError:
+                            continue
+            except OSError:
+                continue
+        return rows[-limit:]
+
+
+def report(data, events, history, extra=()):
     out = ["Steamy Legion report", time.strftime("%Y-%m-%d %H:%M:%S"), ""]
     for title, section in data.items():
         out.append(f"== {title}")
@@ -71,8 +193,10 @@ def report(data, events, history):
             out.append(str(section))
         out.append("")
     out.append("== events (oldest first)")
-    out += [f"{time.strftime('%H:%M:%S', time.localtime(t))} {code} "
+    out += [f"{time.strftime('%m-%d %H:%M:%S', time.localtime(t))} {code} "
             + " ".join(f"{k}={v}" for k, v in kw.items()) for t, code, kw in events]
+    for title, lines in extra:
+        out += ["", f"== {title}", *lines]
     out += ["", "== last 5 minutes: seconds ago, temperature, fan RPM, requested %, watts"]
     out += [", ".join("-" if v is None else str(v) for v in row) for row in history[::10]]
     return "\n".join(out) + "\n"

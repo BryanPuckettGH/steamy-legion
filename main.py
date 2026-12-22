@@ -14,6 +14,7 @@ from collections import deque
 
 import decky
 from steamy import hw, settings as cfg, system
+from steamy.diagnose import LOUD_RPM, START_C, Diagnosis, dump, static_findings
 from steamy.fan import AUTO, CUSTOM, GUARD_C, PRESETS, STEP_TEMPS, AutoCurve, FanController, interp, sanitize_steps
 from steamy.power import GPU_MODES, PARTS, HeatCap, Power
 
@@ -23,6 +24,13 @@ RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
 CHECK_EVERY_S = 5
 TUG_LIMIT = 6         # corrections within a minute before we stop insisting
 MAX_LOOP_ERRORS = 5
+QUIET_RPM = 4500
+WAKE_LOG_S = 180      # how long the fan is followed closely after waking up
+STOPPED_HOT_C = 80    # a standing fan is fine on a cool device, never at this temperature
+
+
+def override_mark():
+    return os.path.join(RUNTIME, "override-test")
 
 
 def boottime():
@@ -35,10 +43,21 @@ class Plugin:
     # ------------------------------------------------------------ start / stop
     async def _main(self):
         self.stopping = False
-        self.events = deque(maxlen=200)
+        self.log = system.History(os.path.join(RUNTIME, "history.jsonl"))
+        self.diag = None
+        self.diag_task = None
+        self.loud = None              # is the fan roaring on a cool device?
+        self._loud_since = None
+        self.woke_at = None
+        self.wakes = deque(maxlen=3)  # (clock time, rows) for the last wake-ups
+        self.before_sleep = {}
+        self.mode_change = None       # what last changed the power mode, for the panel
+        self._stopped_since = None
+        self.states = system.ChipStates(os.path.join(RUNTIME, "chip-states.json"))
         self.sys = hw.Sys(log=decky.logger.error)
         self.settings = cfg.load(SETTINGS)
         self.info = system.device_info(self.sys)
+        self.steamos_mode = system.steamos_default_mode(self.sys)
         self.supported = self.info["model"] == hw.SUPPORTED_PRODUCT
         # On any other model the memory window means something else: never touch it.
         self.ec = hw.EC(log=decky.logger.error) if self.supported else None
@@ -63,9 +82,11 @@ class Plugin:
         self._mode = None
         self._ac = None
         self._hot_since, self._last_alert = None, -1e9
-        self._event("started", version=getattr(decky, "DECKY_PLUGIN_VERSION", "?"), **self.info)
+        self._event("started", version=getattr(decky, "DECKY_PLUGIN_VERSION", "?"), uptime=round(boottime()),
+                    mode=self.power.mode(), awake=self.ec.system_state() if self.ec_ok else None, **self.info)
         if self.ec_ok:
             self.fan.startup()
+            Diagnosis.cleanup(self.ec, override_mark(), self._event)
         loop = asyncio.get_running_loop()
         self.tasks = [loop.create_task(self._fan_loop()), loop.create_task(self._power_loop())]
 
@@ -76,6 +97,7 @@ class Plugin:
             t.cancel()
         if not hasattr(self, "power"):
             return
+        await self._stop_diagnosis()
         if self.ec_ok:
             self.fan.release()
         self.power.closed = True   # aborts a TDP write that is still in progress
@@ -101,7 +123,7 @@ class Plugin:
             return False
 
     def _event(self, code, **kw):
-        self.events.append((time.time(), code, kw))
+        self.log.add(time.time(), code, kw)
         decky.logger.info(f"{code} {kw}")
 
     def _save(self):
@@ -160,7 +182,10 @@ class Plugin:
                     self._event("full_speed_override", on=full)
                 temp = s["control_temp"]
                 self._watch_power_events(now, s)
-                if self.ec_ok:
+                self._watch_noise(now, temp, s)
+                self._watch_wake(now, temp)
+                await self._watch_stopped(now, temp)
+                if self.ec_ok and not self._diagnosing():
                     gave_up = self.fan.gave_up
                     self.fan.tick(now, self._want(now, temp, s["apu_w"]), temp, self.rpm)
                     if self.fan.gave_up and not gave_up:
@@ -189,12 +214,55 @@ class Plugin:
         mode, ac = self.power.mode(), s["ac_online"]
         if mode != self._mode:
             if self._mode is not None:
-                self._event("mode_changed", was=self._mode, now=mode)
+                ours = mode == self.power.mode_we_set
+                self.power.mode_we_set = None
+                self.mode_change = {"was": self._mode, "at": now, "by_plugin": ours}
+                self._event("mode_changed", was=self._mode, now=mode, by="this plugin" if ours else "something else",
+                            rpm=self.rpm)
             self._mode = mode
         if ac != self._ac:
             if self._ac is not None:
                 self._event("charger", connected=ac)
             self._ac = ac
+
+    def _watch_noise(self, now, temp, s):
+        """Writes down every switch between roaring and quiet, with what was going on."""
+        if self.rpm is None or temp is None or self._diagnosing():
+            return
+        loud = True if self.rpm >= LOUD_RPM and temp < 55 else False if self.rpm <= QUIET_RPM else None
+        if loud is None or loud == self.loud:
+            self._loud_since = None
+            return
+        self._loud_since = self._loud_since or now
+        if now - self._loud_since < 10:
+            return
+        self.loud, self._loud_since = loud, None
+        self._event("fan_loud" if loud else "fan_quiet", rpm=self.rpm, temp=temp, mode=self._mode,
+                    override=self.full_speed, table_on=self.ec.switch(), plugged_in=s["ac_online"],
+                    battery=s["battery_pct"], uptime=round(boottime()),
+                    since_wake=None if self.woke_at is None else round(now - self.woke_at),
+                    awake=self.ec.system_state(), chip=self.ec.chip_temps())
+        self.states.keep("loud" if loud else "quiet", self.ec.snapshot(), rpm=self.rpm, temp=temp, mode=self._mode,
+                         driving=self.fan.driving)
+
+    def _watch_wake(self, now, temp):
+        """Once, the roaring fan stopped after a wake-up and came back later. This
+        records second by second what the chip was told and what it did."""
+        if not self.ec_ok or self.woke_at is None or not self.wakes or now - self.woke_at > WAKE_LOG_S:
+            return
+        self.wakes[-1][1].append((round(now - self.woke_at), self.rpm, temp, self.ec.switch(), self.full_speed,
+                                  self.ec.system_state(), self._mode, *self.ec.chip_temps().values()))
+
+    async def _watch_stopped(self, now, temp):
+        if self.rpm != 0 or temp is None or temp < STOPPED_HOT_C:
+            self._stopped_since = None
+            return
+        if self._stopped_since is None:
+            self._stopped_since = now
+        elif now - self._stopped_since >= 10:
+            self._event("fan_stopped_hot", temp=temp, driving=self.fan.driving)
+            self._stopped_since = now + 120   # warn again in two minutes if it lasts
+            await decky.emit("fan_stopped_hot", temp)
 
     async def _alert(self, now, temp):
         if not self.settings["alert_enabled"] or temp is None or temp < self.settings["alert_temp"]:
@@ -232,7 +300,7 @@ class Plugin:
                 clock = (now, boot)
                 if slept > 3:
                     self._woke_up(now)
-                if not self.supported:
+                if not self.supported or self._diagnosing():
                     continue
                 if self.settings["charge_limit"] and now - last_charge >= 60:
                     last_charge = now
@@ -286,8 +354,15 @@ class Plugin:
         self._event("power_applied", ok=ok, tdp=self.applied_tdp)
 
     def _woke_up(self, now):
-        self._event("woke_up")
-        if self.ec_ok:
+        if self.woke_at is not None and now - self.woke_at < 5:
+            return   # Steam and our own clock both noticed the same wake-up
+        self.woke_at = now
+        self._event("woke_up", rpm=self.rpm, was_loud=self.loud)
+        self.wakes.append((time.strftime("%m-%d %H:%M:%S"), []))
+        if self.ec_ok and self.before_sleep:
+            self.wakes[-1][1].append("changed in the chip: " + (
+                "; ".join(hw.snapshot_diff(self.before_sleep, self.ec.snapshot())) or "nothing"))
+        if self.ec_ok and not self._diagnosing():
             self.fan.reset(now)
         self._force = True
 
@@ -303,6 +378,10 @@ class Plugin:
             "ec_ok": self.ec_ok, "ec_error": self.ec.error if self.ec else None,
             "settings": {k: v for k, v in self.settings.items() if k != "profiles"},
             "sensors": self.sensors, "rpm": self.rpm, "mode": self._mode,
+            "mode_change": None if self.mode_change is None else {
+                "was": self.mode_change["was"], "by_plugin": self.mode_change["by_plugin"],
+                "ago": round(time.monotonic() - self.mode_change["at"])},
+            "chip_states": {k: v["when"] for k, v in self.states.data.items()},
             "fan": {**self.fan.view(), "choice": self._fan_choice(), "guard_temp": GUARD_C,
                     "step_temps": STEP_TEMPS, "presets": PRESETS},
             "power": {
@@ -317,6 +396,9 @@ class Plugin:
             "game": self.game, "stats": st, "conflicts": self.conflicts,
             "chip_temps": self.ec.chip_temps() if self.ec_ok else None,
             "full_speed": self.full_speed, "report_path": self.report_path,
+            "diag": {"running": self._diagnosing(), "stage": self.diag.stage if self.diag else None,
+                     "done": self.diag.done if self.diag else 0, "result": self.diag.result if self.diag else None},
+            "steamos_mode": self.steamos_mode,
             "import_sources": cfg.import_sources(SETTINGS_ROOT),
         }
 
@@ -334,6 +416,8 @@ class Plugin:
             value = max(lo, min(hi, int(value)))
         elif name != "power_owner" or value not in ("steamos", "plugin"):
             return False
+        if self._diagnosing() and name in ("fan_enabled", "power_owner"):
+            await self._stop_diagnosis()
         if not self.supported and name in ("fan_enabled", "gpu_enabled", "cpu_enabled", "charge_limit", "power_owner"):
             return False
         if name in ("gpu_enabled", "cpu_enabled", "power_owner") and value not in (False, "steamos"):
@@ -346,7 +430,6 @@ class Plugin:
         if name == "fan_enabled" and self.ec_ok:
             self.fan.reset(time.monotonic())
             if not value:
-                self.fan.cancel_probe("stopped")
                 self.fan.release()
         part = {"power_owner": "tdp", "gpu_enabled": "gpu", "cpu_enabled": "cpu", "charge_limit": "charge"}.get(name)
         if part and value in (False, "steamos"):
@@ -383,18 +466,61 @@ class Plugin:
         self._event("retry")
         return True
 
-    async def start_fan_check(self):
+    # ------------------------------------------------------------ full diagnosis
+    def _diagnosing(self):
+        return self.diag_task is not None and not self.diag_task.done()
+
+    async def start_diagnosis(self):
+        temp = self.sensors.get("control_temp")
         if not self.ec_ok:
             return "unavailable"
-        return self.fan.start_probe(time.monotonic(), self.sensors.get("control_temp"), self.rpm, self._mode)
+        if self._diagnosing():
+            return "running"
+        if self.game["appid"]:
+            return "game"
+        if temp is None or temp >= START_C:
+            return "too_warm"
+        self.diag = Diagnosis(self.ec, self.fan, self.power,
+                              lambda: (time.monotonic(), self.sensors.get("control_temp"), self.rpm),
+                              asyncio.sleep, override_mark(), self._event)
+        self.diag_task = asyncio.get_running_loop().create_task(self._diagnose())
+        return "started"
 
-    async def stop_fan_check(self):
-        self.fan.cancel_probe("stopped")
+    async def _diagnose(self):
+        self.fan.status = "checking"
+        try:
+            found = static_findings(self.info, self.sensors, self.ec.chip_temps())
+            r = await self.diag.run()
+            r["findings"] += found + [{"code": "other_tool", "name": c["name"]} for c in self.conflicts]
+            self.fan.reset(time.monotonic())
+            if r["conclusion"] not in ("works_now", "table_fixes_it", "override_was_stuck", "stopped"):
+                self.fan.gave_up = "mismatch"   # do not start another round on a fan known not to listen
+            await self.save_report()
+            await decky.emit("diagnosis_done", r["conclusion"])
+        except asyncio.CancelledError:
+            self.fan.reset(time.monotonic())
+            raise
+        except Exception as e:
+            decky.logger.exception("diagnosis error")
+            self._event("error", where="diagnosis", error=f"{type(e).__name__}: {e}")
+            self.fan.reset(time.monotonic())
+        finally:
+            self._force = True
+
+    async def _stop_diagnosis(self):
+        if self._diagnosing():
+            self.diag_task.cancel()
+            await asyncio.gather(self.diag_task, return_exceptions=True)
+            self._event("diagnosis_cancelled")
+
+    async def stop_diagnosis(self):
+        await self._stop_diagnosis()
         return True
 
     async def set_full_speed(self, on: bool):
         if not self.supported or self.full_speed is None:
             return False
+        await self._stop_diagnosis()
         ok = self.ec.set_full_speed(bool(on))
         self.full_speed = self.ec.full_speed()
         self._event("full_speed", asked=bool(on), now=self.full_speed)
@@ -464,7 +590,9 @@ class Plugin:
         return n
 
     async def on_suspend(self):
-        self._event("suspend")
+        self._event("suspend", rpm=self.rpm, mode=self._mode)
+        self.before_sleep = self.ec.snapshot() if self.ec_ok else {}
+        await self._stop_diagnosis()
         if self.ec_ok:
             self.fan.suspend(time.monotonic())
         if self._enabled("cpu") and self.settings["smt_before_sleep"]:
@@ -484,19 +612,44 @@ class Plugin:
                     "switch": self.ec.switch() if self.ec_ok else None,
                     "table": self.ec.table() if self.ec_ok else None,
                     "full_speed_override": self.ec.full_speed() if self.ec_ok else None,
-                    "chip_temps": self.ec.chip_temps() if self.ec_ok else None},
+                    "chip_temps": self.ec.chip_temps() if self.ec_ok else None,
+                    "chip_state": self.ec.chip_state() if self.ec_ok else None,
+                    "chip_thinks_system_is": self.ec.system_state() if self.ec_ok else None},
+            "kernel fan files": system.kernel_fans(self.sys) or "none found",
             "power": {"status": self.power_status, "rails": self.power.rails(), "gpu": self.power.gpu_level(),
                       "charge": self.power.charge_type(), **self.power.cpu_state()},
             "settings": {k: v for k, v in self.settings.items() if k != "profiles"},
+            "temperatures": system.all_temps(self.sys),
+            "background programs": ", ".join(system.helpers(self.sys)) or "none found",
+            "mode SteamOS prefers": self.steamos_mode or "not found in its files",
             "other tools": ", ".join(c["name"] for c in self.conflicts) or "none found",
         }
         rows = [(round(now - t), *rest) for t, *rest in self.history]
+        extra = []
+        if self.diag:
+            extra.append(("diagnosis", dump(self.diag.result).splitlines()))
+            names = "second, stage, rpm, temp, table on, override, system, mode, " + ", ".join(hw.CHIP_TEMPS)
+            extra.append(("diagnosis log", [names] + [", ".join(map(str, row)) for row in self.diag.log]))
+            first = self.diag.snaps.get("firmware", {})
+            extra.append(("diagnosis: chip bytes that changed, compared with firmware in control", [
+                f"{stage}: " + ("; ".join(hw.snapshot_diff(first, snap)) or "nothing")
+                for stage, snap in self.diag.snaps.items() if stage != "firmware"]))
+        for when, rows_ in self.wakes:
+            extra.append((f"woke up {when}: second, rpm, temp, table on, override, system, mode, "
+                          + ", ".join(hw.CHIP_TEMPS),
+                          [r if isinstance(r, str) else ", ".join(map(str, r)) for r in rows_]))
+        if self.ec_ok:
+            extra.append(("chip memory, loud against quiet", self.states.lines(hw.snapshot_diff)))
+            snap = self.ec.snapshot()
+            extra.append(("chip memory now", [f"{off:#x}: " + " ".join(f"{snap[off + i]:3}" for i in range(16))
+                                              for off in snap if off % 16 == 0]))
+        extra.append(("system log", await asyncio.to_thread(system.journal)))
         home = decky.DECKY_USER_HOME
         folder = os.path.join(home, "Desktop")
         folder = folder if os.path.isdir(folder) else home
         path = os.path.join(folder, time.strftime("steamy-legion-report-%Y%m%d-%H%M%S.txt"))
         with open(path, "x") as f:
-            f.write(system.report(data, list(self.events), rows))
+            f.write(system.report(data, self.log.read(), rows, extra))
         owner = os.stat(home)
         os.chown(path, owner.st_uid, owner.st_gid)
         self.report_path = path

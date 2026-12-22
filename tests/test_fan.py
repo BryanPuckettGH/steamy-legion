@@ -1,6 +1,6 @@
 import pytest
 from fakes import FIRMWARE, FakeEC
-from steamy.fan import HOT_FLOOR, PRESETS, PROBE_1, PROBE_2, FanController, interp, sanitize_steps
+from steamy.fan import HOT_FLOOR, PRESETS, FanController, interp, sanitize_steps
 
 
 class Rig:
@@ -195,53 +195,11 @@ def test_unreadable_rpm_is_never_called_ok(rig):
     assert seen == {"unverified"}
 
 
-@pytest.mark.parametrize("ec,verdict,step", [
-    (dict(chip_step=1), "cool", 2),
-    (dict(chip_step=8, rpm=7260), "hot", 9),
-    (dict(ignores=7260, rpm=7260), "ignored", None),
-])
-def test_fan_check(rig, ec, verdict, step):
-    r = rig(**ec)
-    assert r.fan.start_probe(r.now, 40, r.ec.rpm()) == "started"
-    r.run(120, want=None)
-    assert r.fan.probe_result["verdict"] == verdict
-    assert r.fan.probe_result.get("step") == step
-    assert r.ec.switch() == 0 and r.ec.table() == FIRMWARE
-
-
-def test_fan_check_stops_when_warm(rig):
-    r = rig()
-    assert r.fan.start_probe(r.now, 68, 3000) == "too_warm"
-    r.fan.start_probe(r.now, 40, 3000)
-    r.run(5, want=None)
-    r.run(2, want=None, temp=70)
-    assert r.fan.probe_result["verdict"] == "aborted" and r.ec.switch() == 0
-
-
-def test_probe_tables_respect_the_minimums():
-    for t in (PROBE_1, PROBE_2):
-        assert all(v >= f for v, f in zip(t, HOT_FLOOR) if f) and max(t) <= 115
-
-
 def test_curve():
     q = PRESETS["quiet"]
     assert (interp(q, 20), interp(q, 45), interp(q, 85), interp(q, 99)) == (15, 20, 100, 100)
     assert sanitize_steps([50, 20, "33"]) == [50, 50, 50, 100, 100, 100]
     assert all(sanitize_steps(p) == p for p in PRESETS.values())
-
-
-def test_fan_check_does_not_restart_the_attempts(rig):
-    """From the first real report: after giving up, the check started them again."""
-    r = rig(ignores=7284, rpm=7284)
-    r.run(150)
-    r.fan.start_probe(r.now, 40, 7284)
-    r.run(60)
-    assert r.fan.probe_result["verdict"] == "ignored"
-    assert r.fan.status == "gave_up" and r.codes().count("mismatch") == 3
-    r.ec.ignores = None
-    r.fan.start_probe(r.now, 40, 7284)
-    r.run(100)
-    assert r.fan.probe_result["verdict"] == "cool" and r.fan.status == "ok"
 
 
 def test_override_bit_leaves_its_neighbours_alone():

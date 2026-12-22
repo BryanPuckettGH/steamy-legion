@@ -34,8 +34,10 @@ class Power:
         self.lock = threading.RLock()
         self.path = state_path   # originals, kept on disk so a crash cannot lose them
         self.originals = self._load()
+        self.mode_we_set = None      # last mode this plugin wrote, to tell who changed it
 
     # ------------------------------------------------------------ originals
+
     def _load(self):
         try:
             with open(self.path) as f:
@@ -124,7 +126,25 @@ class Power:
 
     def _mode_write(self, mode):
         p = self.mode_path()
-        return bool(p) and (self.s.read(p) == mode or self.s.write(p, mode))
+        if not p or self.s.read(p) == mode:
+            return bool(p)
+        self.mode_we_set = mode
+        return self.s.write(p, mode)
+
+    def modes(self):
+        p = self.mode_path()
+        return (self.s.read(os.path.dirname(p) + "/choices") or "").split() if p else []
+
+    def put_mode(self, mode, rails=None):
+        """For the diagnosis: sets a mode, and its watts when it is the Custom one."""
+        with self.lock:
+            ok = self._mode_write(mode)
+            if ok and mode == "custom" and rails:
+                time.sleep(self.delay)
+                for rail, w in rails.items():
+                    if w is not None:
+                        ok = self.s.write(f"{WMI}/{rail}/current_value", w) and ok
+            return ok
 
     def ready(self):
         return self.mode_path() is not None and None not in self.rails().values()

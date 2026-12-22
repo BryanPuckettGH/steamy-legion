@@ -25,6 +25,7 @@ class World:
         monkeypatch.setattr(main, "time", clock)
         monkeypatch.setattr(main, "boottime", lambda: self.now)
         monkeypatch.setattr(main.decky, "DECKY_USER_HOME", str(tmp_path))
+        monkeypatch.setattr(main.system, "journal", lambda: ["a line"])
         monkeypatch.setattr(main.Plugin, "_shutting_down", staticmethod(lambda: False))
         self.waiting = []
 
@@ -32,12 +33,15 @@ class World:
             fut = asyncio.get_running_loop().create_future()
             self.waiting.append(fut)
             await fut
-        fake = type("A", (), {k: getattr(asyncio, k) for k in ("CancelledError", "get_running_loop", "to_thread")})
+        fake = type("A", (), {k: getattr(asyncio, k) for k in ("CancelledError", "get_running_loop", "to_thread", "gather")})
         fake.sleep = staticmethod(sleep)
         monkeypatch.setattr(main, "asyncio", fake)
 
+    def loops(self):
+        return 3 if self.plugin._diagnosing() else 2
+
     async def start(self):
-        p = main.Plugin()
+        p = self.plugin = main.Plugin()
         await p._main()
         p.power.delay = 0
         return p
@@ -45,7 +49,7 @@ class World:
     async def run(self, seconds):
         for _ in range(seconds):
             for _ in range(500):
-                if len(self.waiting) >= 2:
+                if len(self.waiting) >= self.loops():
                     break
                 await real_sleep(0.001)
             self.now += 1
@@ -56,7 +60,7 @@ class World:
                     f.set_result(None)
             await real_sleep(0)
         for _ in range(500):
-            if len(self.waiting) >= 2:
+            if len(self.waiting) >= self.loops():
                 return
             await real_sleep(0.001)
 
@@ -83,7 +87,7 @@ def test_other_models_are_read_only(world):
         p = await w.start()
         for name, v in (("fan_enabled", True), ("power_owner", "plugin"), ("charge_limit", True)):
             assert not await p.set_setting(name, v)
-        assert await p.start_fan_check() == "unavailable"
+        assert await p.start_diagnosis() == "unavailable"
         await p.set_fan_preset("max")
         await w.run(20)
         assert p.ec is None and w.sys.writes == [] and w.ec.ops == []
@@ -204,3 +208,238 @@ def test_stuck_override_is_shown_and_cleared_only_on_request(world):
         await w.run(60)
         assert p.fan.status == "ok"
     asyncio.run(go())
+
+
+MODE = "/sys/class/platform-profile/platform-profile-0/profile"
+
+
+async def diagnose(w, p, seconds=420):
+    assert await p.start_diagnosis() == "started"
+    for _ in range(seconds):
+        await w.run(1)
+        if not p._diagnosing():
+            break
+    assert not p._diagnosing()
+    return p.diag.result
+
+
+def loud_only_in_custom(w):
+    return lambda: w.sys.read(MODE) == "custom"
+
+
+@pytest.mark.parametrize("ec,conclusion", [
+    (dict(rpm=375), "works_now"),
+    (dict(chip_step=8, rpm=7284), "chip_thinks_hot"),
+    (dict(stuck=True, rpm=7284), "nothing_moves_it"),
+    (dict(ignores=7284, rpm=7284), "table_ignored"),
+    (dict(override=True, rpm=8200), "override_was_stuck"),
+    (dict(override=True, override_returns=True, rpm=8200), "override_returns"),
+    (dict(firmware_loud=lambda: True, rpm=7284), "table_fixes_it"),
+])
+def test_diagnosis_tells_the_causes_apart(world, ec, conclusion):
+    async def go():
+        extra = {k: ec[k] for k in ("stuck", "override", "override_returns", "firmware_loud") if k in ec}
+        w = world(mode="custom", **{k: v for k, v in ec.items() if k not in extra})
+        for k, v in extra.items():
+            setattr(w.ec, k, v)
+        p = await w.start()
+        await w.run(3)
+        before = p.power.rails()
+        r = await diagnose(w, p)
+        assert r["conclusion"] == conclusion
+        assert w.ec.switch() == 0 and p.power.mode() == "custom" and p.power.rails() == before
+        assert w.ec.full_speed() is (conclusion == "override_returns")
+        text = open(p.report_path).read()
+        assert "== diagnosis log" in text and "mode_balanced" in text and "a line" in text
+    asyncio.run(go())
+
+
+def test_diagnosis_spots_a_mode_that_matters_and_one_that_is_switched_back(world):
+    async def go():
+        w = world(mode="custom", ignores=None, rpm=7284)
+        loud = loud_only_in_custom(w)
+        w.ec.firmware_loud = loud
+        original = w.ec.step
+
+        def step(seconds=1):       # a firmware that ignores the table in Custom
+            w.ec.ignores = 7284 if loud() else 2000
+            original(seconds)
+        w.ec.step = step
+        p = await w.start()
+        await w.run(3)
+        await p.start_diagnosis()
+        reverted = False
+        while p._diagnosing():
+            await w.run(1)
+            if p.diag.stage == "mode_performance" and not reverted and len(p.diag.log) and p.diag.log[-1][1] == "mode_performance":
+                reverted = True
+                put(w.root, MODE, "custom")
+        r = p.diag.result
+        assert r["conclusion"] == "mode_matters" and "balanced" in r["quiet_modes"]
+        assert r["modes"]["performance"]["reverted_to"] == "custom"
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("stage", ["override_on", "table_1", "mode_balanced"])
+def test_diagnosis_puts_everything_back_when_stopped(world, stage):
+    async def go():
+        for how in ("stop", "hot", "suspend", "unload"):
+            w = world(mode="custom", rpm=3000)
+            p = await w.start()
+            await w.run(2)
+            assert await p.start_diagnosis() == "started"
+            while p.diag.stage != stage:
+                await w.run(1)
+            if how == "hot":
+                put(w.root, "/sys/class/hwmon/hwmon0/temp1_input", 75000)
+                await w.run(4)
+                assert p.diag.result["why"] == "temperature"
+            else:
+                await {"stop": p.stop_diagnosis, "suspend": p.on_suspend, "unload": p._unload}[how]()
+            assert not p._diagnosing() and w.ec.switch() == 0 and not w.ec.override
+            assert p.power.mode() == "custom"
+            await p._unload()
+    asyncio.run(go())
+
+
+def test_crash_during_the_override_test_is_cleaned_up(world):
+    async def go():
+        w = world()
+        p = await w.start()
+        await w.run(2)
+        await p.start_diagnosis()
+        while p.diag.stage != "override_on":
+            await w.run(1)
+        assert w.ec.override
+        p2 = main.Plugin()          # killed: nothing was put back
+        await p2._main()
+        assert not w.ec.override
+    asyncio.run(go())
+
+
+def test_diagnosis_needs_a_cool_idle_device(world):
+    async def go():
+        w = world()
+        p = await w.start()
+        await w.run(2)
+        await p.set_running_game(5, "Game")
+        assert await p.start_diagnosis() == "game"
+        await p.set_running_game(None, None)
+        put(w.root, "/sys/class/hwmon/hwmon0/temp1_input", 66000)
+        await w.run(2)
+        assert await p.start_diagnosis() == "too_warm"
+    asyncio.run(go())
+
+
+def test_after_a_bad_diagnosis_no_new_attempts_start(world):
+    async def go():
+        w = world(rpm=7284, ignores=7284)
+        p = await w.start()
+        await p.set_setting("fan_enabled", True)
+        await w.run(3)
+        await diagnose(w, p)
+        n = len(w.ec.ops)
+        await w.run(60)
+        assert p.fan.status == "gave_up" and len(w.ec.ops) == n
+    asyncio.run(go())
+
+
+def test_noise_is_written_down_and_survives_a_restart(world):
+    async def go():
+        w = world(rpm=7284, ignores=7284)
+        p = await w.start()
+        await w.run(15)
+        w.ec.ignores = 0
+        await w.run(40)
+        codes = [c for _, c, _ in main.system.History(p.log.path).read()]
+        assert codes.index("fan_loud") < codes.index("fan_quiet") and codes.count("fan_loud") == 1
+    asyncio.run(go())
+
+
+def test_steamos_default_mode_and_static_findings(tmp_path):
+    from steamy.diagnose import static_findings
+    s = legion_go(tmp_path)
+    assert main.system.steamos_default_mode(s) is None
+    put(tmp_path, "/usr/share/steamos-manager/devices/legion.toml",
+        'dmi.product_name = "83E1"\n[performance_profile]\nsuggested_default = "custom"\n')
+    assert main.system.steamos_default_mode(s) == "custom"
+    found = static_findings({"bios_release": "1.40", "ec_release": "1.35"}, {"control_temp": 38}, {"A": 85, "B": 39, "C": 255})
+    assert [f["code"] for f in found] == ["ec_version", "sensor_hot"]
+
+
+def test_loud_and_quiet_chip_states_are_compared(world):
+    async def go():
+        w = world(rpm=7284, ignores=7284, mode="custom")
+        p = await w.start()
+        await w.run(15)
+        w.ec.ignores, w.ec.system = 0, "sleep"
+        await w.run(40)
+        assert set((await p.get_state())["chip_states"]) == {"loud", "quiet"}
+        await p._unload()
+        p = await w.start()      # both survive a restart
+        text = open(await p.save_report()).read()
+        assert "0x353 sleep and awake flags: 1 -> 2" in text and "chip memory now" in text
+    asyncio.run(go())
+
+
+def test_a_wake_up_is_recorded_once(world):
+    async def go():
+        w = world(rpm=7284, ignores=7284)
+        p = await w.start()
+        await w.run(5)
+        await p.on_suspend()
+        w.ec.system = "sleep"
+        await p.on_resume()
+        await p.on_resume()
+        w.ec.ignores = 0
+        await w.run(200)
+        assert len(p.wakes) == 1
+        rows = p.wakes[0][1]
+        assert "sleep and awake flags" in rows[0] and rows[-1][1] == 0 and 175 <= len(rows) <= 183
+        assert "== woke up" in open(await p.save_report()).read()
+    asyncio.run(go())
+
+
+def test_a_standing_fan_is_only_a_problem_when_hot(world, monkeypatch):
+    async def go():
+        sent = []
+
+        async def emit(*a):
+            sent.append(a[0])
+        monkeypatch.setattr(main.decky, "emit", emit)
+        w = world(rpm=0, ignores=0)
+        p = await w.start()
+        await w.run(60)
+        assert "fan_stopped_hot" not in sent
+        put(w.root, "/sys/class/hwmon/hwmon0/temp1_input", 82000)
+        await w.run(60)
+        assert sent.count("fan_stopped_hot") == 1
+    asyncio.run(go())
+
+
+def test_mode_changes_name_who_did_it(world):
+    async def go():
+        w = world(mode="balanced")
+        p = await w.start()
+        await w.run(3)
+        put(w.root, MODE, "custom")
+        await w.run(3)
+        change = (await p.get_state())["mode_change"]
+        assert change["was"] == "balanced" and not change["by_plugin"]
+        put(w.root, MODE, "balanced")
+        await w.run(3)
+        await p.set_setting("power_owner", "plugin")
+        await w.run(3)
+        assert p.power.mode() == "custom" and (await p.get_state())["mode_change"]["by_plugin"]
+        await p.set_setting("power_owner", "steamos")      # puts Balanced back
+        await w.run(3)
+        change = (await p.get_state())["mode_change"]
+        assert change["was"] == "custom" and change["by_plugin"]
+        put(w.root, MODE, "custom")
+        await w.run(3)
+        assert not (await p.get_state())["mode_change"]["by_plugin"]
+    asyncio.run(go())
+
+
+def test_snapshot_leaves_out_the_battery_serial_number():
+    assert not set(range(0x360, 0x380)) & set(main.hw.SNAPSHOT)

@@ -42,17 +42,6 @@ PRESETS = {
 AUTO = "auto"
 CUSTOM = "custom"
 
-# --- fan check ----------------------------------------------------------------
-# A different value on every step, so the RPM reveals which step the chip is on.
-# The second pass moves only the hot steps: if the RPM moves too, the chip follows
-# the table (and thinks it is hot); if not, it ignores the table altogether.
-PROBE_1 = [40, 46, 52, 58, 64, 79, 87, 93, 100, 110]
-PROBE_2 = [40, 46, 52, 58, 64, 89, 97, 103, 110, 115]
-PROBE_STOP_C = 70
-PROBE_MIN_S = 20
-PROBE_MAX_S = 45
-
-
 def interp(steps, temp):
     pts = list(zip(STEP_TEMPS, steps))
     if temp <= pts[0][0]:
@@ -128,8 +117,6 @@ class FanController:
         self.gave_up = None          # None, "mismatch", "contested", "write_failed", "error"
         self.attempts = 0
         self.reasserts = 0
-        self.probe = None
-        self.probe_result = None
         self.foreign_table = False
         self._release_failed = False
         self._original = None
@@ -202,7 +189,7 @@ class FanController:
             self.event("release_failed")
         return False
 
-    def _write(self, table, now):
+    def write_table(self, table, now):
         """True once the controller holds `table` and is told to follow it."""
         on, current = self.ec.switch(), self.ec.table()
         if self.driving and on == 1 and current == table:
@@ -234,7 +221,6 @@ class FanController:
 
     def suspend(self, now):
         self._paused_until = now + SUSPEND_PAUSE_S
-        self.cancel_probe("suspend")
         self.release()
 
     def give_up(self, reason, **kw):
@@ -253,11 +239,6 @@ class FanController:
         while now - self._temps[0][0] > WARM_MEMORY_S:
             self._temps.popleft()
 
-        if self.probe:
-            self._probe_tick(now, temp, rpm)
-            if self.probe:
-                self.status = "checking"
-                return
         if want is None:
             self.release()
             self.status, self.step = "off", None
@@ -296,7 +277,7 @@ class FanController:
         if not self.driving and self.attempts == 0 and not self.gave_up:
             self._settle_until = now + SETTLE_S
             self._window.clear()
-        if not self._write(table_for(want), now):
+        if not self.write_table(table_for(want), now):
             self._write_fails += 1
             self.status = "settling" if self._write_fails < 3 else "write_failed"
             if self._write_fails == 3 and not guard:
@@ -378,77 +359,6 @@ class FanController:
             self.release()
             self._retake_at = now + RELEASE_S
 
-    # ------------------------------------------------------------ fan check
-    def start_probe(self, now, temp, rpm, mode=None):
-        if self.probe:
-            return "running"
-        if rpm is None:
-            return "no_rpm"
-        if temp is None or temp >= PROBE_STOP_C - 5:
-            return "too_warm"
-        self.probe = {"pass": 1, "started": now, "before": rpm, "samples": deque(), "first": None, "mode": mode,
-                      "gave_up": self.gave_up}
-        self.probe_result = None
-        self.event("probe_started", rpm=rpm, temp=temp)
-        return "started"
-
-    def cancel_probe(self, why):
-        if self.probe:
-            self._probe_end("aborted", why=why)
-
-    def _probe_end(self, verdict, **kw):
-        self.probe_result = {"verdict": verdict, "before": self.probe["before"],
-                             "first": self.probe["first"], "mode": self.probe["mode"], **kw}
-        gave_up = self.probe["gave_up"]
-        self.probe = None
-        self.release()
-        self.reset(self._rpms[-1][0] if self._rpms else 0)
-        # A bad result must not start another round of attempts, nor hide the last one.
-        if verdict != "cool":
-            self.gave_up = "mismatch" if verdict in ("hot", "ignored") else gave_up
-        self.event("probe_result", **self.probe_result)
-
-    def _probe_tick(self, now, temp, rpm):
-        p = self.probe
-        if temp is None or temp >= PROBE_STOP_C:
-            return self._probe_end("aborted", why="temperature")
-        table = PROBE_1 if p["pass"] == 1 else PROBE_2
-        if not self._write(table, now):
-            self._write_fails += 1
-            if self._write_fails >= 3:
-                self._probe_end("aborted", why="write_failed")
-            return
-        self._write_fails = 0
-        if rpm is not None:
-            p["samples"].append((now, rpm))
-        while p["samples"] and now - p["samples"][0][0] > 5:
-            p["samples"].popleft()
-        elapsed = now - p["started"]
-        values = [r for _, r in p["samples"]]
-        if elapsed < PROBE_MIN_S:
-            return
-        steady = len(values) >= 4 and max(values) - min(values) <= 200
-        if not steady and elapsed < PROBE_MAX_S:
-            return
-        if not steady:
-            return self._probe_end("unclear", rpm=values[-1] if values else None)
-        avg = round(sum(values) / len(values))
-        step = nearest_step(avg, PROBE_1, 300)
-        if p["pass"] == 1:
-            p["first"] = avg
-            if step is not None and step <= 4:
-                return self._probe_end("cool", rpm=avg, step=step + 1)
-            if avg < PROBE_1[0] * RPM_PER_LEVEL - 300 or (step is None and avg < PROBE_1[5] * RPM_PER_LEVEL - 300):
-                return self._probe_end("ignored", rpm=avg)
-            p.update({"pass": 2, "started": now})
-            p["samples"].clear()
-            return
-        if avg - p["first"] >= 200:
-            hot = nearest_step(p["first"], PROBE_1, 450)
-            self._probe_end("hot", rpm=avg, step=hot + 1 if hot is not None else None)
-        else:
-            self._probe_end("ignored", rpm=avg)
-
     def view(self):
         return {
             "status": self.status, "driving": self.driving, "requested": self.requested,
@@ -456,5 +366,4 @@ class FanController:
             "step": self.step, "gave_up": self.gave_up, "attempts": self.attempts,
             "max_attempts": MAX_ATTEMPTS, "reasserts": self.reasserts,
             "foreign_table": self.foreign_table,
-            "probing": bool(self.probe), "probe": self.probe_result,
         }

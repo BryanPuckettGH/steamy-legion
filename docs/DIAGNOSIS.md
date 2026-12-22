@@ -10,7 +10,11 @@ Fill this in as results arrive. A saved report has most of the answers.
 | SteamOS | 3.9.10 (20261217.1) | |
 | Board temperature at idle | 39°C | |
 | Fan check, while loud / at idle | Ignored: 7,284 before, 7,289 pass 1, 7,304 pass 2 | |
-| Full speed override (from 1.1.0) | | |
+| Full speed override | | |
+| Full diagnosis (from 1.2.0) | | |
+| Fan in the BIOS | Quiet | |
+| Performance (red) mode | Not tried by hand, the diagnosis covers it | |
+| History | Bought used, was packed with dust, probably loud in Windows too (from memory) | Bought used |
 | Windows, Full Fan Speed on or off | | |
 | Windows, 30 minutes with it off | | |
 
@@ -29,20 +33,33 @@ Not Custom mode being missing either: the mode was Custom.
 
 **The override can be read directly.** Lenovo's DSDT ([published dumps](https://github.com/hhd-dev/hwinfo/tree/master/devices/legion_go)) shows that firmware feature `0x04020000` is one bit, `FFSS`, at `0xFE0B038A` bit 0, right before the RPM. It is in the same place in all ten published BIOS dumps, N3CN26WW to N3CN39WW. N3CN40WW is not published, so that is an inference. No `acpi_call` and no Windows needed.
 
+## What the troubleshooting log adds
+
+- **The fan can run slowly.** It is quiet in the BIOS and once stood at 0 RPM after the screen was turned off and on. So the fan and its control line work at least some of the time, and "nothing moves it" does not mean "replace the fan".
+- **Already ruled out by hand:** all plugins off, Quiet, Balanced and Custom power modes, "Enable updated fan control", every Legion of Fans profile I tried, heat.
+- **Purple after boot is most likely intended.** Valve's own device file for this model, in a July 2025 copy of `steamos-manager` (`legion-go-series.toml`), names Custom as the suggested mode. The report reads the file on the device to confirm it. The fan was loud in every mode anyway.
+
+### New lead: what the chip is told about sleep
+
+In all published firmware dumps, Lenovo's sleep code sets a flag (`ECMS`, `0xFE0B0353` bit 1) in the fan chip when the device goes to sleep. On waking it clears it and sets another (`ECRD`, bit 0). So the chip is told whether a system is awake. Quiet in the BIOS, loud once SteamOS loads, and 0 RPM right after waking would all fit a chip that behaves differently depending on those flags. **This is an idea, not a finding.** The recorder logs the flags so it can be checked. The plugin never writes them.
+
 ### Next tests, in order
 
-1. Loud unit, while loud, version 1.1.0: read **Full speed override**. If on, turn it off and listen.
-2. If it is off: run the fan check on the quiet unit. If that passes, the method works and this unit is at fault. If the quiet unit ignores it too, the method is wrong for this BIOS.
-3. Compare the fan chip sensors in both reports. One far above the others points to Theory A or D.
+1. Loud unit, version 1.2.0: run the full diagnosis while it is loud.
+2. Put it to sleep, wake it, wait 3 minutes, save a report. The recorder catches whatever the fan does.
+3. Quiet unit: run the full diagnosis once, as a control.
 
-## Fan check
+## The full diagnosis
 
-It writes a different level to each of the ten steps and reads the RPM (level × 75).
+One change at a time, 20 to 45 seconds each, with RPM, temperatures and flags logged every second:
 
-- Pass 1: `40 46 52 58 64 79 87 93 100 110`
-- Pass 2, only if pass 1 is fast: `40 46 52 58 64 89 97 103 110 115`
+1. Firmware in control.
+2. Full speed override. If it was on: off, and left off. If it was off: on, then off again.
+3. Speed table 1: `40 46 52 58 64 79 87 93 100 110` (level × 75 = RPM).
+4. Speed table 2, only if table 1 is fast: `40 46 52 58 64 89 97 103 110 115`. If the RPM follows, the chip obeys and sits on a hot step. If not, the table is ignored.
+5. Quiet, Balanced and Performance mode, noting whether something switches them back.
 
-If the RPM follows from pass 1 to pass 2, the chip obeys the table and is sitting on a hot step. If it does not move, the table is being ignored, or the fan is already at its limit. It stops at 70°C and always hands the fan back.
+It stops at 70°C. The mode, watts, table and override are put back, also when it is stopped or the plugin is closed half way.
 
 ## Open questions the plugin helps answer
 

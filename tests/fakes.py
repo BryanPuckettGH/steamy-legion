@@ -18,14 +18,22 @@ class FakeEC:
         self._switch, self._table = 0, list(FIRMWARE)
         self.writable = True
         self.override = False
+        self.stuck = False           # no command moves the fan at all
+        self.override_returns = False
+        self.firmware_loud = lambda: False   # firmware roars, table works
+        self.system = "awake"
         self.error = None
         self.ops = []
 
     def step(self, seconds=1):
         table = self._table if self._switch else FIRMWARE
         target = self.ignores if self.ignores is not None else table[self.chip_step] * 75
+        if not self._switch and self.firmware_loud():
+            target = 7284
         if self.override:
-            target = 7300
+            target = 8200
+        if self.stuck:
+            target = 7284
         delta = max(-500 * seconds, min(900 * seconds, target - self._rpm))
         self._rpm += delta
 
@@ -37,11 +45,21 @@ class FakeEC:
 
     def set_full_speed(self, on):
         self.ops.append(("full_speed", on))
-        self.override = on
+        self.override = on or self.override_returns
         return True
 
     def chip_temps(self):
         return {"CPTS": 39}
+
+    def chip_state(self):
+        return {"LSSM": 3}
+
+    def system_state(self):
+        return self.system
+
+    def snapshot(self):
+        return {**dict.fromkeys(hw.SNAPSHOT, 0), hw.SWITCH: self._switch, hw.FULL_SPEED: int(self.override),
+                hw.SYSTEM_STATE: 1 if self.system == "awake" else 2, **{hw.TABLE + i: v for i, v in enumerate(self._table)}}
 
     def switch(self):
         return self._switch
@@ -95,6 +113,7 @@ def legion_go(root, mode="balanced", product="83E1"):
     put(root, "/proc/sys/kernel/random/boot_id", "boot-1")
     put(root, "/sys/class/platform-profile/platform-profile-0/name", "lenovo-wmi-gamezone")
     put(root, "/sys/class/platform-profile/platform-profile-0/profile", mode)
+    put(root, "/sys/class/platform-profile/platform-profile-0/choices", "low-power balanced performance custom")
     for rail, hi in zip(RAILS, (41, 35, 30)):
         for k, v in (("current", 20), ("min", 5), ("max", hi)):
             put(root, f"{WMI}/{rail}/{k}_value", v)

@@ -33,14 +33,22 @@ export type Settings = {
   alert_temp: number;
 };
 
-export type Probe = {
-  verdict: "cool" | "hot" | "ignored" | "unclear" | "aborted";
+export type Finding = { code: string; [k: string]: unknown };
+
+export type Diagnosis = {
+  conclusion: string;
   why?: string;
-  rpm?: Num;
+  findings: Finding[];
+  override?: boolean | null;
+  firmware_rpm?: Num;
+  override_cleared_rpm?: Num;
+  override_on_rpm?: Num;
+  after_override_rpm?: Num;
+  table_1_rpm?: Num;
+  table_2_rpm?: Num;
   step?: Num;
-  before: Num;
-  mode: string | null;
-  first: Num;
+  quiet_modes?: string[];
+  modes?: Record<string, { rpm?: Num; refused?: boolean; reverted_after?: number; reverted_to?: string }>;
 };
 
 export type Fan = {
@@ -54,8 +62,6 @@ export type Fan = {
   max_attempts: number;
   reasserts: number;
   foreign_table: boolean;
-  probing: boolean;
-  probe: Probe | null;
   choice: string;
   guard_temp: number;
   step_temps: number[];
@@ -105,6 +111,10 @@ export type State = {
   full_speed: boolean | null;
   chip_temps: Record<string, Num> | null;
   report_path: string | null;
+  diag: { running: boolean; stage: string | null; done: number; result: Diagnosis | null };
+  steamos_mode: string | null;
+  mode_change: { was: string | null; by_plugin: boolean; ago: number } | null;
+  chip_states: { loud?: string; quiet?: string };
   import_sources: string[];
 };
 
@@ -117,8 +127,8 @@ export const api = {
   setFanPreset: callable<[name: string, thisGame: boolean], boolean>("set_fan_preset"),
   setSteps: callable<[steps: number[]], boolean>("set_steps"),
   retryFan: callable<[], boolean>("retry_fan"),
-  startFanCheck: callable<[], string>("start_fan_check"),
-  stopFanCheck: callable<[], boolean>("stop_fan_check"),
+  startDiagnosis: callable<[], string>("start_diagnosis"),
+  stopDiagnosis: callable<[], boolean>("stop_diagnosis"),
   setFullSpeed: callable<[on: boolean], boolean>("set_full_speed"),
   setProfileValue: callable<[field: keyof Profile, value: unknown], boolean>("set_profile_value"),
   resetGameProfile: callable<[], boolean>("reset_game_profile"),

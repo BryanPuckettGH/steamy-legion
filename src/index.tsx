@@ -5,7 +5,7 @@ import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaFan, FaStethoscope } fro
 import { api, type HistoryPoint, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
 import { PowerSection, profileName } from "./power";
-import { fanVerdict, probeVerdict, T } from "./strings";
+import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
 import { FanIcon, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
 
@@ -126,25 +126,30 @@ function BatterySection({ state, act }: { state: State; act: Act }) {
 function HelpSection({ state, act }: { state: State; act: Act }) {
   const H = T.help;
   const [note, setNote] = useState<string | null>(null);
-  const { fan, info } = state;
+  const { fan, info, diag } = state;
   const say = (p: Promise<string | null>) => act(p.then(setNote, () => setNote(H.reportFailed)));
   return (
     <>
-      {fan.probe && !fan.probing && (
+      {diag.result && !diag.running && (
         <Row>
-          <VerdictBox v={probeVerdict(fan.probe, state.full_speed)} />
+          <VerdictBox v={diagnosisVerdict(diag.result)} />
+          <div className="sl-note" style={{ padding: "6px 0" }}>
+            {diagnosisLines(diag.result).map((l) => (
+              <div key={l}>{l}</div>
+            ))}
+          </div>
         </Row>
       )}
       <Row>
         <ButtonItem
           layout="below"
-          description={fan.probing ? H.checking : H.checkHelp}
+          description={diag.running ? H.progress(diag.stage, diag.done) : H.checkHelp}
           disabled={!state.ec_ok}
           onClick={() =>
-            fan.probing ? act(api.stopFanCheck()) : say(api.startFanCheck().then((r) => H.checkStart[r] ?? null))
+            diag.running ? act(api.stopDiagnosis()) : say(api.startDiagnosis().then((r) => H.checkStart[r] ?? null))
           }
         >
-          {fan.probing ? H.checkStop : H.check}
+          {diag.running ? H.checkStop : H.check}
         </ButtonItem>
       </Row>
       <Row>
@@ -172,6 +177,14 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
               {text}
             </div>
           ))}
+          {state.mode_change && (
+            <div className="sl-note" style={{ marginTop: 6 }}>
+              {H.modeChanged(state.mode_change.was, state.mode_change.by_plugin, state.mode_change.ago)}
+            </div>
+          )}
+          {state.steamos_mode === "custom" && (
+            <div className="sl-note" style={{ marginTop: 6 }}>{H.steamosMode}</div>
+          )}
         </div>
       </Row>
       <Row>
@@ -179,11 +192,16 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
           <span>{H.info.bios}</span>
           <span>{info.bios ?? "–"}</span>
           <span>{H.info.mode}</span>
-          <span>{state.mode ?? "–"}</span>
+          <span>{H.modeNow(state.mode)}</span>
           <span>{H.info.lost}</span>
           <span>{fan.reasserts}</span>
         </div>
       </Row>
+      {state.ec_ok && (
+        <Note>
+          {H.recorder}: {H.recorderText(state.chip_states.loud, state.chip_states.quiet)}
+        </Note>
+      )}
       {state.chip_temps && (
         <Note>
           {H.info.chip}: {Object.entries(state.chip_temps).map(([k, v]) => `${k} ${v ?? "?"}`).join(", ")}
@@ -332,6 +350,12 @@ export default definePlugin(() => {
   const onHot = addEventListener<[temp: number]>("temp_alert", (t) => {
     toaster.toast({ title: T.name, body: T.toast.hot(t), icon });
   });
+  const onStopped = addEventListener<[temp: number]>("fan_stopped_hot", (t) => {
+    toaster.toast({ title: T.name, body: T.toast.stopped(t), icon });
+  });
+  const onDiagnosis = addEventListener<[conclusion: string]>("diagnosis_done", () => {
+    toaster.toast({ title: T.name, body: T.toast.diagnosis, icon });
+  });
   const onGaveUp = addEventListener<[reason: string]>("fan_gave_up", () => {
     toaster.toast({ title: T.toast.gaveUpTitle, body: T.toast.gaveUp, icon });
   });
@@ -375,6 +399,8 @@ export default definePlugin(() => {
     onDismount() {
       removeEventListener("temp_alert", onHot);
       removeEventListener("fan_gave_up", onGaveUp);
+      removeEventListener("diagnosis_done", onDiagnosis);
+      removeEventListener("fan_stopped_hot", onStopped);
       clearInterval(gameTimer);
       hooks.forEach((h) => h.unregister());
     },

@@ -1,10 +1,31 @@
 // Every word the user can see lives in this file, so another language only needs
 // another copy of it.
-import type { Fan, Num, Probe } from "./api";
+import type { Diagnosis, Fan, Num } from "./api";
 
 const n = (v: Num | undefined) => (v == null ? "?" : v.toLocaleString("en-US"));
 
 export type Verdict = { tone: "good" | "wait" | "bad" | "idle"; text: string; detail?: string };
+
+const MODE_NAMES: Record<string, string> = {
+  "low-power": "Quiet",
+  balanced: "Balanced",
+  performance: "Performance",
+  custom: "Custom",
+};
+export const modeName = (m: string | null | undefined) => (m ? (MODE_NAMES[m] ?? m) : "unknown");
+
+const MODE_LIGHTS: Record<string, string> = { "low-power": "blue", balanced: "white", performance: "red", custom: "purple" };
+
+const STAGES: Record<string, string> = {
+  firmware: "firmware in control",
+  override_on: "full speed override on",
+  override_off: "full speed override off",
+  table_1: "first speed table",
+  table_2: "second speed table",
+  "mode_low-power": "Quiet mode",
+  mode_balanced: "Balanced mode",
+  mode_performance: "Performance mode",
+};
 
 export const T = {
   name: "Steamy Legion",
@@ -112,17 +133,18 @@ export const T = {
   },
 
   help: {
-    title: "Fan check and report",
-    check: "Run the fan check",
-    checkStop: "Stop the fan check",
+    title: "Diagnosis and report",
+    check: "Run the full diagnosis",
+    checkStop: "Stop the diagnosis",
     checkHelp:
-      "Takes about a minute with no game running. It gives every step of the fan chip a different speed for a moment, then listens to which one the fan picks. The fan will get louder. It stops at 70°C and hands the fan back when it is done.",
-    checking: "Checking the fan. Leave the device alone for about a minute.",
+      "Takes about 4 minutes with no game running. It changes one thing at a time and measures the fan: the full speed override, the speed table and each power mode. The fan will get loud and the power light will change color. If the override is stuck on, it is turned off for good. Everything else is put back, and a report is saved. It stops at 70°C.",
+    checking: "Diagnosing the fan. Leave the device alone.",
+    progress: (stage: string | null, done: number) => `Step ${done} of about 8: ${STAGES[stage ?? ""] ?? "starting"}`,
     checkStart: {
-      too_warm: "Too warm for a fair test. Close the game, wait until it is under 65°C, and try again.",
-      no_rpm: "The fan speed cannot be read, so the check would prove nothing.",
+      too_warm: "Too warm for a fair test. Wait until it is under 65°C and try again.",
+      game: "Close the game first, then try again.",
       unavailable: "The fan chip cannot be read on this system.",
-      running: "The check is already running.",
+      running: "It is already running.",
     } as Record<string, string>,
     override: "Full speed override",
     overrideHelp: "A separate Lenovo switch that ignores every fan curve. It should normally be off. Turning it on makes the fan loud.",
@@ -141,6 +163,19 @@ export const T = {
       ["#ff4d4d", "Red: Performance"],
       ["#b06cff", "Purple: Custom, used whenever a TDP is set by hand"],
     ],
+    modeNow: (m: string | null) => (m ? `${modeName(m)}${MODE_LIGHTS[m] ? ` (${MODE_LIGHTS[m]} light)` : ""}` : "–"),
+    modeChanged: (was: string | null, byPlugin: boolean, ago: number) => {
+      const when = ago < 90 ? `${ago} seconds` : ago < 5400 ? `${Math.round(ago / 60)} minutes` : `${Math.round(ago / 3600)} hours`;
+      return `Changed from ${modeName(was)} ${when} ago by ${byPlugin ? "this plugin" : "SteamOS, the firmware or another tool, not by this plugin"}.`;
+    },
+    recorder: "Fan recorder",
+    recorderText: (loud?: string, quiet?: string) =>
+      loud && quiet
+        ? "It has caught the fan both roaring and quiet. Save a report: it shows what differed inside the fan chip."
+        : loud
+          ? "It has caught the fan roaring, and is waiting for a quiet moment to compare with. It also follows the fan for 3 minutes after every wake-up. Nothing to do here."
+          : "Always on. It writes down when the fan starts or stops roaring, and what the fan chip was told at that moment.",
+    steamosMode: "SteamOS itself prefers Custom on this model. That is why the light turns purple after you pick another mode in the BIOS. It is not a fault.",
     info: { bios: "BIOS", os: "System", kernel: "Kernel", mode: "Power mode", chip: "Fan chip sensors (Lenovo's names)", lost: "Times the fan was taken back" },
   },
 
@@ -157,6 +192,8 @@ export const T = {
 
   toast: {
     hot: (t: number) => `Your Legion Go has been at ${Math.round(t)}°C for 10 seconds. Try a lower TDP.`,
+    diagnosis: "The diagnosis is finished and a report is saved. Open Steamy Legion to read it.",
+    stopped: (t: number) => `The fan is standing still at ${Math.round(t)}°C. Close the game and let it cool down.`,
     gaveUpTitle: "The fan is not listening",
     gaveUp: "The firmware has the fan again. Open Steamy Legion to see why.",
   },
@@ -210,7 +247,7 @@ export function fanVerdict(f: Fan, rpm: Num, mode: string | null): Verdict {
           return {
             tone: "bad",
             text: `The fan ignored ${f.max_attempts} attempts and is at ${n(rpm)} RPM.`,
-            detail: `The firmware has the fan again.${modeHint(mode) || " Next: run the fan check below, then save a report."}`,
+            detail: `The firmware has the fan again.${modeHint(mode) || " Next: run the full diagnosis below."}`,
           };
       }
     default:
@@ -218,36 +255,59 @@ export function fanVerdict(f: Fan, rpm: Num, mode: string | null): Verdict {
   }
 }
 
-export function probeVerdict(p: Probe, fullSpeed: boolean | null): Verdict {
-  switch (p.verdict) {
-    case "cool":
-      return {
-        tone: "good",
-        text: `The fan chip listens, and it is on cool step ${p.step}.`,
-        detail: `The fan went to ${n(p.rpm)} RPM as told. Software control can work right now. If the noise comes back, run this again while it is loud.`,
-      };
-    case "hot":
-      return {
-        tone: "bad",
-        text: `The fan chip listens, but it thinks it is hot${p.step ? ` (step ${p.step} of 10)` : ""}.`,
-        detail: "The CPU was cool during this test, so this points to the chip's own temperature sensor. No plugin can safely fix that. Run the same check on your quiet Legion Go to compare, and look at a repair.",
-      };
-    case "ignored":
-      return {
-        tone: "bad",
-        text: `The fan ignored the test and is at ${n(p.rpm)} RPM.`,
-        detail: fullSpeed
-          ? "The full speed override is on, which explains it. Turn it off below and run this again."
-          : modeHint(p.mode).trim() ||
-            "The full speed override is off, so that is not the reason. Next: run this check on a Legion Go that is quiet. If that one passes, this unit is at fault, not the software.",
-      };
-    case "unclear":
-      return { tone: "wait", text: "The fan speed never settled, so the result is unclear.", detail: "Run it again with no game open." };
+/** What the whole diagnosis points at, in one sentence plus what to do next. */
+export function diagnosisVerdict(d: Diagnosis): Verdict {
+  const rpm = n(d.firmware_rpm);
+  switch (d.conclusion) {
+    case "works_now":
+      return { tone: "good", text: "The fan is quiet and does what it is told.", detail: "Software control works right now. If the noise comes back, run this again while it is loud." };
+    case "table_fixes_it":
+      return { tone: "good", text: "The firmware runs the fan too fast, and this plugin can slow it down.", detail: "Turn on Control the fan and pick Quiet." };
+    case "override_was_stuck":
+      return { tone: "good", text: "Found it: the full speed override was stuck on.", detail: `It is off now, and the fan went from ${rpm} to ${n(d.override_cleared_rpm)} RPM. If the noise returns, look here first.` };
+    case "override_returns":
+      return { tone: "bad", text: "The full speed override switches itself back on.", detail: "Something in the firmware or another tool sets it again. The saved report has the details." };
+    case "chip_thinks_hot":
+      return { tone: "bad", text: `The fan chip listens, but it thinks it is hot${d.step ? ` (step ${d.step} of 10)` : ""}.`, detail: "The CPU is cool, so one of the chip's own sensors is the likely problem. The report lists all of them. No plugin can safely correct a sensor." };
+    case "mode_matters":
+      return { tone: "wait", text: `The fan calms down in another power mode: ${(d.quiet_modes ?? []).map(modeName).join(", ")}.`, detail: "So the noise depends on the power mode, not on the fan itself. The saved report has the details." };
+    case "nothing_moves_it":
+      return { tone: "bad", text: `Nothing changes this fan. It stayed near ${rpm} RPM through every test.`, detail: "The curve, the override and the power modes all made no difference, so the fan chip is not taking orders. If the fan is quiet in the BIOS, the fan itself is fine and something puts the chip in this state while the system starts. The saved report shows what the chip was told." };
+    case "table_ignored":
+      return { tone: "bad", text: "The fan reacts to some things, but not to its speed table.", detail: "So the fan itself works, but this plugin's way of steering it does not on this unit. A report from a second Legion Go that is quiet would show whether it is this unit or this BIOS." };
     default:
       return {
         tone: "wait",
-        text: "The fan check stopped early.",
-        detail: p.why === "temperature" ? "The device got too warm. Let it cool down and try again." : undefined,
+        text: "The diagnosis stopped early. Everything was put back.",
+        detail:
+          d.why === "temperature" ? "The device got too warm. Let it cool down and try again."
+          : d.why === "write_failed" ? "The fan chip refused a write."
+          : d.why === "no_rpm" ? "The fan speed could not be read."
+          : undefined,
       };
   }
+}
+
+/** The measurements behind the verdict, one line each. */
+export function diagnosisLines(d: Diagnosis): string[] {
+  const out: string[] = [];
+  const line = (label: string, v: Num | undefined) => v != null && out.push(`${label}: ${n(v)} RPM`);
+  line("Firmware in control", d.firmware_rpm);
+  if (d.override != null) out.push(`Full speed override at the start: ${d.override ? "ON" : "off"}`);
+  line("Override switched off", d.override_cleared_rpm);
+  line("Override switched on for a test", d.override_on_rpm);
+  line("Override off again", d.after_override_rpm);
+  line("Speed table 1", d.table_1_rpm);
+  line("Speed table 2", d.table_2_rpm);
+  for (const [m, v] of Object.entries(d.modes ?? {})) {
+    if (v.refused) out.push(`${modeName(m)} mode: refused by the firmware`);
+    else line(`${modeName(m)} mode`, v.rpm);
+    if (v.reverted_after != null) out.push(`${modeName(m)} was switched back to ${modeName(v.reverted_to)} after ${v.reverted_after} s`);
+  }
+  for (const f of d.findings) {
+    if (f.code === "ec_version") out.push(`BIOS ${f.bios} and fan chip firmware ${f.ec} do not match. Reinstalling the BIOS update may help.`);
+    if (f.code === "other_tool") out.push(`${f.name} was on during the test and may have interfered. Turn it off in Decky and run this again.`);
+    if (f.code === "sensor_hot") out.push(`Fan chip sensor ${f.name} reads ${f.temp}°C while the CPU is at ${f.cpu}°C`);
+  }
+  return out;
 }

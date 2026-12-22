@@ -6,11 +6,11 @@ A [Decky Loader](https://decky.xyz/) plugin for the **original Lenovo Legion Go 
 
 *Screenshots come from a simulated Legion Go, not a real one.*
 
-> **Status: version 1.1.0 has not fixed a real Legion Go yet.** It has run on one, where it correctly reported a fan that ignores it. The checklist in [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md) is what makes it "done".
+> **Status: no version has fixed a real Legion Go yet.** Version 1.0.0 ran on one and correctly reported a fan that ignores it. Version 1.2.0 has only run on a simulated one so far. The checklist in [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md) is what makes it "done".
 
 ## Install
 
-You need Decky Loader. Turn off Legion of Fans, SimpleDeckyTDP and Legion Center in Decky first. LegionGoRemapper can stay.
+You need Decky Loader. If Legion of Fans, SimpleDeckyTDP or Legion Center is on, turn it off in Decky first. LegionGoRemapper can stay. There is no need to unzip anything.
 
 **From the zip**
 
@@ -27,16 +27,23 @@ curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-legion/main/ins
 ## First five minutes
 
 1. Open Steamy Legion. Everything is off, and nothing on the device has changed.
-2. Close any game. Open **Fan check and report** and press **Run the fan check** while the fan is loud. It takes about a minute.
+2. Close any game. Open **Diagnosis and report** and press **Run the full diagnosis** while the fan is loud. It takes about 4 minutes, gets loud, and changes the power light for a while. A report is saved to the desktop by itself.
 3. Read the answer:
 
 | It says | It means |
 |---|---|
-| The fan chip listens, and it is on a cool step | Software control works. Turn on **Control the fan** and pick Quiet |
-| The fan chip listens, but it thinks it is hot | The chip's own sensor is the likely problem. No plugin can safely fix that. Compare with a quiet unit, then look at repair |
-| The fan ignored the test | If the power light is not purple, set a TDP limit in Steam's performance menu and run it again. Otherwise look at **Full speed override** on the same screen: if it is on, turn it off. If it is off, run the check on a quiet unit to compare |
+| The fan is quiet and does what it is told | Software control works. Run it again when the noise is back |
+| This plugin can slow it down | Turn on **Control the fan** and pick Quiet |
+| The full speed override was stuck on | Found and turned off |
+| The override switches itself back on | The firmware or another tool sets it again |
+| The fan chip thinks it is hot | One of the chip's own sensors is the likely problem. No plugin can safely correct that |
+| The fan calms down in another power mode | The noise depends on the mode |
+| Nothing changes this fan | The chip is not taking orders. If the fan is quiet in the BIOS, the fan itself is fine |
+| It reacts, but not to its speed table | This way of steering does not work on this unit or BIOS |
 
-4. Press **Save report**. The file lands on the desktop.
+## The fan recorder
+
+It is always on and only reads. It writes down when the fan starts and stops roaring, follows it for 3 minutes after every wake-up, notes every power mode change and who made it, and compares the fan chip's state in a loud moment with a quiet one. All of it goes into the report and survives restarts.
 
 ## What it does
 
@@ -70,7 +77,8 @@ pnpm run package   # download/SteamyLegion.zip
 
 | File | Holds |
 |---|---|
-| `py_modules/steamy/fan.py` | Fan control, RPM check, recovery, fan check |
+| `py_modules/steamy/fan.py` | Fan control, RPM check, recovery |
+| `py_modules/steamy/diagnose.py` | The full diagnosis |
 | `py_modules/steamy/power.py` | TDP, GPU, CPU, charge limit, restoring originals |
 | `py_modules/steamy/hw.py` | The only code that touches the hardware |
 | `src/strings.ts` | Every visible word, ready for translation |

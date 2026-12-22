@@ -26,6 +26,20 @@ FULL_SPEED = 0x38A  # bit 0
 # The chip's temperature bytes, by Lenovo's name. CPTS is the "board" sensor.
 CHIP_TEMPS = {"CDTS": 0x310, "GDTS": 0x311, "CRTS": 0x312, "CHTS": 0x313, "CPTS": 0x314,
               "STTS": 0x317, "CTTS": 0x319, "AMTS": 0x31B, "UTTS": 0x31D}
+# Raw state worth having in a report: the chip's own idea of the power mode
+# (LSSM: 0 Quiet, 1 Balanced, 2 Performance, 3 Custom) and the fan bytes nearby.
+CHIP_STATE = {"LSSM": 0x309, "GZ44": 0x30A, "SCUM": 0x30B, "CTDP": 0x30C, "SFNT": 0x30E, "STFS": 0x316,
+              "CTFS": 0x318, "ATFS": 0x31A, "UTFS": 0x31C, "SFCO": 0x380, "EILS": 0x381, "FFSS": 0x38A,
+              "CPUT": 0x3E8, "CFTP": 0x3E9, "CSTP": 0x3EA, "THPY": 0x3EB}
+# Lenovo's sleep code sets bit 1 (ECMS) here when the device goes to sleep. On waking
+# it clears that and sets bit 0 (ECRD). So the chip is told whether a system is awake.
+SYSTEM_STATE = 0x353
+# What a snapshot covers: the named state above and the fan tables. Battery data
+# (it has a serial number), the SMBus and the USB-C mailbox are left out on purpose.
+SNAPSHOT = [*range(0x300, 0x320), *range(0x350, 0x360), *range(0x380, 0x3A0), *range(0x3E0, 0x3F0),
+            *range(0x900, 0xA00)]
+# These change all the time, so a difference in them means nothing.
+RESTLESS = {RPM, RPM + 1, *CHIP_TEMPS.values()}
 
 
 class Sys:
@@ -143,8 +157,32 @@ class EC:
     def chip_temps(self):
         return {k: self.read(off) for k, off in CHIP_TEMPS.items()}
 
+    def chip_state(self):
+        return {k: self.read(off) for k, off in CHIP_STATE.items()}
+
+    def system_state(self):
+        """"awake", "sleep" or "off": what the chip was last told about the system."""
+        v = self.read(SYSTEM_STATE)
+        return None if v is None else "sleep" if v & 2 else "awake" if v & 1 else "off"
+
+    def snapshot(self):
+        """{offset: byte}. Reads only."""
+        try:
+            return self._access(lambda w: {off: w[off] for off in SNAPSHOT})
+        except (OSError, ValueError, IndexError) as e:
+            self.error = f"{type(e).__name__}: {e}"
+            return {}
+
     def set_table(self, levels):
         return all([self.write(TABLE + i, v) for i, v in enumerate(levels)])
+
+
+def snapshot_diff(a, b):
+    """The bytes that differ between two snapshots, as readable text."""
+    names = {off: k for k, off in {**CHIP_STATE, **CHIP_TEMPS}.items()}
+    names.update({SYSTEM_STATE: "sleep and awake flags", **{TABLE + i: f"table step {i + 1}" for i in range(STEPS)}})
+    return [f"{off:#x} {names.get(off, '?')}: {a[off]} -> {b[off]}"
+            for off in sorted(a.keys() & b.keys()) if off not in RESTLESS and a[off] != b[off]]
 
 
 def read_sensors(s):
