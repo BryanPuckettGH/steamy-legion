@@ -167,3 +167,8 @@ def test_settings_from_before_1_7_are_translated():
     s = cfg.clean({"power_owner": "plugin", "preset": "max"})
     assert (s["power_owner"], s["power"], s["sync_fan"], s["preset"]) == ("app", "own", False, "loud")
     assert cfg.clean(s) == s     # today's settings stay as they are
+
+
+def test_own_watts_in_sync_from_1_7_become_separate():
+    s = cfg.clean({"power_owner": "app", "power": "own", "sync_fan": True, "profiles": {"default": {"tdp": 9}}})
+    assert (s["power"], s["sync_fan"], s["preset"]) == ("own", False, "quiet")

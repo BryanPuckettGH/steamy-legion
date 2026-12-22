@@ -123,6 +123,7 @@ export type State = {
   mode_change: { was: string | null; by_plugin: boolean; ago: number } | null;
   override_contested: boolean;
   game_mode: "off" | "indie" | "middle" | "aaa" | "full" | "own" | null;
+  control: "together" | "separate" | "off";
   legion_button: "left" | "right" | null;
   chip_states: { loud?: string; quiet?: string };
   import_sources: string[];
@@ -138,6 +139,8 @@ export const api = {
   setSteps: callable<[steps: number[]], boolean>("set_steps"),
   retryFan: callable<[], boolean>("retry_fan"),
   setGameMode: callable<[name: string], boolean>("set_game_mode"),
+  setControl: callable<[how: string], boolean>("set_control"),
+  setPower: callable<[name: string], boolean>("set_power"),
   setEngine: callable<[part: "gpu" | "cpu", value: string], boolean>("set_engine"),
   checkUpdate: callable<[now: boolean], UpdateCheck>("check_update"),
   downloadUpdate: callable<[], UpdateFile>("download_update"),

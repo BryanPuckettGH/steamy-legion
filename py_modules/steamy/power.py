@@ -40,9 +40,14 @@ POWER = {
 }
 
 
+def nearest(watts):
+    """The ready-made choice closest to someone's own watts."""
+    return "indie" if watts <= 11 else "middle" if watts <= 17 else "aaa" if watts <= 25 else "full"
+
+
 def fan_for(choice, own_watts):
     """The fan speed that matches a power choice."""
-    return POWER[choice][2] or ("quiet" if own_watts <= 10 else "balanced" if own_watts <= 17 else "loud")
+    return POWER[nearest(own_watts) if choice == "own" else choice][2]
 
 
 class Power:

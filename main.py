@@ -16,7 +16,7 @@ import decky
 from steamy import hw, settings as cfg, system, update
 from steamy.diagnose import LOUD_RPM, START_C, Diagnosis, dump, static_findings
 from steamy.fan import CUSTOM, GUARD_C, PRESETS, STEP_TEMPS, FanController, interp, sanitize_steps
-from steamy.power import CPU_MODES, GPU_MODES, PARTS, POWER, HeatCap, Power, fan_for
+from steamy.power import CPU_MODES, GPU_MODES, PARTS, POWER, HeatCap, Power, fan_for, nearest
 
 SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 SETTINGS_ROOT = os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR)
@@ -162,7 +162,18 @@ class Plugin:
 
     def _power_choice(self):
         own = self.settings["profiles"].get(self._game_key()) or {}
-        return own["power"] if own.get("power") in POWER else self.settings["power"]
+        choice = own["power"] if own.get("power") in POWER else self.settings["power"]
+        if choice == "own" and self._control() == "together":   # a game saved while they were separate
+            return nearest(self._profile()[1]["tdp"])
+        return choice
+
+    def _control(self):
+        """The answer to the first question in the panel."""
+        s = self.settings
+        if s["fan_enabled"] and s["power_owner"] == "app" and s["sync_fan"]:
+            return "together"
+        used = s["fan_enabled"] or s["power_owner"] == "app" or s["gpu_enabled"] or s["cpu_enabled"]
+        return "separate" if used else "off"
 
     def _power_target(self, prof):
         """Adds what the power choice stands for: a Lenovo mode, or watts in Custom."""
@@ -497,6 +508,7 @@ class Plugin:
             "diag": {"running": self._diagnosing(), "stage": self.diag.stage if self.diag else None,
                      "done": self.diag.done if self.diag else 0, "result": self.diag.result if self.diag else None},
             "steamos_mode": self.steamos_mode, "game_mode": self._game_mode(),
+            "control": self._control(),
             "legion_button": {"linux": "right", "windows": "left"}.get(self.os_mode),
             "import_sources": cfg.import_sources(SETTINGS_ROOT),
         }
@@ -558,30 +570,63 @@ class Plugin:
         self.fan.reset(time.monotonic())
         self._force = True
 
-    async def set_game_mode(self, name: str):
-        """One choice for power and light, and for the fan too while those are in sync.
-        "off" hands everything back."""
-        if not self.supported or name not in ("off", *POWER):
+    async def set_control(self, how: str):
+        """Fan and power "together", "separate", or "off": everything back as it was."""
+        if not self.supported or how not in ("together", "separate", "off"):
             return False
+        if how == "off":
+            for part in ("fan_enabled", "gpu_enabled", "cpu_enabled"):
+                if self.settings[part]:
+                    await self.set_setting(part, False)
+            if self.settings["power_owner"] != "steamos":
+                await self.set_setting("power_owner", "steamos")
+            return True
+        if how == "together" or self._control() == "off":
+            if self.settings["power_owner"] != "app":
+                await self.set_setting("power_owner", "app")   # keeps the watts in force as a start
+            if not self.settings["fan_enabled"]:
+                await self.set_setting("fan_enabled", True)
+        if self.settings["sync_fan"] != (how == "together"):
+            await self.set_setting("sync_fan", how == "together")
+        self.fan.reset(time.monotonic())
+        return True
+
+    async def set_game_mode(self, name: str):
+        """One choice for power, light and fan. "off" hands everything back."""
         if name == "off":
-            await self.set_setting("fan_enabled", False)
-            return await self.set_setting("power_owner", "steamos")
-        fresh = self.settings["power_owner"] != "app"
-        if fresh:
-            await self.set_setting("power_owner", "app")   # keeps the watts in force as a start
+            return await self.set_control("off")
+        if name == "own" or self._control() == "separate":
+            return await self.set_power(name)
+        if not self.supported or name not in POWER:
+            return False
+        await self.set_control("together")
         self._choose_power(name)
-        if fresh and not self.settings["fan_enabled"]:
-            await self.set_setting("fan_enabled", True)
         self._event("picked", choice=name)
         return True
 
+    async def set_power(self, name: str):
+        """Only the power. "steamos" leaves it to SteamOS."""
+        if not self.supported or name not in ("steamos", *POWER):
+            return False
+        if self.settings["sync_fan"]:
+            await self.set_setting("sync_fan", False)
+        if name == "steamos":
+            return await self.set_setting("power_owner", "steamos")
+        if self.settings["power_owner"] != "app":
+            await self.set_setting("power_owner", "app")
+        self._choose_power(name)
+        self._event("picked", power=name)
+        return True
+
     async def set_fan_preset(self, name: str):
-        """Picking a fan speed by hand ends the sync with power."""
-        if name not in cfg.FAN_CHOICES:
+        """Only the fan speed. "device" leaves it to the Legion Go."""
+        if not self.supported or name not in ("device", *cfg.FAN_CHOICES):
             return False
         before = self._fan_choice()
-        if self.settings["sync_fan"] and self.settings["power_owner"] == "app":
+        if self.settings["sync_fan"]:
             await self.set_setting("sync_fan", False)
+        if name == "device":
+            return await self.set_setting("fan_enabled", False)
         if name == CUSTOM and before in PRESETS:
             self.settings["steps"] = list(PRESETS[before])
         if self._game_key():
@@ -590,7 +635,7 @@ class Plugin:
             self.settings["preset"] = name
         self._save()
         self.fan.reset(time.monotonic())
-        return True
+        return self.settings["fan_enabled"] or await self.set_setting("fan_enabled", True)
 
     async def set_engine(self, part: str, value: str):
         """The easy choice for graphics ("gpu") or processor ("cpu")."""

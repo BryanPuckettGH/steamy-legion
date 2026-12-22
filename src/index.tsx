@@ -5,7 +5,7 @@ import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaCheck, FaFan, FaSlidersH
 import { version as BUILT } from "../package.json";
 import { api, type HistoryPoint, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
-import { AdvancedPower, PowerSection } from "./power";
+import { AdvancedPower, EngineSection } from "./power";
 import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
 import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdate } from "./update";
@@ -20,89 +20,111 @@ function moveStep(steps: number[], index: number, value: number) {
   return steps.map((v, i) => (i === steps.length - 1 ? 100 : i === index ? value : i > index ? Math.max(v, value) : Math.min(v, value)));
 }
 
-/** The main choice, and the fan speed when it does not simply follow. */
+/** One question first. Only what its answer needs is shown below it. */
 function MainChoice({ state, act }: { state: State; act: Act }) {
+  const C = T.control;
   const M = T.modes;
-  const F = T.fan;
-  const { settings: s, fan, power } = state;
+  const { settings: s, power, control } = state;
   const app = s.power_owner === "app";
-  const game = s.per_game && state.game.appid ? T.power.game(state.game.name) : null;
-  const about: Record<string, string> = { full: M.full(power.full.ppt_pl1_spl, power.full.ppt_pl3_fppt) };
-  const speeds = ["quiet", "balanced", "loud", ...(fan.choice === "custom" ? ["custom"] : [])];
   return (
     <>
       <Row>
-        <div className="sl-metric-label" style={{ paddingTop: 8 }}>{M.title}</div>
-        <Focusable className="sl-modes">
-          {M.list.map(([id, color, text]) => {
-            const on = state.game_mode === id;
-            const pick = () => state.supported && void act(api.setGameMode(id));
+        <div className="sl-metric-label" style={{ paddingTop: 8 }}>{C.title}</div>
+        <Focusable className="sl-tabs" flow-children="horizontal">
+          {C.list.map(([id, name]) => {
+            const pick = () => state.supported && void act(api.setControl(id));
             return (
-              <Focusable key={id} className={`sl-mode${on ? " on" : ""}`} onActivate={pick} onClick={pick}>
-                <span className="sl-dot" style={{ background: color || "transparent" }} />
-                <span style={{ flex: 1 }}>
-                  {M.names[id]}
-                  <small>
-                    {about[id] ?? text}
-                    {on && game && id !== "off" ? `. ${M.savedFor(game)}` : ""}
-                  </small>
-                </span>
-                {on && <FaCheck size={12} />}
+              <Focusable key={id} className={`sl-tab${control === id ? " on" : ""}`} onActivate={pick} onClick={pick}>
+                {name}
               </Focusable>
             );
           })}
         </Focusable>
+        <div className="sl-note">{C.list.find(([id]) => id === control)?.[2]}</div>
       </Row>
-      {state.game_mode === "own" && <Note>{M.ownWatts(power.profile.tdp)}</Note>}
-      {state.game_mode == null && <Note>{M.fanOnly}</Note>}
-      {app && s.fan_needs_custom && <Note>{M.needsCustom}</Note>}
+      {control === "together" && <GameChoice state={state} act={act} />}
+      {control === "separate" && <SeparateChoices state={state} act={act} />}
+      {app && !power.ready && <Note warn>{T.power.notReady}</Note>}
+      {app && power.ready && power.status === "failed" && <Note warn>{T.power.failed}</Note>}
       {app && power.status === "contested" && <Note warn>{M.contested}</Note>}
+      {power.cap != null && <Note warn>{T.power.capped(power.cap)}</Note>}
+      {app && s.fan_needs_custom && <Note>{M.needsCustom}</Note>}
       {app && state.legion_button && <Note>{M.button(state.legion_button)}</Note>}
-      {app && s.fan_enabled && (
-        <Toggle
-          label={F.sync}
-          help={s.sync_fan ? F.syncOn(F.names[fan.choice]) : F.syncOff}
-          on={s.sync_fan}
-          set={(v) => act(api.setSetting("sync_fan", v))}
-        />
-      )}
-      {s.fan_enabled && !(app && s.sync_fan) && (
-        <Row>
-          <DropdownItem
-            label={F.speed}
-            layout="below"
-            description={`${F.about[fan.choice]}. ${fan.requested != null ? F.asks(fan.requested) : ""}`}
-            rgOptions={speeds.map((k) => ({ data: k, label: F.names[k] }))}
-            selectedOption={fan.choice}
-            onChange={(o) => act(api.setFanPreset(o.data))}
-          />
-        </Row>
-      )}
     </>
   );
 }
 
-function FanSection({ state, act }: { state: State; act: Act }) {
-  const { fan, settings: s } = state;
+function GameChoice({ state, act }: { state: State; act: Act }) {
+  const M = T.modes;
+  const game = state.settings.per_game && state.game.appid ? T.power.game(state.game.name) : null;
+  return (
+    <Row>
+      <div className="sl-metric-label" style={{ paddingTop: 8 }}>{M.title}</div>
+      <Focusable className="sl-modes">
+        {M.list.map(([id, color, text]) => {
+          const on = state.game_mode === id;
+          const pick = () => void act(api.setGameMode(id));
+          return (
+            <Focusable key={id} className={`sl-mode${on ? " on" : ""}`} onActivate={pick} onClick={pick}>
+              <span className="sl-dot" style={{ background: color }} />
+              <span style={{ flex: 1 }}>
+                {M.names[id]}
+                <small>
+                  {id === "full" ? M.full(state.power.full.ppt_pl1_spl) : text}
+                  {on && game ? `. ${M.savedFor(game)}` : ""}
+                </small>
+              </span>
+              {on && <FaCheck size={12} />}
+            </Focusable>
+          );
+        })}
+      </Focusable>
+    </Row>
+  );
+}
+
+function SeparateChoices({ state, act }: { state: State; act: Act }) {
+  const F = T.fan;
+  const P = T.power;
+  const { settings: s, fan, power } = state;
+  const game = s.per_game && state.game.appid ? P.game(state.game.name) : null;
+  const fanNow = s.fan_enabled ? fan.choice : "device";
+  const powerNow = s.power_owner === "app" ? (state.game_mode ?? "middle") : "steamos";
+  const powers = P.choices(power.full.ppt_pl1_spl);
+  const fans = ["quiet", "balanced", "loud", ...(fanNow === "custom" ? ["custom"] : []), "device"];
   return (
     <>
       <Row>
-        <div className="sl-card">
-          <CurveChart
-            stepTemps={fan.step_temps}
-            steps={fan.choice === "custom" ? s.steps : fan.presets[fan.choice]}
-            temp={state.sensors.control_temp}
-            duty={fan.requested}
-          />
-        </div>
+        <DropdownItem
+          label={F.speed}
+          layout="below"
+          description={F.about[fanNow]}
+          disabled={!state.ec_ok}
+          rgOptions={fans.map((k) => ({ data: k, label: F.names[k] }))}
+          selectedOption={fanNow}
+          onChange={(o) => act(api.setFanPreset(o.data))}
+        />
       </Row>
-      <Toggle
-        label={T.fan.control}
-        help={s.fan_enabled ? T.fan.controlOn(fan.guard_temp) : T.fan.controlOff}
-        on={s.fan_enabled}
-        disabled={!state.ec_ok}
-        set={(v) => act(api.setSetting("fan_enabled", v))}
-      />
+      <Row>
+        <DropdownItem
+          label={P.choice}
+          layout="below"
+          description={P.about(power.full.ppt_pl3_fppt)[powerNow]}
+          rgOptions={Object.keys(powers).map((k) => ({ data: k, label: powers[k] }))}
+          selectedOption={powerNow}
+          onChange={(o) => act(api.setPower(o.data))}
+        />
+      </Row>
+      {powerNow === "own" && (
+        <Slide
+          label={P.tdp}
+          value={power.profile.tdp}
+          min={power.tdp_range[0]}
+          max={power.tdp_range[1]}
+          save={(v) => act(api.setProfileValue("tdp", v))}
+        />
+      )}
+      {game && <Note>{P.savedFor(game)}</Note>}
     </>
   );
 }
@@ -124,9 +146,9 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
       )}
       <Toggle
         label={A.curve}
-        help={A.curveHelp}
+        help={state.control === "together" ? A.curveTogether : A.curveHelp}
         on={own}
-        disabled={!s.fan_enabled}
+        disabled={!s.fan_enabled || state.control === "together"}
         set={(v) => act(api.setFanPreset(v ? "custom" : "balanced"))}
       />
       {own &&
@@ -143,6 +165,19 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
             save={(v) => act(api.setSteps(moveStep(s.steps, i, v)))}
           />
         ))}
+      {s.fan_enabled && (
+        <Row>
+          <div className="sl-card">
+            <CurveChart
+              stepTemps={fan.step_temps}
+              steps={own ? s.steps : fan.presets[fan.choice]}
+              temp={state.sensors.control_temp}
+              duty={fan.requested}
+            />
+          </div>
+          <div className="sl-note">{T.fan.guard(fan.guard_temp)}</div>
+        </Row>
+      )}
       <AdvancedPower state={state} act={act} />
     </>
   );
@@ -367,13 +402,11 @@ function Content() {
           </Row>
         )}
 
-        <Section id="fan" icon={<FaFan />} title={T.fan.title} hint={fan.requested != null ? `${T.fan.names[fan.choice]}, ${fan.requested}%` : undefined}>
-          <FanSection state={state} act={act} />
-        </Section>
-
-        <Section id="power" icon={<FaBolt />} title={T.power.title} hint={T.power.owners[s.power_owner]}>
-          <PowerSection state={state} act={act} />
-        </Section>
+        {state.control !== "off" && (
+          <Section id="power" icon={<FaBolt />} title={T.power.title}>
+            <EngineSection state={state} act={act} />
+          </Section>
+        )}
         <Section id="battery" icon={<FaBatteryThreeQuarters />} title={T.battery.title} hint={x.battery_pct != null ? `${x.battery_pct}%` : undefined}>
           <BatterySection state={state} act={act} />
         </Section>
@@ -407,9 +440,11 @@ function Content() {
         <Section id="help" icon={<FaStethoscope />} title={T.help.title}>
           <HelpSection state={state} act={act} />
         </Section>
-        <Section id="advanced" icon={<FaSlidersH />} title={T.advanced.title}>
-          <AdvancedSection state={state} act={act} />
-        </Section>
+        {state.control !== "off" && (
+          <Section id="advanced" icon={<FaSlidersH />} title={T.advanced.title}>
+            <AdvancedSection state={state} act={act} />
+          </Section>
+        )}
         {!update.available && update.ui}
         <Note>
           {T.name} {state.version}

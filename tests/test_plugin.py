@@ -210,6 +210,7 @@ def test_stuck_override_is_shown_and_cleared_only_on_request(world):
 
 
 MODE = "/sys/class/platform-profile/platform-profile-0/profile"
+GPU = "/sys/class/drm/card0/device/power_dpm_force_performance_level"
 
 
 async def diagnose(w, p, seconds=420):
@@ -511,9 +512,8 @@ def test_power_and_fan_can_be_set_apart(world):
         assert p.power.rails() == {"ppt_pl3_fppt": 41, "ppt_pl2_sppt": 35, "ppt_pl1_spl": 30}
         await p.set_setting("sync_fan", True)
         assert p._fan_choice() == "loud"
-        await p.set_game_mode("own")
-        await p.set_profile_value("tdp", 9)
-        assert p._fan_choice() == "quiet"
+        await p.set_game_mode("own")                    # own watts and own fan speed go together
+        assert p._control() == "separate" and p._fan_choice() == "loud"
     asyncio.run(go())
 
 
@@ -615,4 +615,56 @@ def test_the_page_of_the_version_before_does_not_crash(world):
         p = await world().start()
         state = await p.get_state()
         assert "BATTERY" in state["power"]["gpu_modes"] and state["fan"]["modes"] == {}
+    asyncio.run(go())
+
+
+def test_one_question_decides_what_is_controlled(world):
+    async def go():
+        w = world(mode="custom", rpm=3200)
+        p = await w.start()
+        rails = p.power.rails()
+
+        async def shown():
+            await w.run(6)
+            s = await p.get_state()
+            return s["control"], s["game_mode"]
+        assert await shown() == ("off", "off")
+        assert await p.set_control("together") and await shown() == ("together", "middle")
+        assert p.power.mode() == "balanced" and w.ec.switch() == 1
+        await p.set_game_mode("aaa")
+        assert await shown() == ("together", "aaa")
+        await p.set_control("separate")                 # starts from what was in force
+        assert await shown() == ("separate", "aaa") and p._fan_choice() == "loud"
+        await p.set_fan_preset("quiet")
+        assert await shown() == ("separate", "aaa") and p.fan.requested == 0
+        await p.set_power("own")
+        await p.set_profile_value("tdp", 9)
+        await w.run(6)
+        assert p.power.rails()["ppt_pl1_spl"] == 9 and p._fan_choice() == "quiet"
+        await p.set_control("together")                 # own watts turn into the closest choice
+        assert await shown() == ("together", "indie") and p.power.mode() == "low-power"
+        await p.set_control("separate")
+        await p.set_fan_preset("device")
+        assert await shown() == ("separate", "own") and w.ec.switch() == 0
+        await p.set_fan_preset("loud")
+        await p.set_power("steamos")
+        assert await shown() == ("separate", None) and w.ec.switch() == 1
+        assert p.power.mode() == "custom" and p.power.rails() == rails
+        await p.set_engine("gpu", "MAX")
+        await p.set_control("off")
+        assert await shown() == ("off", "off")
+        assert w.ec.switch() == 0 and not p.settings["gpu_enabled"] and w.sys.read(GPU) == "auto"
+        assert not await p.set_control("x") and not await p.set_power("x")
+    asyncio.run(go())
+
+
+def test_leaving_both_to_the_device_is_off(world):
+    async def go():
+        p = await world().start()
+        await p.set_control("separate")
+        await p.set_fan_preset("device")
+        await p.set_power("steamos")
+        assert p._control() == "off"
+        await p.set_control("separate")                 # and picking it again starts both
+        assert p.settings["fan_enabled"] and p.settings["power_owner"] == "app" and p._control() == "separate"
     asyncio.run(go())

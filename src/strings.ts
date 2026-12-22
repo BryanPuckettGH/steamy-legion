@@ -40,20 +40,26 @@ export const T = {
     "Another tool had already taken over the fan. It has been left alone. Picking a choice below replaces it.",
   metrics: { cpu: "CPU", gpu: "GPU", fan: "Fan", power: "Power", board: "Board", ssd: "SSD", limit: "limit", asked: "asked" },
 
+  control: {
+    title: "How do you want to control it?",
+    list: [
+      ["together", "Together", "Fan and power follow one choice."],
+      ["separate", "Separately", "You pick the fan and the power yourself."],
+      ["off", "Off", "Steamy Legion leaves the fan and the power alone."],
+    ] as ["together" | "separate" | "off", string, string][],
+  },
+
   modes: {
     title: "What are you playing?",
     savedFor: (game: string) => `Saved for ${game}`,
-    names: { indie: "Indie games", middle: "Mid-size games", aaa: "AAA games", full: "Full power", off: "Off" } as Record<string, string>,
+    names: { indie: "Indie games", middle: "Mid-size games", aaa: "AAA games", full: "Full power", own: "My own watts" } as Record<string, string>,
     list: [
-      ["indie", "#4c8dff", "Quiet mode, 8 W, longest battery"],
-      ["middle", "#ffffff", "Balanced mode, 15 W"],
-      ["aaa", "#ff4d4d", "Performance mode, 20 W"],
+      ["indie", "#4c8dff", "Quiet fan, 8 W, longest battery"],
+      ["middle", "#ffffff", "Balanced fan, 15 W"],
+      ["aaa", "#ff4d4d", "Loud fan, 20 W"],
       ["full", "#b06cff", ""],
-      ["off", "", "Lenovo runs the fan, SteamOS runs the power"],
     ] as [string, string, string][],
-    full: (steady: Num | undefined, peak: Num | undefined) => `${n(steady)} W, short bursts of ${n(peak)} W. Best plugged in`,
-    ownWatts: (w: number) => `You are using your own ${w} W, set under Power.`,
-    fanOnly: "Steamy Legion runs the fan, and SteamOS runs the power.",
+    full: (steady: Num | undefined) => `Loud fan, ${n(steady)} W, best plugged in`,
     needsCustom: "On this Legion Go the fan only listens in Custom mode. You get the same watts and fan, but the light stays purple.",
     contested: "Something keeps changing the power back, most often the TDP limit in Steam's performance menu. Turn that off, then pick again.",
     button: (side: string) => `Shortcut to try: hold the ${side} Legion button and press Y. Each press moves to the next choice.`,
@@ -61,38 +67,41 @@ export const T = {
   },
 
   fan: {
-    title: "Fan",
-    sync: "Sync fan speed with power",
-    syncOn: (fan: string) => `On: the fan is set to ${fan} to match.`,
-    syncOff: "Off: you pick the fan speed yourself.",
-    speed: "Fan speed",
-    names: { quiet: "Quiet", balanced: "Balanced", loud: "Loud", custom: "My own curve" } as Record<string, string>,
+    speed: "Fan",
+    names: { quiet: "Quiet", balanced: "Balanced", loud: "Loud", custom: "My own curve", device: "Leave it to the Legion Go" } as Record<string, string>,
     about: {
-      quiet: "Off while it is cool, and as quiet as it safely can be after that",
-      balanced: "Always a little air, faster in big games",
-      loud: "Keeps it as cool as possible",
-      custom: "Set under Advanced",
+      quiet: "Off while it is cool, and as quiet as it safely can be after that.",
+      balanced: "Always a little air, faster in big games.",
+      loud: "Keeps it as cool as possible.",
+      custom: "Drawn under Advanced.",
+      device: "It uses the fan speeds built in by Lenovo.",
     } as Record<string, string>,
-    control: "Steamy Legion runs the fan",
-    controlOff: "Off. Lenovo decides.",
-    controlOn: (guard: number) => `Always 100% from ${guard}°C, whatever you pick`,
-    asks: (level: number) => `Right now: ${level}%, about ${n(level * 75)} RPM.`,
+    guard: (temp: number) => `Always 100% from ${temp}°C, whatever you pick.`,
     locked: "Safety: locked at 100%",
     retry: "Try again",
   },
 
   power: {
-    title: "Power",
-    owner: "Who controls power?",
-    owners: { steamos: "SteamOS", app: "Steamy Legion" } as Record<string, string>,
-    ownerHelp: {
-      steamos: "Use Steam's own performance menu. Steamy Legion leaves the power alone.",
-      app: "Follows what you pick at the top.",
-    } as Record<string, string>,
+    title: "Graphics and processor",
+    choice: "Power",
+    choices: (full: Num | undefined): Record<string, string> => ({
+      indie: "Low, 8 W",
+      middle: "Medium, 15 W",
+      aaa: "High, 20 W",
+      full: `Full, ${n(full)} W`,
+      own: "My own watts",
+      steamos: "Leave it to SteamOS",
+    }),
+    about: (peak: Num | undefined): Record<string, string> => ({
+      indie: "Longest battery. Blue light.",
+      middle: "For most games. White light.",
+      aaa: "For big games. Red light.",
+      full: `Short bursts of ${n(peak)} W. Best plugged in. Purple light.`,
+      own: "More watts: faster, hotter, shorter battery. Purple light.",
+      steamos: "Use Steam's own performance menu.",
+    }),
     notReady: "The Lenovo power driver is not available, so the power cannot be set.",
     failed: "The last power change did not stick. The watts shown below are what the device really uses.",
-    own: "Set my own watts",
-    ownHelp: "The light is purple while this is on. More watts: faster, hotter, shorter battery.",
     default: "Default",
     defaultAc: "Default, plugged in",
     game: (g: string | null) => g ?? "this game",
@@ -124,6 +133,7 @@ export const T = {
     intro: "Nothing here is needed for normal use.",
     curve: "Draw my own fan curve",
     curveHelp: "How fast the fan runs at each temperature",
+    curveTogether: "Pick Separately at the top first",
     perGame: "Remember choices per game",
     perGameHelp: "What you change while a game runs is saved for that game",
     resetGame: (g: string) => `Forget my choices for ${g}`,
@@ -263,7 +273,7 @@ export const T = {
 /** Some firmware is reported to follow a custom fan table only in Custom mode. */
 const modeHint = (mode: string | null) =>
   mode && mode !== "custom"
-    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, turn on Set my own watts under Power, then try again.`
+    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, pick Separately at the top, set Power to My own watts, then try again.`
     : "";
 
 /** The one sentence at the top. It is green only when the measured RPM agrees. */
@@ -275,7 +285,7 @@ export function fanVerdict(f: Fan, rpm: Num, mode: string | null): Verdict {
     : "The firmware is ignoring the curve.";
   switch (f.status) {
     case "off":
-      return { tone: "idle", text: `Lenovo runs the fan: ${n(rpm)} RPM` };
+      return { tone: "idle", text: `The Legion Go runs its own fan: ${n(rpm)} RPM` };
     case "ok":
       return { tone: "good", text: `${asked}, and ${is}.`, detail: "Measured, not assumed." };
     case "settling":

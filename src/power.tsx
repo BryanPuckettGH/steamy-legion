@@ -1,7 +1,7 @@
 import { DropdownItem } from "@decky/ui";
 import { api, type Profile, type Settings, type State } from "./api";
 import { T } from "./strings";
-import { Note, Row, Slide, Toggle, type Act } from "./ui";
+import { Row, Slide, Toggle, type Act } from "./ui";
 
 const P = T.power;
 const A = T.advanced;
@@ -10,41 +10,13 @@ type Props = { state: State; act: Act };
 const options = (labels: Record<string, string>, values = Object.keys(labels)) =>
   values.map((v) => ({ data: v, label: labels[v] ?? v }));
 
-export function PowerSection({ state, act }: Props) {
+export function EngineSection({ state, act }: Props) {
   const { settings: s, power } = state;
   const p = power.profile;
-  const app = s.power_owner === "app";
-  const own = state.game_mode === "own";
-  const editingGame = s.per_game && state.game.appid ? P.game(state.game.name) : null;
   const gpu = s.gpu_enabled ? p.gpuMode : "BALANCE";
   const cpu = s.cpu_enabled ? p.cpuMode : "auto";
   return (
     <>
-      <Row>
-        <DropdownItem
-          label={P.owner}
-          layout="below"
-          description={P.ownerHelp[s.power_owner]}
-          rgOptions={options(P.owners)}
-          selectedOption={s.power_owner}
-          disabled={!state.supported}
-          onChange={(o) => act(api.setSetting("power_owner", o.data))}
-        />
-      </Row>
-      {app && !power.ready && <Note warn>{P.notReady}</Note>}
-      {(app || s.gpu_enabled || s.cpu_enabled) && power.ready && power.status === "failed" && <Note warn>{P.failed}</Note>}
-      {power.cap != null && <Note warn>{P.capped(power.cap)}</Note>}
-      {app && <Toggle label={P.own} help={P.ownHelp} on={own} set={(v) => act(api.setGameMode(v ? "own" : "middle"))} />}
-      {own && (
-        <Slide
-          label={P.tdp}
-          help={P.savedFor(editingGame)}
-          value={p.tdp}
-          min={power.tdp_range[0]}
-          max={power.tdp_range[1]}
-          save={(v) => act(api.setProfileValue("tdp", v))}
-        />
-      )}
       <Row>
         <DropdownItem
           label={P.gpu}

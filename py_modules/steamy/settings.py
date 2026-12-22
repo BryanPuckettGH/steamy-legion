@@ -5,7 +5,7 @@ import json
 import os
 
 from .fan import CUSTOM, PRESETS, sanitize_steps
-from .power import CPU_MODES, GPU_MODES, POWER, TDP_MIN_W
+from .power import CPU_MODES, GPU_MODES, POWER, TDP_MIN_W, fan_for
 
 # A fresh install changes nothing: every control starts off.
 DEFAULTS = {
@@ -96,6 +96,8 @@ def clean(raw):
     if isinstance(profiles, dict):
         s["profiles"] = {str(k): v for k, v in profiles.items()
                          if isinstance(v, dict) and isinstance(v.get("tdp"), int)}
+    if s["power"] == "own" and s["sync_fan"]:   # possible in 1.7: own watts are now a separate choice
+        s.update(sync_fan=False, preset=fan_for("own", s["profiles"].get("default", {}).get("tdp", 15)))
     return s
 
 

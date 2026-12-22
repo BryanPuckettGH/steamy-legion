@@ -42,6 +42,11 @@ const CSS = `
 .sl-sec-hint { font-size: 12px; color: ${TEXT_DIM}; font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .sl-sec-body { padding: 6px 2px 2px; }
 
+.sl-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin: 6px 0; border-radius: 10px; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; }
+.sl-tab { padding: 8px 2px; border-radius: 7px; text-align: center; font-size: 13px; font-weight: 600; color: ${TEXT_DIM}; }
+.sl-tab.on { background: var(--accent); color: #0b1a24; }
+.sl-tab.gpfocus, .sl-tab:hover { outline: 2px solid #fff; }
+
 .sl-modes { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; width: 100%; }
 .sl-mode { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 10px; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; font-size: 14px; font-weight: 600; }
 .sl-mode small { display: block; font-size: 11px; font-weight: 400; color: ${TEXT_DIM}; }
