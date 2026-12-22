@@ -47,6 +47,16 @@ const CSS = `
 .sl-tab.on { background: var(--accent); color: #0b1a24; }
 .sl-tab.gpfocus, .sl-tab:hover { outline: 2px solid #fff; }
 
+.sl-group { margin-top: 14px; padding: 4px 2px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); border-bottom: 1px solid var(--accent-soft); }
+
+.sl-points { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0; }
+.sl-point { padding: 6px 2px; border-radius: 8px; text-align: center; font-size: 15px; font-weight: 700; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; font-variant-numeric: tabular-nums; }
+.sl-point small { display: block; font-size: 11px; font-weight: 400; color: ${TEXT_DIM}; }
+.sl-point.on { background: var(--accent-soft); border-color: var(--accent); }
+.sl-point.gpfocus { outline: 2px solid #fff; }
+.sl-point.locked { opacity: .55; }
+.sl-starts { display: flex; align-items: center; gap: 8px; }
+
 .sl-line { height: 1px; background: rgba(255,255,255,.22); margin: 16px 0 10px; }
 
 .sl-modes { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; width: 100%; }

@@ -5,20 +5,16 @@ import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaCheck, FaFan, FaSlidersH
 import { version as BUILT } from "../package.json";
 import { api, type HistoryPoint, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
-import { AdvancedPower, engineChanged, EngineSection } from "./power";
+import { openCurve } from "./curve";
+import { AdvancedPower, engineChanged, EngineSection, HeatGroup } from "./power";
 import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
 import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdate } from "./update";
-import { FanIcon, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
+import { FanIcon, Group, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
 
 const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v)}°`);
 const watts = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)} W`);
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-
-/** Moving one point drags its neighbours, so the curve can never go down. */
-function moveStep(steps: number[], index: number, value: number) {
-  return steps.map((v, i) => (i === steps.length - 1 ? 100 : i === index ? value : i > index ? Math.max(v, value) : Math.min(v, value)));
-}
 
 /** One question first. Only what its answer needs is shown below it. */
 function MainChoice({ state, act }: { state: State; act: Act }) {
@@ -92,20 +88,37 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
   const fanNow = s.fan_enabled ? fan.choice : "device";
   const powerNow = s.power_owner === "app" ? (state.game_mode ?? "middle") : "steamos";
   const powers = P.choices(power.full.ppt_pl1_spl);
-  const fans = ["quiet", "balanced", "loud", ...(fanNow === "custom" ? ["custom"] : []), "device"];
+  const fans = ["quiet", "balanced", "loud", "custom", "device"];
+  const [opened, setOpened] = useState(0);
+  const edit = () =>
+    openCurve(state, () => {
+      setOpened((n) => n + 1);   // cancelled: the list shows the choice in use again
+      void act(Promise.resolve());
+    });
   return (
     <>
       <Row>
         <DropdownItem
+          key={opened}
           label={F.speed}
           layout="below"
           description={F.about[fanNow]}
           disabled={!state.ec_ok}
           rgOptions={fans.map((k) => ({ data: k, label: F.names[k] }))}
           selectedOption={fanNow}
-          onChange={(o) => act(api.setFanPreset(o.data))}
+          onChange={(o) => (o.data === "custom" ? edit() : act(api.setFanPreset(o.data)))}
         />
       </Row>
+      {fanNow === "custom" && (
+        <Row>
+          <div className="sl-card" style={{ marginTop: 6 }}>
+            <CurveChart stepTemps={fan.step_temps} steps={s.steps} temp={state.sensors.control_temp} duty={fan.requested} />
+          </div>
+          <ButtonItem layout="below" onClick={edit}>
+            {F.change}
+          </ButtonItem>
+        </Row>
+      )}
       <Row>
         <DropdownItem
           label={P.choice}
@@ -130,66 +143,77 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
   );
 }
 
-function FanCurve({ state, act }: { state: State; act: Act }) {
-  const { fan, settings: s } = state;
-  const A = T.advanced;
-  const own = fan.choice === "custom";
-  return (
-    <>
-      <Toggle
-        label={A.curve}
-        help={A.curveHelp}
-        on={own}
-        disabled={!s.fan_enabled}
-        set={(v) => act(api.setFanPreset(v ? "custom" : "balanced"))}
-      />
-      {own &&
-        fan.step_temps.map((t, i) => (
-          <Slide
-            key={t}
-            label={(v) => `${t}°C: ${v}%`}
-            help={i === fan.step_temps.length - 1 ? T.fan.locked : undefined}
-            value={s.steps[i]}
-            min={0}
-            max={100}
-            step={5}
-            disabled={i === fan.step_temps.length - 1}
-            save={(v) => act(api.setSteps(moveStep(s.steps, i, v)))}
-          />
-        ))}
-      {s.fan_enabled && (
-        <Row>
-          <div className="sl-card">
-            <CurveChart
-              stepTemps={fan.step_temps}
-              steps={own ? s.steps : fan.presets[fan.choice]}
-              temp={state.sensors.control_temp}
-              duty={fan.requested}
-            />
-          </div>
-          <div className="sl-note">{T.fan.guard(fan.guard_temp)}</div>
-        </Row>
-      )}
-    </>
-  );
-}
-
 function AdvancedSection({ state, act }: { state: State; act: Act }) {
-  const { settings: s } = state;
+  const { settings: s, fan, info, control } = state;
   const A = T.advanced;
+  const H = T.help;
+  const [note, setNote] = useState<string | null>(null);
+  const copy = (from: string) =>
+    act(api.importSettings(from).then((n) => setNote(H.imported(n)), () => setNote(H.imported(null))));
   return (
     <>
       <Note>{A.intro}</Note>
-      <Toggle label={A.perGame} help={A.perGameHelp} on={s.per_game} set={(v) => act(api.setSetting("per_game", v))} />
-      {state.power.has_game_profile && (
-        <Row>
-          <ButtonItem layout="below" onClick={() => act(api.resetGameProfile())}>
-            {A.resetGame(T.power.game(state.game.name))}
-          </ButtonItem>
-        </Row>
+      {control !== "off" && (
+        <Group id="games" title={A.groups.games}>
+          <Toggle label={A.perGame} help={A.perGameHelp} on={s.per_game} set={(v) => act(api.setSetting("per_game", v))} />
+          {state.power.has_game_profile && (
+            <Row>
+              <ButtonItem layout="below" onClick={() => act(api.resetGameProfile())}>
+                {A.resetGame(T.power.game(state.game.name))}
+              </ButtonItem>
+            </Row>
+          )}
+        </Group>
       )}
-      {state.control === "separate" && <FanCurve state={state} act={act} />}
-      <AdvancedPower state={state} act={act} />
+      {control === "separate" ? <AdvancedPower state={state} act={act} /> : <Note>{A.pickSeparately}</Note>}
+      {control !== "off" && <HeatGroup state={state} act={act} />}
+      {state.full_speed != null && (
+        <Group id="fan" title={A.groups.fan}>
+          <Toggle label={H.override} help={H.overrideHelp} on={state.full_speed} set={(v) => act(api.setFullSpeed(v))} />
+          <Toggle
+            label={H.keepOff}
+            help={H.keepOffHelp}
+            on={s.keep_override_off}
+            disabled={!state.supported}
+            set={(v) => act(api.setSetting("keep_override_off", v))}
+          />
+          {state.override_contested && <Note warn>{H.keepOffLost}</Note>}
+        </Group>
+      )}
+      {state.import_sources.length > 0 && (
+        <Group id="import" title={A.groups.import}>
+          {state.import_sources.map((src) => (
+            <Row key={src}>
+              <ButtonItem layout="below" description={H.importHelp} onClick={() => copy(src)}>
+                {H.import(src)}
+              </ButtonItem>
+            </Row>
+          ))}
+          {note && <Note>{note}</Note>}
+        </Group>
+      )}
+      <Group id="info" title={A.groups.info}>
+        <Row>
+          <div className="sl-card sl-kv" style={{ marginTop: 8 }}>
+            <span>{H.info.bios}</span>
+            <span>{info.bios ?? "–"}</span>
+            <span>{H.info.mode}</span>
+            <span>{H.modeNow(state.mode)}</span>
+            <span>{H.info.lost}</span>
+            <span>{fan.reasserts}</span>
+          </div>
+        </Row>
+        {state.chip_temps && (
+          <Note>
+            {H.info.chip}: {Object.entries(state.chip_temps).map(([k, v]) => `${k} ${v ?? "?"}`).join(", ")}
+          </Note>
+        )}
+        <Note>
+          {H.info.os}: {info.os ?? "–"}
+          <br />
+          {H.info.kernel}: {info.kernel}
+        </Note>
+      </Group>
     </>
   );
 }
@@ -228,7 +252,7 @@ function BatterySection({ state, act }: { state: State; act: Act }) {
 function HelpSection({ state, act }: { state: State; act: Act }) {
   const H = T.help;
   const [note, setNote] = useState<string | null>(null);
-  const { fan, info, diag } = state;
+  const { diag } = state;
   const say = (p: Promise<string | null>) => act(p.then(setNote, () => setNote(H.reportFailed)));
   return (
     <>
@@ -260,26 +284,6 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
         </ButtonItem>
       </Row>
       {note && <Note>{note}</Note>}
-      {state.full_speed != null && (
-        <>
-          <Toggle label={H.override} help={H.overrideHelp} on={state.full_speed} set={(v) => act(api.setFullSpeed(v))} />
-          <Toggle
-            label={H.keepOff}
-            help={H.keepOffHelp}
-            on={state.settings.keep_override_off}
-            disabled={!state.supported}
-            set={(v) => act(api.setSetting("keep_override_off", v))}
-          />
-          {state.override_contested && <Note warn>{H.keepOffLost}</Note>}
-        </>
-      )}
-      {state.import_sources.map((src) => (
-        <Row key={src}>
-          <ButtonItem layout="below" description={H.importHelp} onClick={() => say(api.importSettings(src).then(H.imported))}>
-            {H.import(src)}
-          </ButtonItem>
-        </Row>
-      ))}
       <Row>
         <div className="sl-card" style={{ marginTop: 8 }}>
           <div className="sl-metric-label" style={{ marginBottom: 6 }}>{H.lightTitle}</div>
@@ -299,31 +303,11 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
           )}
         </div>
       </Row>
-      <Row>
-        <div className="sl-card sl-kv" style={{ marginTop: 8 }}>
-          <span>{H.info.bios}</span>
-          <span>{info.bios ?? "–"}</span>
-          <span>{H.info.mode}</span>
-          <span>{H.modeNow(state.mode)}</span>
-          <span>{H.info.lost}</span>
-          <span>{fan.reasserts}</span>
-        </div>
-      </Row>
       {state.ec_ok && (
         <Note>
           {H.recorder}: {H.recorderText(state.chip_states.loud, state.chip_states.quiet)}
         </Note>
       )}
-      {state.chip_temps && (
-        <Note>
-          {H.info.chip}: {Object.entries(state.chip_temps).map(([k, v]) => `${k} ${v ?? "?"}`).join(", ")}
-        </Note>
-      )}
-      <Note>
-        {H.info.os}: {info.os ?? "–"}
-        <br />
-        {H.info.kernel}: {info.kernel}
-      </Note>
     </>
   );
 }
@@ -404,6 +388,13 @@ function Content() {
         ))}
         {fan.foreign_table && <Note warn>{T.foreignTable}</Note>}
 
+        {state.full_speed && !state.diag.running && (
+          <Row>
+            <ButtonItem layout="below" onClick={() => act(api.setFullSpeed(false))}>
+              {T.help.turnOff}
+            </ButtonItem>
+          </Row>
+        )}
         <MainChoice state={state} act={act} />
         {fan.gave_up && s.fan_enabled && (
           <Row>
@@ -456,11 +447,9 @@ function Content() {
         <Section id="help" icon={<FaStethoscope />} title={T.help.title}>
           <HelpSection state={state} act={act} />
         </Section>
-        {state.control !== "off" && (
-          <Section id="advanced" icon={<FaSlidersH />} title={T.advanced.title}>
-            <AdvancedSection state={state} act={act} />
-          </Section>
-        )}
+        <Section id="advanced" icon={<FaSlidersH />} title={T.advanced.title}>
+          <AdvancedSection state={state} act={act} />
+        </Section>
         {!update.available && update.ui}
         <Note>
           {T.name} {state.version}

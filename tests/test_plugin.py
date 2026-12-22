@@ -688,3 +688,21 @@ def test_together_keeps_graphics_and_processor_automatic(world):
         await w.run(6)
         assert w.sys.read(GPU) == "high" and p.power.cpu_state() != before
     asyncio.run(go())
+
+
+def test_an_own_curve_is_kept_and_used(world):
+    async def go():
+        w = world(rpm=3200)
+        p = await w.start()
+        await p.set_control("separate")
+        mine = [10, 30, 35, 55, 90, 100]
+        assert await p.set_steps(mine) and p._fan_choice() == "balanced"      # drawing alone changes nothing
+        assert await p.set_fan_preset("custom")
+        await w.run(30)
+        assert p.fan.requested == 10 and p.fan.status == "ok"
+        await p.set_fan_preset("quiet")
+        await p.set_fan_preset("custom")
+        assert p.settings["steps"] == mine
+        await p.set_steps([0, 0, 0, 0, 0, 0])
+        assert p.settings["steps"][-1] == 100                                 # the safety limit stays
+    asyncio.run(go())

@@ -628,13 +628,10 @@ class Plugin:
         """Only the fan speed. "device" leaves it to the Legion Go."""
         if not self.supported or name not in ("device", *cfg.FAN_CHOICES):
             return False
-        before = self._fan_choice()
         if self.settings["sync_fan"]:
             await self.set_setting("sync_fan", False)
         if name == "device":
             return await self.set_setting("fan_enabled", False)
-        if name == CUSTOM and before in PRESETS:
-            self.settings["steps"] = list(PRESETS[before])
         if self._game_key():
             self._own_profile()["fan"] = name
         else:
