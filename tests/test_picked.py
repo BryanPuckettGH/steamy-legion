@@ -253,3 +253,24 @@ def test_the_welcome_window_comes_once_per_handheld(world):
         assert (await p.get_state())["welcome"]
         await p._unload()
     asyncio.run(go())
+
+
+@pytest.mark.parametrize("theirs,asked", [('{"welcomed": "83E1"}', True), ('{"welcomed": "83N0"}', False), ("{}", False), ("nonsense", False),
+                                          ("[]", False), (None, False)])
+def test_the_other_app_has_asked_already(world, tmp_path, monkeypatch, theirs, asked):
+    """Then this one does not ask again which handheld it is."""
+    monkeypatch.setattr(main.decky, "DECKY_HOME", str(tmp_path / "decky"))
+    for folder in ("plugins/glowy", "settings/glowy"):
+        (tmp_path / "decky" / folder).mkdir(parents=True)
+    (tmp_path / "decky/plugins/glowy/plugin.json").write_text('{"name": "Glowy Legion"}')
+    if theirs:
+        (tmp_path / "decky/settings/glowy/settings.json").write_text(theirs)
+
+    async def go():
+        p = await world(code="83E1").start()
+        st = await p.get_state()
+        assert st["welcome"] and st["asked"] is asked
+        await p.welcomed()
+        assert not (await p.get_state())["asked"]
+        await p._unload()
+    asyncio.run(go())

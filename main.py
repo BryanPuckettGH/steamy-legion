@@ -8,6 +8,7 @@ Derived in part from Legion of Fans, Copyright (c) 2026 marcodifatta, BSD-3-Clau
 
 import asyncio
 import copy
+import dataclasses
 import functools
 import os
 import subprocess
@@ -16,7 +17,7 @@ import time
 from collections import deque
 
 import decky
-from steamy import anyreport, devices, goodbye, handhelds, hw, settings as cfg, system, update
+from steamy import anyreport, devices, fantest, goodbye, handhelds, hw, settings as cfg, system, update
 from steamy.backups import Backups
 from steamy.choices import EMPTY, SAVING, SOURCES, SWITCHES, Choices, situation
 from steamy.curvefan import SLOWEST, CurveFan
@@ -97,7 +98,8 @@ class Plugin:
         self.stopping = False
         self.log = system.History(os.path.join(RUNTIME, "history.jsonl"))
         self.diag = None
-        self.diag_task = None
+        self.diag_task = None         # the diagnosis of the 83E1, or the fan test of another one
+        self.fan_test = None
         self.loud = None              # is the fan roaring on a cool device?
         self._loud_since = None
         self.woke_at = None
@@ -132,11 +134,10 @@ class Plugin:
         self.supported = self.device["id"] is not None      # otherwise nothing is ever written
         # On any other model the memory window means something else: never touch it.
         self.ec = hw.EC(log=decky.logger.error) if self.info["model"] == hw.SUPPORTED_PRODUCT else None
-        self.ec_ok = bool(self.ec and self.ec.available())
-        in_use = os.path.join(RUNTIME, "fan-in-use.json")
-        self.fan = (CurveFan(self.sys, hand.fan_hwmon, hand.fan_points, in_use, self._event) if hand.fan == "curve"
-                    else FanController(self.ec, in_use, self._event))
-        self.fan_ok = self._find_fan()
+        self.old_bios = self.ec is not None and hw.too_old(self.info["bios"])
+        self.ec_ok = bool(self.ec and not self.old_bios and self.ec.available())
+        self._mode, self._mode_since = None, 0
+        self._set_fan()
         self.power = Power(self.sys, os.path.join(RUNTIME, "originals.json"), decky.logger.error, hand=hand)
         self.heat = HeatCap(self._event, hand.presets["middle"].watts[0] if hand.takes_watts else 15)
         self.kid = KidMode(SETTINGS_ROOT, boottime)
@@ -163,7 +164,6 @@ class Plugin:
         self.applied_tdp = None
         self._applied = None
         self._force = True
-        self._mode, self._mode_since = None, 0
         self._calm_at = 0             # no new watts before this moment
         # Parts to put back as soon as that is allowed. At first all: Decky or a crash may
         # have ended this app too early, and other choices can be in use by now.
@@ -185,11 +185,39 @@ class Plugin:
         if self.fan_ok:
             self.fan.startup()
         elif self.ec_ok:      # another handheld was picked by hand: clean up behind the Legion Go all the same
-            FanController(self.ec, in_use, self._event).startup()
+            FanController(self.ec, self._in_use_file(), self._event).startup()
         if self.ec_ok:
             Diagnosis.cleanup(self.ec, override_mark(), self._event)
         loop = asyncio.get_running_loop()
         self.tasks = [loop.create_task(self._fan_loop()), loop.create_task(self._power_loop())]
+
+    @staticmethod
+    def _in_use_file():
+        return os.path.join(RUNTIME, "fan-in-use.json")
+
+    def _set_fan(self):
+        """The fan and the way to steer it. For some handhelds that is known. For others the
+        fan test has to find it first, and `locked` says why it still has to."""
+        hand, file, read = handhelds.find(self.device, self.sys), self._in_use_file(), self.sys.read
+        proof, ways = self.settings["fan_proof"], fantest.ways(read)
+        self.ways = () if self.device["by_hand"] else ways
+        self.locked = fantest.valid(proof, read) if self.ways else None
+        way = proof["way"] if self.ways and not self.locked else None
+
+        def make(which):
+            return fantest.make(which, self.sys, file, self._event, self.info["model"], proof, lambda: self._mode)
+        for other in ways:
+            if other != way:      # a crash or a failed test may have left something on
+                make(other).startup()
+        self.hand = hand = dataclasses.replace(hand, fan=way) if way else hand
+        if way:
+            self.fan = make(way)
+            self.settings["fan_needs_custom"] = proof["custom"]
+        elif hand.fan == "curve":
+            self.fan = CurveFan(self.sys, hand.fan_hwmon, hand.fan_points, file, self._event)
+        else:
+            self.fan = FanController(self.ec, file, self._event)
+        self.fan_ok = self._find_fan()
 
     def _known_handheld(self):
         """Choices made on another handheld may not suit this one, so then everything starts switched off."""
@@ -306,7 +334,7 @@ class Plugin:
         if change(self._choices(data)) is False:
             return False
         self.settings["sets"][source] = data
-        if "tdp" in self.now.parts() - before.parts():
+        if "tdp" in self.now.parts() - before.parts() and self.hand.fan == "chip":
             self.settings["fan_needs_custom"] = False   # try the matching light again
         self._save()
         self._event("picked", source=source, **what)
@@ -380,7 +408,7 @@ class Plugin:
                 and (part != "tdp" or bool(self.hand.presets)))
 
     def _find_fan(self):
-        return self.ec_ok if self.hand.fan == "chip" else self.hand.fan == "curve" and self.fan.available()
+        return self.ec_ok if self.hand.fan == "chip" else self.hand.fan is not None and self.fan.available()
 
     # ------------------------------------------------------------ fan loop
     def _want(self, now, temp, watts):
@@ -388,10 +416,13 @@ class Plugin:
         if not (self.fan_ok and choices.drives_fan()):
             return None
         choice = choices.fan()
-        steps = choices["steps"] if choice == CUSTOM else PRESETS[choice]
+        steps = choices["steps"] if choice == CUSTOM else self._speeds(choice)
         if self.fan.whole_curve:
             return steps
         return 100 if temp is None else interp(steps, temp)
+
+    def _speeds(self, choice):
+        return {**PRESETS, **getattr(self.fan, "presets", {})}[choice]
 
     async def _fan_loop(self):
         errors, last_scan = 0, -1e9
@@ -432,6 +463,7 @@ class Plugin:
                         pass
                     elif self.fan.gave_up and not gave_up:
                         await decky.emit("fan_gave_up", self.fan.gave_up)
+                        self._count_stop()
                 self._compare_fans(now, temp)
                 self.history.append((now, temp, self.rpm, self.fan.requested, s["apu_w"]))
                 self._update_stats(temp, s["apu_w"])
@@ -463,6 +495,17 @@ class Plugin:
                     if errors >= MAX_LOOP_ERRORS and not self.fan.gave_up:
                         self.fan.give_up("error")
             await asyncio.sleep(1)
+
+    def _count_stop(self):
+        """A fan that passed the test and then does not follow, twice in a day: the test has to be
+        passed again. Until then the handheld runs it."""
+        if self.ways and not self.locked and self.fan.gave_up == "mismatch":
+            stops = self.settings["fan_proof"]["stops"]
+            self.settings["fan_proof"]["stops"] = [*stops, time.time()][-fantest.STOPS_IN_A_DAY:]
+            self._save()
+            if fantest.valid(self.settings["fan_proof"], self.sys.read):
+                self.fan.release()
+                self._set_fan()
 
     def _use_custom_instead(self, now):
         """Some units are said to follow a fan table only in Custom mode. If this is
@@ -912,7 +955,10 @@ class Plugin:
         if self.woke_at is not None and now - self.woke_at < 5:
             return   # Steam and our own clock both noticed the same wake-up
         self.woke_at = now
-        await self._stop_diagnosis()      # its measurements are worth nothing now
+        if self.fan_test and self.fan_test.running:
+            self.fan_test.stop = "sleep"      # it puts the fan back first
+        else:
+            await self._stop_diagnosis()      # its measurements are worth nothing now
         self.quiet_until = now + SETTLED_S
         self.os_mode = None
         self._event("woke_up", rpm=self.rpm, was_loud=self.loud)
@@ -982,7 +1028,9 @@ class Plugin:
             # Whether the watts next to the choices are certain: set by us, or tried on a real one.
             "exact": self.device["tested"] or bool(hand.presets) and all(p.write for p in hand.presets.values()),
             "short": self.power.rail_targets(1).get("ppt_pl2_sppt"),     # short bursts never go below this
-            "fan": hand.fan if self.fan_ok else None, "fan_missing": bool(hand.fan) and not self.fan_ok,
+            # "curve": the handheld can also run it by itself, so that is one of the choices.
+            "fan": None if not self.fan_ok else "chip" if hand.fan == "chip" else "curve",
+            "fan_missing": bool(hand.fan) and not self.fan_ok,
             "fan_slowest": SLOWEST if hand.fan == "curve" else 0,
             "fan_program": self.device["family"] == "deck",
             "charge_full": hand.charge_zero and (self.power.charge_type() == "0" or self.settings["charge_full"]),
@@ -1002,14 +1050,14 @@ class Plugin:
         st["temp_avg"] = round(st.pop("temp_sum") / st["samples"], 1) if st["samples"] else None
         return {
             "version": getattr(decky, "DECKY_PLUGIN_VERSION", "?"),
-            "supported": self.supported, "info": self.info, "welcome": self.settings["welcomed"] != self._own_name(),
+            "supported": self.supported, "info": self.info, **self._welcome(),
             "handheld": {**self.device, "maker": self.hand.maker, "works": self.settings["works"],
                          "unfit": self.hand.unfit},
             "can": self._abilities(),
             "watts": {c: self._watts_of(c) for c in ("indie", "middle", "aaa", "full")} if self.hand.presets else {},
             "limit": self._limit(), "limit_ignored": self.limit_ignored, "fan_stopped": self.fan_stopped,
             "stays_slow": self.stays_slow,
-            "ec_ok": self.ec_ok, "ec_error": self.ec.error if self.ec else None,
+            "ec_ok": self.ec_ok, "ec_error": self.ec.error if self.ec else None, "old_bios": self.old_bios,
             "settings": {**{k: v for k, v in self.settings.items() if k != "sets"},
                          **{k: v for k, v in shown.data.items() if k != "profiles"},
                          "ac_profiles": False},   # only for the page of 1.9
@@ -1029,7 +1077,7 @@ class Plugin:
                 "ago": round(time.monotonic() - self.mode_change["at"])},
             "chip_states": {k: v["when"] for k, v in self.states.data.items()},
             "fan": {**self.fan.view(), "choice": shown.fan(), "guard_temp": GUARD_C, "auto_quieter": self.auto_quieter,
-                    "step_temps": STEP_TEMPS, "presets": PRESETS,
+                    "step_temps": STEP_TEMPS, "presets": {k: self._speeds(k) for k in PRESETS},
                     "modes": {}},   # only for the page of version 1.6.0, see gpu_modes
             "power": {
                 "status": self.power_status, "ready": self.power.ready(),
@@ -1047,7 +1095,8 @@ class Plugin:
             "full_speed": self.full_speed,
             "override_contested": bool(self.full_speed) and len(self.override_cleared) >= OVERRIDE_TRIES,
             "report_path": self.report_path,
-            "diag": {"running": self._diagnosing(), "stage": self.diag.stage if self.diag else None,
+            "fan_test": self._test_view(),
+            "diag": {"running": self._diagnosing() and self.diag is not None, "stage": self.diag.stage if self.diag else None,
                      "done": self.diag.done if self.diag else 0, "result": self.diag.result if self.diag else None},
             "steamos_mode": self.steamos_mode,
             "game_mode": self._row(shown),
@@ -1193,7 +1242,7 @@ class Plugin:
         """Steam Deck: starts Valve's own fan program again. Its settings stay as they are."""
         if self.device["family"] != "deck":
             return False
-        ok = await asyncio.to_thread(system.restart_service, "jupiter-fan-control")
+        ok = await asyncio.to_thread(system.systemctl, "restart", "jupiter-fan-control")
         self._event("fan_program_restarted", ok=ok)
         return ok
 
@@ -1216,6 +1265,11 @@ class Plugin:
     def _own_name(self):
         """What the handheld calls itself, whatever was picked by hand."""
         return self.info["model"] or "?"
+
+    def _welcome(self):
+        """`asked`: the other app has been told already which handheld this is."""
+        new = self.settings["welcomed"] != self._own_name()
+        return {"welcome": new, "asked": new and system.noted(decky.DECKY_HOME, update.SISTER, "welcomed") == self._own_name()}
 
     async def welcomed(self):
         """The welcome window was read, and comes back only on another handheld."""
@@ -1246,6 +1300,7 @@ class Plugin:
             return "game"
         if temp is None or temp >= START_C:
             return "too_warm"
+        self.fan_test = None
         self.diag = Diagnosis(self.ec, self.fan, self.power,
                               lambda: (time.monotonic(), self.sensors.get("control_temp"), self.rpm),
                               asyncio.sleep, override_mark(), self._event)
@@ -1281,6 +1336,90 @@ class Plugin:
 
     async def stop_diagnosis(self):
         await self._stop_diagnosis()
+        return True
+
+    # ------------------------------------------------------------ fan test
+    def _see(self, s=None):
+        """What the fan test watches, once a second."""
+        s = s or hw.read_sensors(self.sys)
+        now = time.monotonic()
+        return {"now": now, "asleep": boottime() - now, "cpu": s.get("cpu_c"), "gpu": s.get("gpu_c"), "fault": hw.fan_fault(self.sys),
+                "rpm": self.rpm if s is self.sensors else hw.fan_rpm(self.sys), "mode": self.power.mode(),
+                "plugged": s.get("ac_online"), "game": self.game["appid"]}
+
+    def _test_blocked(self):
+        """Why it cannot start right now, or None."""
+        s, now = self.sensors, time.monotonic()
+        temps = [temp for at, temp, *_ in self.history if now - at <= fantest.RISING_S]
+        awake = boottime() if self.woke_at is None else now - self.woke_at
+        return fantest.before_test(self._see(s), temps, s.get("battery_pct"), s.get("ac_online"), awake, self._downloads,
+                                   any("fan" in c["controls"] for c in self.conflicts))
+
+    def _test_view(self):
+        """None where there is nothing to test: the way is known, or there is none."""
+        if not self.ways:
+            return None
+        running = self._diagnosing()
+        return {"locked": self.locked, "blocked": None if running else self._test_blocked(),
+                "seen": any((self.info["model"], way) in fantest.SEEN for way in self.ways),
+                "at": (self.settings["fan_proof"] or {}).get("at"), "last": self.fan_test and self.fan_test.view()}
+
+    @setting
+    async def start_fan_test(self):
+        """"started", or why not."""
+        why = "unavailable" if not self.ways else "running" if self._diagnosing() else self._test_blocked()
+        if why:
+            return why
+        testers = [fantest.tester(way, fantest.make(way, self.sys, self._in_use_file(), self._event, self.info["model"]))
+                   for way in self.ways]
+        self.diag = None
+        in_custom = self._test_in_custom if self.power.takes_watts() and self.hand.cycles else None
+        self.fan_test = fantest.FanTest(testers, self._see, self._event, asyncio.sleep, in_custom)
+        self.diag_task = asyncio.get_running_loop().create_task(self._run_fan_test())
+        return "started"
+
+    async def _test_in_custom(self, on):
+        """The same watts in Custom mode, and back again."""
+        if on:
+            watts = {"tdp": self._limit() or self.hand.presets["middle"].watts[0]}
+            await asyncio.to_thread(self.power.apply, watts, lambda part: part == "tdp")
+            return self.power.mode() == "custom"
+        self._give_back.add("tdp")
+        await self._put_back()
+        return True
+
+    async def _run_fan_test(self):
+        test, s = self.fan_test, self.settings
+        self._event("fan_test_started", ways=self.ways)
+        try:
+            for _ in range(fantest.UNDO_S):      # the fan may be ours from an earlier pass
+                if not self.fan_ok or self.fan.release():
+                    break
+                await asyncio.sleep(1)
+            if await test.run():
+                won = test.passed
+                s["fan_proof"] = {"way": won["way"], "speeds": won["speeds"], "custom": won["custom"], "stops": [],
+                                  "at": time.strftime("%Y-%m-%d"), "version": getattr(decky, "DECKY_PLUGIN_VERSION", "?"),
+                                  **fantest.identity(self.sys.read)}
+            elif test.why is None or test.restart:      # nothing disturbed it: this fan does not listen
+                s["fan_proof"], s["fan_needs_custom"] = None, False
+            self._save()
+        except asyncio.CancelledError:
+            if any(t["custom"] for t in test.tried):
+                self._give_back.add("tdp")
+            raise
+        except Exception as e:
+            decky.logger.exception("fan test error")
+            self._event("error", where="fan test", error=f"{type(e).__name__}: {e}")
+        finally:
+            self._force = True
+            self._set_fan()
+        await decky.emit("fan_test_done", bool(test.passed), test.restart)
+
+    async def stop_fan_test(self):
+        """Not at once: it puts everything back first, and checks that."""
+        if self.fan_test and self.fan_test.running:
+            self.fan_test.stop = "owner"
         return True
 
     async def set_full_speed(self, on: bool):
@@ -1390,8 +1529,9 @@ class Plugin:
         await self._stop_diagnosis()
         before = self.now
         # Whether the fan needs Custom mode was found out on the other device, if it was another one.
-        self.settings = {**cfg.clean(found), "fan_needs_custom": False, "charge_once": False,
-                         "handheld": self.settings["handheld"], "welcomed": self.settings["welcomed"]}
+        own = {k: self.settings[k] for k in ("handheld", "welcomed", "fan_proof")}
+        self.settings = {**cfg.clean(found), "fan_needs_custom": bool(own["fan_proof"] and own["fan_proof"]["custom"]),
+                         "charge_once": False, **own}
         self.saving_stopped = False
         self._save()
         self._event("backup", restored=True)
@@ -1481,6 +1621,8 @@ class Plugin:
         }
         rows = [(round(now - t), *rest) for t, *rest in self.history]
         extra = self._diagnosis_report() + self._chip_report() if ec or self.diag else []
+        if self.fan_test:
+            extra.append(("fan test", self.fan_test.report()))
         extra.append(("system log", [anyreport.masked(line) for line in await asyncio.to_thread(system.journal)]))
         # Which games somebody plays is nobody's business.
         events = [(t, code, {"running": bool(kw.get("appid"))} if code == "game" else kw)

@@ -132,7 +132,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
   const last = temps.length - 1;
   const names = fans(first);
   const hot = Math.ceil((first.fan.least_hot ?? 0) / STEP) * STEP;
-  const least = temps.map((t) => Math.max(first.can.fan_slowest, t >= 80 ? hot : 0));
+  const least = temps.map((t, i) => Math.max(first.can.fan_slowest, first.fan.least?.[i] ?? 0, t >= 80 ? hot : 0));
   const [steps, setSteps] = useState(() => startCurve(first).map((v, i) => Math.max(least[i], v)));
   const [selected, setSelected] = useState(2);
   const [now, setNow] = useState<number | null>(first.sensors.control_temp ?? null);

@@ -25,7 +25,7 @@ export const list = (...parts: string[]) => parts.filter(Boolean).join(zh ? "，
 const all = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(zh ? "" : " ");
 export const pair = (what: string, value: string | number) => what + (zh ? "：" : T.locale.startsWith("fr") ? "\u00a0: " : ": ") + value;
 
-export const fanMissing = (s: State) => (s.handheld.family === "legion" ? T.fanMissing.chip : T.fanMissing.driver);
+export const fanMissing = (s: State) => (s.old_bios ? T.fanMissing.oldBios : s.handheld.family === "legion" ? T.fanMissing.chip : T.fanMissing.driver);
 
 export const conflict = (name: string, what: string) => T.conflict(name, T.controls[what] ?? what);
 
@@ -88,7 +88,7 @@ export function fans(s: State): Named {
     : { quiet: [N.quiet, A.quiet], balanced: [N.balanced, A.balanced], loud: [N.loud, A.loud], custom, device: [N.device, device] };
 }
 
-export const curveGuard = (t: number, s: State) => (s.fan.least_hot ? T.curve.guardLeast(t, s.fan.least_hot) : T.curve.guard(t));
+export const curveGuard = (t: number, s: State) => (s.fan.never_slower ? T.curve.guardNever(s.handheld.maker) : s.fan.least_hot ? T.curve.guardLeast(t, s.fan.least_hot) : T.curve.guard(t));
 
 export function powers(s: State): Named {
   const { names: N, about: A } = T.power;
@@ -268,6 +268,12 @@ function fanVerdict(s: State): Verdict {
       return { tone: "bad", text: P.guardSlow(rpm), detail: P.guardSlowHelp };
     case "paused":
       return { tone: "idle", text: P.paused };
+    case "switched_off":
+      return { tone: "wait", text: P.switchedOff, detail: P.switchedOffHelp };
+    case "needs_custom":
+      return { tone: "wait", text: P.needsCustom, detail: P.needsCustomHelp };
+    case "stuck":
+      return { tone: "bad", text: T.fanTest.restart, detail: T.fanTest.restartHelp };
     case "checking":
       return { tone: "wait", text: T.help.checking };
     case "write_failed":
@@ -278,6 +284,8 @@ function fanVerdict(s: State): Verdict {
           return { tone: "bad", text: P.contested, detail: P.contestedHelp };
         case "write_failed":
           return { tone: "bad", text: P.refused, detail: P.refusedHelp };
+        case "stuck":
+          return { tone: "bad", text: T.fanTest.restart, detail: T.fanTest.restartHelp };
         case "error":
           return { tone: "bad", text: P.error, detail: P.errorHelp };
         default: {
@@ -289,6 +297,24 @@ function fanVerdict(s: State): Verdict {
     default:
       return { tone: "wait", text: f.status };
   }
+}
+
+/** Why the fan has to be tested again, if it was before. */
+export const testProblem = (s: State) => T.fanTest.locked[s.fan_test?.locked ?? ""];
+
+/** How the last fan test ended. */
+export function testVerdict(s: State): Verdict {
+  const F = T.fanTest;
+  const last = s.fan_test?.last;
+  const won = last?.tried.find((t) => t.why === null);
+  if (last?.restart) return { tone: "bad", text: F.restart, detail: F.restartHelp };
+  if (last?.passed && won) {
+    const [first, second] = won.speeds.map(num);
+    return { tone: "good", text: F.passed, detail: all(F.passedHelp(first, second), F.passedNext(controls(s)[s.can.power ? 1 : 0][1])) };
+  }
+  if (last?.why) return { tone: "wait", text: F.early, detail: F.why[last.why] };
+  const why = last?.tried.map((t) => F.why[t.why ?? ""]).find(Boolean);
+  return why ? { tone: "wait", text: F.failed, detail: why } : { tone: "bad", text: F.failed, detail: F.failedHelp };
 }
 
 /** What the whole diagnosis points at, in one sentence plus what to do next. */

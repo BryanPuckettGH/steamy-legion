@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.13.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New for Steam Deck, Legion Go 2 and Legion Go S: a fan test. It takes 1 or 2 minutes, asks the fan for two speeds and measures whether it follows. If it does, you can pick the fan speed from then on.",
+      "The test can try more than one way, undoes each of them, and remembers which one works on your handheld. Until it has passed, the fan stays with Valve or Lenovo.",
+      "If the fan does not listen, the app says why, and you can send us the report. Nothing is sent by itself.",
+      "This is new and still being tried out: nobody has used it on a real one yet. If the fan does anything strange, pick Automatic.",
+      "On the original Legion Go nothing changes. Only with a very old BIOS, older than N3CN29WW, the app now leaves the fan alone.",
+      "If Glowy Legion already asked which handheld this is, the welcome window does not ask again."
+    ]
+  },
+  {
     "version": "2.12.0",
     "date": "2026-12-22",
     "changes": [

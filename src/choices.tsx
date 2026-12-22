@@ -15,6 +15,7 @@ import {
 import { api, type Source, type State } from "./api";
 import { CurveChart } from "./charts";
 import { openCurve } from "./curve";
+import { FanTestButton } from "./fantest";
 import { openKid } from "./kid";
 import { controls, fanMissing, fanOnTop, fans as fansFor, gameModes, pair, powerProblem, powers as powersFor, sourceAbout, sourceName, timeLeft } from "./say";
 import { T } from "./strings";
@@ -87,7 +88,7 @@ export function SourceChoice({ state, show, act }: { state: State; show: (source
 }
 
 /** One question first. Only what its answer needs is shown below it. */
-export function MainChoice({ state, act }: { state: State; act: Act }) {
+export function MainChoice({ state, act, refresh }: { state: State; act: Act; refresh: () => Promise<State | null> }) {
   const C = T.control;
   const M = T.modes;
   const { settings: s, power, source } = state;
@@ -114,7 +115,7 @@ export function MainChoice({ state, act }: { state: State; act: Act }) {
         {control !== "off" && <div className="sl-line" />}
       </Row>
       {control === "together" && <GameChoice state={state} act={act} />}
-      {control === "separate" && <SeparateChoices state={state} act={act} />}
+      {control === "separate" && <SeparateChoices state={state} act={act} refresh={refresh} />}
       {problem && (
         <Note warn>
           {problem.text} {problem.detail}
@@ -164,7 +165,7 @@ function GameChoice({ state, act }: { state: State; act: Act }) {
   );
 }
 
-function SeparateChoices({ state, act }: { state: State; act: Act }) {
+function SeparateChoices({ state, act, refresh }: { state: State; act: Act; refresh: () => Promise<State | null> }) {
   const F = T.fan;
   const P = T.power;
   const { settings: s, fan, power, source } = state;
@@ -199,6 +200,12 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
           />
         </Row>
       )}
+      {state.can.fan && state.fan_test && fanNow !== "device" && (
+        <Note>
+          {fan.never_slower && `${T.fanTest.neverSlower(state.handheld.maker)} `}
+          {T.fanTest.experimental}
+        </Note>
+      )}
       {source.live && fanNow === "custom" && fan.auto_quieter && <Note warn>{F.autoQuieter}</Note>}
       {state.can.fan && fanNow === "custom" && (
         <Row>
@@ -210,6 +217,7 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
           </ButtonItem>
         </Row>
       )}
+      {!state.can.fan && <FanTestButton state={state} refresh={refresh} />}
       {state.can.power && (
         <Row>
           <DropdownItem

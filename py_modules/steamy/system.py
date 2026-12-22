@@ -38,6 +38,17 @@ def _norm(name):
     return "".join(c for c in name.lower() if c.isalnum())
 
 
+def _named(decky_home):
+    """(folder, name) of every plugin in Decky."""
+    root = os.path.join(decky_home, "plugins")
+    for folder in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        try:
+            with open(os.path.join(root, folder, "plugin.json"), encoding="utf-8") as f:
+                yield folder, str(json.load(f)["name"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+
+
 def plugins(decky_home):
     """{name: whether it is on} for every plugin in Decky."""
     try:
@@ -45,15 +56,19 @@ def plugins(decky_home):
             disabled = {_norm(n) for n in json.load(f).get("disabled_plugins", [])}
     except (OSError, ValueError, AttributeError, TypeError):
         disabled = set()
-    root, out = os.path.join(decky_home, "plugins"), {}
-    for folder in sorted(os.listdir(root)) if os.path.isdir(root) else []:
-        try:
-            with open(os.path.join(root, folder, "plugin.json"), encoding="utf-8") as f:
-                name = str(json.load(f)["name"])
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        out[name] = _norm(name) not in disabled
-    return out
+    return {name: _norm(name) not in disabled for _, name in _named(decky_home)}
+
+
+def noted(decky_home, plugin, key):
+    """One choice from the settings of another plugin, or None."""
+    for folder, name in _named(decky_home):
+        if name == plugin:
+            try:
+                with open(os.path.join(decky_home, "settings", folder, "settings.json"), encoding="utf-8") as f:
+                    return json.load(f).get(key)
+            except (OSError, ValueError, AttributeError):
+                return None
+    return None
 
 
 def conflicts(s, decky_home):
@@ -219,12 +234,24 @@ def downloads(home):
         return None
 
 
-def restart_service(name):
+def run(*command, timeout=20):
+    """What it wrote, or None when it failed. Decky gives its children a library path of its
+    own, which breaks system programs: so no environment but the plainest."""
     try:
-        return subprocess.run(["systemctl", "restart", name], capture_output=True, timeout=20,
-                              env={"PATH": "/usr/bin:/bin"}).returncode == 0
+        r = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env={"PATH": "/usr/bin:/bin"})
+        return r.stdout if r.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired):
-        return False
+        return None
+
+
+def systemctl(*args):
+    return run("systemctl", *args) is not None
+
+
+def unit(name, *properties):
+    """{property: text} of a service, empty when systemd does not answer."""
+    text = run("systemctl", "show", name, *(f"--property={p}" for p in properties), timeout=5) or ""
+    return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
 
 
 def save_report(home, *parts):

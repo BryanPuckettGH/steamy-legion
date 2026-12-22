@@ -353,3 +353,77 @@ class FanController:
             "max_attempts": MAX_ATTEMPTS, "reasserts": self.reasserts,
             "foreign_table": self.foreign_table,
         }
+
+
+def left_on(marker, way):
+    """What an earlier session wrote down before it took the fan in this way, or None."""
+    try:
+        with open(marker) as f:
+            left = json.load(f)
+        return left if left.get("way") == way else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+class Fan:
+    """The base of the fans that somebody unlocks with the fan test (fantest.py). Everything
+    main.py asks of any fan has an answer here."""
+    whole_curve = True      # tick() wants all speeds, not just the one for this moment
+    presets = PRESETS
+    least = [0] * len(STEP_TEMPS)       # percent, for speeds that somebody draws
+    never_slower = False    # the maker's own speed counts whenever it is faster
+    calms, calmed = False, None
+
+    def __init__(self, event=None):
+        self.event = event or (lambda code, **kw: None)
+        self.driving = False
+        self.requested = None       # percent
+        self.target = None          # RPM, where it is known
+        self.status = "off"
+        self.gave_up = None         # None, "mismatch", "contested", "write_failed", "error", "stuck"
+        self.attempts = self.reasserts = 0
+        self.foreign_table = False
+
+    def missing(self):
+        """Why this way does not fit here, or None. Reads only."""
+        raise NotImplementedError
+
+    def available(self):
+        """The same for this moment, and quick: it can come back."""
+        return self.missing() is None
+
+    def startup(self):
+        """Ends what an earlier session left on."""
+
+    def release(self):
+        """Hand the fan back. True once it is certain. Safe to call at any time."""
+        raise NotImplementedError
+
+    def reset(self, now=None):
+        """Fresh start: somebody pressed something, or the device woke up."""
+        self.gave_up = None
+        self.attempts = 0
+
+    def mode_written(self):
+        """This app changed the power mode."""
+
+    def woke(self, now):
+        """The device was asleep."""
+
+    def suspend(self, now):
+        """It goes to sleep. Steam rarely says so."""
+
+    def end_other(self):
+        """Somebody picked "Automatic" here."""
+
+    def give_up(self, reason, **kw):
+        self.gave_up, self.status = reason, "gave_up"
+        self.event("gave_up", reason=reason, **kw)
+        self.release()
+
+    def view(self):
+        return {
+            "status": self.status, "driving": self.driving, "requested": self.requested, "requested_rpm": self.target,
+            "step": None, "gave_up": self.gave_up, "attempts": self.attempts, "max_attempts": MAX_ATTEMPTS,
+            "reasserts": self.reasserts, "foreign_table": self.foreign_table, "least": self.least, "never_slower": self.never_slower,
+        }

@@ -10,6 +10,7 @@ Parts derived from Legion of Fans, Copyright (c) 2026 marcodifatta, BSD-3-Clause
 import glob
 import mmap
 import os
+import re
 
 SUPPORTED_PRODUCT = "83E1"
 
@@ -41,6 +42,13 @@ SNAPSHOT = [*range(0x300, 0x320), *range(0x350, 0x360), *range(0x380, 0x3A0), *r
             *range(0x900, 0xA00)]
 # These change all the time, so a difference in them means nothing.
 RESTLESS = {RPM, RPM + 1, *CHIP_TEMPS.values(), *(CHIP_STATE[k] for k in ("STFS", "CTFS", "ATFS", "UTFS"))}
+
+
+def too_old(bios):
+    """Before N3CN29WW the table was somewhere else, or its switch took another number. Read in
+    Lenovo's own firmware tables. Any other name of a BIOS says nothing."""
+    m = re.match(r"N3CN(\d+)WW", bios or "")
+    return bool(m) and int(m[1]) < 29
 
 
 class Sys:

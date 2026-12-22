@@ -6,6 +6,7 @@ import os
 
 from .choices import EMPTY, FAN_CHOICES, POWER_OWNERS, SOURCES, SWITCHES
 from .fan import CUSTOM, sanitize_steps
+from .fantest import clean_proof
 from .power import CPU_MODES, GPU_MODES, POWER, fan_for
 
 DEFAULTS = {
@@ -29,6 +30,7 @@ DEFAULTS = {
     "save_bluetooth": False,
     "works": None,              # the owner's answer on a handheld nobody tried before
     "handheld": None,           # which one these choices were made on, see _known_handheld
+    "fan_proof": None,          # what the fan test found out here, see fantest.py
     "welcomed": None,           # the handheld on which somebody has seen the welcome window
     # Choices per situation. None: nothing was ever changed there, so "battery" and
     # "charger" follow each other.
@@ -138,6 +140,7 @@ def clean(raw):
     s["works"] = raw.get("works") if isinstance(raw.get("works"), bool) else None
     for k in ("handheld", "welcomed"):
         s[k] = raw[k] if isinstance(raw.get(k), str) else None
+    s["fan_proof"] = clean_proof(raw.get("fan_proof"))
     for k, (lo, hi) in RANGES.items():
         if isinstance(raw.get(k), (int, float)):
             s[k] = max(lo, min(hi, int(raw[k])))

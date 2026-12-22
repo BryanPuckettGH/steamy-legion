@@ -105,7 +105,7 @@ function Content() {
           <div className={locked}>
             <SourceChoice state={state} show={show} act={act} />
             {/* The key: a slider that still has to save does so before the other choices are shown. */}
-            <MainChoice key={state.source.shown} state={state} act={act} />
+            <MainChoice key={state.source.shown} state={state} act={act} refresh={refresh} />
           </div>
         )}
 
@@ -196,6 +196,10 @@ export default definePlugin(() => {
   const onDiagnosis = addEventListener<[conclusion: string]>("diagnosis_done", () => {
     toaster.toast({ title: T.name, body: T.toast.diagnosis, icon });
   });
+  const onFanTest = addEventListener<[passed: boolean, restart: boolean]>("fan_test_done", (passed, restart) => {
+    const F = T.fanTest;
+    toaster.toast({ title: F.title, body: restart ? F.restart : passed ? F.toastPassed : F.toastFailed, icon, duration: restart ? 20000 : 5000 });
+  });
   const onFollowed = addEventListener<[choice: string]>("mode_followed", (c) => {
     toaster.toast({ title: T.name, body: T.modes.followed(T.modes.names[c] ?? c), icon });
   });
@@ -255,6 +259,7 @@ export default definePlugin(() => {
       removeEventListener("temp_alert", onHot);
       removeEventListener("fan_gave_up", onGaveUp);
       removeEventListener("diagnosis_done", onDiagnosis);
+      removeEventListener("fan_test_done", onFanTest);
       removeEventListener("mode_followed", onFollowed);
       removeEventListener("saving_started", onSaving);
       removeEventListener("fan_stopped_hot", onStopped);

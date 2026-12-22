@@ -76,6 +76,8 @@ export type Fan = {
   max_attempts: number;
   reasserts: number;
   foreign_table: boolean;
+  least?: number[];        // percent for each step, no slower is possible here
+  never_slower?: boolean;  // the maker's own speed counts whenever it is faster
   least_hot?: number;      // percent at 80 °C and above, where the maker's own speed is the least
   auto_quieter: boolean;   // measured, compared with the speeds in use
   choice: string;
@@ -103,6 +105,23 @@ export type Handheld = {
   found?: string | null;   // and this is what the app would say
   unfit?: boolean;         // but nothing of it is here
 };
+/** Null where the app knows how to steer the fan, or that it cannot. */
+export type FanTest = {
+  locked: string | null;    // why it has to be passed (again). Null: it was
+  blocked: string | null;   // why it cannot start right now
+  seen: boolean;            // somebody else has steered the fan of such a one
+  last: null | {
+    running: boolean;
+    step: string | null;
+    done: number;
+    of: number;
+    asked: Num;
+    passed: boolean;
+    why: string | null;     // what ended it early
+    restart: boolean;       // something could not be put back
+    tried: { way: string; why: string | null; quiet: Num; speeds: number[] }[];
+  };
+} | null;
 export type Can = {
   power: boolean;
   power_missing: boolean;   // this handheld can do it, this version of Linux cannot
@@ -132,6 +151,7 @@ export type State = {
   version: string;
   supported: boolean;
   welcome?: boolean;       // nobody has seen the welcome window on this handheld yet
+  asked?: boolean;         // but the other app has asked which one it is
   info: { model: string | null; bios: string | null; os: string | null; kernel: string };
   handheld: Handheld;
   can: Can;
@@ -139,6 +159,8 @@ export type State = {
   limit: Num;
   limit_ignored: boolean;
   fan_stopped: "broken" | "hot" | null;
+  fan_test?: FanTest;
+  old_bios?: boolean;
   stays_slow?: "plug" | "nap" | null;    // since it slept, and what frees it
   ec_ok: boolean;
   ec_error: string | null;
@@ -210,6 +232,9 @@ export const api = {
   tellWorks: callable<[works: boolean | null], boolean>("tell_works"),
   restartFanProgram: callable<[], boolean>("restart_fan_program"),
   retryFan: callable<[], boolean>("retry_fan"),
+  /** "started", why not, or false while Kid Mode is locked. */
+  startFanTest: callable<[], string | boolean>("start_fan_test"),
+  stopFanTest: callable<[], boolean>("stop_fan_test"),
   setGameMode: callable<[name: string, source: Source], boolean>("set_game_mode"),
   setControl: callable<[how: string, source: Source], boolean>("set_control"),
   setPower: callable<[name: string, source: Source], boolean>("set_power"),

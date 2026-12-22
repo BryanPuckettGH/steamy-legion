@@ -21,9 +21,9 @@ The app finds out which handheld it is on and shows only what works there. The f
 | Handheld | Power | Fan | Tried for real |
 |---|---|---|---|
 | **Legion Go** | One press, or your own watts | Full control, checked against the measured speed | **Yes** |
-| Legion Go 2, Legion Go S | One press, or your own watts | Lenovo's own | Not yet |
+| Legion Go 2, Legion Go S | One press, or your own watts | Lenovo's own, or yours after a [fan test](#the-fan-test) | Not yet |
 | ROG Ally, Ally X, Xbox Ally, Xbox Ally X | One press, or your own watts (not on the X20) | ASUS's own, or cooler | Not yet |
-| Steam Deck LCD and OLED | One press, or your own watts | Valve's own, with a warning when it stands still | Not yet |
+| Steam Deck LCD and OLED | One press, or your own watts | Valve's own, or cooler after a [fan test](#the-fan-test) | Not yet |
 | MSI Claw | One press, MSI's three modes | MSI's own, or cooler | Not yet |
 | Zotac Zone | One press, or your own watts | Zotac's own | Not yet |
 | GPD, AYANEO, ONEXPLAYER, AOKZOE, AYN | Temperatures, battery, graphics and processor only | Not changed | Not yet |
@@ -87,6 +87,16 @@ Drag the fan speed for each temperature, or change it with the controller. From 
 
 <img src="docs/images/curve.png" width="560" alt="The window for your own fan speeds">
 
+### The fan test
+
+New, and still being tried out. On a Steam Deck, a Legion Go 2 or a Legion Go S nobody can promise that the fan listens to an app. So the app finds out, when you press **Test the fan**:
+
+1. It asks the fan for two different speeds and measures both. If one way does not work, it tries the next.
+2. It undoes each way again and checks that too. Afterwards everything is as it was.
+3. If the fan followed, you can pick its speed from then on, and the app remembers which way works on your handheld. If not, it says why, and you can send us the report. Nothing is sent by itself.
+
+It takes 1 or 2 minutes. No test, no change: until it has passed, the fan stays with the maker. What each way does is in [docs/HANDHELDS.md](docs/HANDHELDS.md#the-fan-test).
+
 ### And also
 
 - **Temperatures, fan speed and watts** in one look, with a history for this session.
@@ -126,7 +136,8 @@ This check is for the original Legion Go (83E1) only. A small recorder also runs
 ## Safety
 
 - It needs to run as root, like every app that sets watts or fans on Linux.
-- On the original Legion Go it writes to the fan chip itself, through a route Lenovo does not document. On every other handheld it only uses the switches the Linux driver offers.
+- On the original Legion Go it writes to the fan chip itself, through a route Lenovo does not document. On a Legion Go 2 or Legion Go S it does that only after you start the fan test. Everywhere else it only uses switches that Linux or SteamOS offer.
+- It changes no file of SteamOS. What it needs to steer a fan after the test is kept in memory and is gone after a restart.
 - 100% fan from 90°C, or whenever the temperature cannot be read, while it controls the fan.
 - The hot steps never go below the maker's own minimums. Any unexpected error hands the fan back.
 - It checks the real fan speed after every request. If the fan ignores it three times, the maker's own control gets the fan back and you are told what to do next.
@@ -154,10 +165,12 @@ pnpm run package   # download/SteamyLegion.zip
 | `py_modules/steamy/power.py` | Watts, power modes, graphics, processor, charge limit, putting everything back |
 | `py_modules/steamy/fan.py` | The Legion Go's fan: control, speed check, recovery |
 | `py_modules/steamy/curvefan.py` | Fans that Linux can steer: ROG Ally, MSI Claw |
+| `py_modules/steamy/fantest.py` | The fan test, and which ways it tries on which handheld |
+| `py_modules/steamy/deckfan.py`, `tablefan.py`, `portfan.py` | Those ways: Steam Deck, Lenovo's own speed table, the fan chip of newer Legions |
 | `py_modules/steamy/diagnose.py` | Why is the fan loud? |
 | `py_modules/steamy/hw.py` | The only code that touches the Legion Go's fan chip |
 | `src/strings/` | Every visible word, one file per language. `src/say.ts` decides which of them to say |
-| `tests/fakes.py`, `tests/handheld_sim.py` | The pretend Legion Go, and 23 other pretend handhelds |
+| `tests/fakes.py`, `tests/fans.py`, `tests/handheld_sim.py` | The pretend Legion Go, pretend fans, and 23 other pretend handhelds |
 
 To add a handheld, start in `handhelds.py`. Every model there is tried by `tests/test_handhelds.py` on its own. To add a language, copy `src/strings/en.ts`, translate it and name it in `src/strings/index.ts`. `pnpm run typecheck` tells you what is missing.
 
@@ -171,6 +184,6 @@ The app is free. If it helped you, you can buy me a coffee: press the button, or
 
 ## Credits
 
-Built on code from [Legion of Fans](https://github.com/marcodifatta/legion-of-fans) by marcodifatta, which itself follows [SimpleDeckyTDP](https://github.com/aarron-lee/SimpleDeckyTDP) by Aarron Lee for power handling. Both are BSD-3-Clause and their notices are in [LICENSE](LICENSE).
+Built on code from [Legion of Fans](https://github.com/marcodifatta/legion-of-fans) by marcodifatta, which itself follows [SimpleDeckyTDP](https://github.com/aarron-lee/SimpleDeckyTDP) by Aarron Lee for power handling. The way to the fan chip of the Legion Go 2 is from [Legion Go 2 Companion](https://github.com/Rayekkk/LegionGo2Companion) by Rayek, who measured it on a real one. All three are BSD-3-Clause and their notices are in [LICENSE](LICENSE).
 
-What other handhelds can do was learned from the Linux drivers, from Valve's steamos-manager ([public copy](https://github.com/evlaV/steamos-manager)), and from people who measured their own: [Legion Go 2 Companion](https://github.com/Rayekkk/LegionGo2Companion) by Rayekkk, [Decky Ally Companion](https://github.com/bassobr/Decky-Ally-Companion) by bassobr, [Ally Fix](https://github.com/lonsdaleite/Ally-Fix) by lonsdaleite, [Handheld Daemon](https://github.com/hhd-dev/hhd), [Legate](https://github.com/Maikuh/legate), [Panel de Control](https://github.com/Hooandee/panel-de-control) and [LeGo Decky Toolbox](https://github.com/kazzzzzzzzzzuya/LeGo-decky-toolbox). No code was copied from them. None of these projects endorse this one.
+What other handhelds can do was learned from the Linux drivers, from Valve's steamos-manager ([public copy](https://github.com/evlaV/steamos-manager)), and from people who tried it on their own: [Legion Go S Control](https://github.com/alexjm19/legion-go-s-control) by alexjm19, [Decky Ally Companion](https://github.com/bassobr/Decky-Ally-Companion) by bassobr, [Ally Fix](https://github.com/lonsdaleite/Ally-Fix) by lonsdaleite, [Handheld Daemon](https://github.com/hhd-dev/hhd), [Legate](https://github.com/Maikuh/legate), [Panel de Control](https://github.com/Hooandee/panel-de-control) and [LeGo Decky Toolbox](https://github.com/kazzzzzzzzzzuya/LeGo-decky-toolbox). No code was copied from these. None of these projects endorse this one.

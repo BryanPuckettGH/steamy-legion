@@ -2,7 +2,8 @@
 
 `devices.py` says which handheld it is. This file only picks the way to talk to it
 and the starting values. Whether a control is really there is always looked up on
-the device itself, and so are its limits.
+the device itself, and so are its limits. For some handhelds nobody knows for sure how to
+steer the fan: there the fan test finds out, see fantest.py.
 
 Only the original Legion Go was ever tried for real. Everything else comes from the
 Linux drivers, from SteamOS's own settings program (steamos-manager) and from what
@@ -111,7 +112,6 @@ KNOWN = {
     # No firmware attributes on this one: SteamOS uses the graphics driver, in performance mode.
     "xbox_ally": Handheld({"indie": Preset(HIGH, (6,)), "middle": Preset(HIGH, (15,)), "aaa": Preset(HIGH, (20,))},
                           caps=(4, 20), low=4, own=HIGH, full=False, **ASUS),
-    # Valve's own program runs the fan of the Deck, so it is only shown.
     "deck_lcd": Handheld({"indie": Preset((), (6,)), "middle": Preset((), (10,)), "aaa": Preset((), (15,))},
                          caps=(3, 15), low=3, insist=False, download_watts=6, slow_cure="nap", full=False,
                          maker="Valve"),

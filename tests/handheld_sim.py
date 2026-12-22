@@ -745,6 +745,8 @@ class Kernel:
             folder = os.path.dirname(chip)[len(self.root):]
             if self.get(f"{folder}/name") in ("k10temp", "coretemp", "amdgpu") and self.get(f"{folder}/temp1_input"):
                 self.put(f"{folder}/temp1_input", temp * 1000, ro=True)
+        if not hasattr(self, "factory"):
+            return
         percent = 0
         for fan in (1, 2):
             own = self.get(f"{self.fan}/pwm{fan}_enable") == "1"

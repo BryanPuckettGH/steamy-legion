@@ -12,6 +12,8 @@ export type WelcomeApp = {
   accentSoft: string;
   /** Its name, or null when the app does not know it. `calls` is what it calls itself. */
   handheld: { name: string | null; calls: string | null; by_hand: boolean };
+  /** The other app has asked already whether that is right, so this one does not ask again. */
+  asked?: boolean;
   /** Opens the list of handhelds. */
   pick: () => void;
   parts: { icon: ReactNode; title: string; text: string }[];
@@ -39,7 +41,7 @@ const CSS = `
 
 /** Steam hands `closeModal` to whatever is shown in a pop-up; `close` is ours, in case it does not. */
 function WelcomeWindow({ app, closeModal, close }: { app: WelcomeApp; closeModal?: () => void; close: () => void }) {
-  const [step, setStep] = useState<Step>("handheld");
+  const [step, setStep] = useState<Step>(app.asked ? "parts" : "handheld");
   const { handheld, test } = app;
   const leave = (then?: () => void) => {
     (closeModal ?? close)();
@@ -52,7 +54,7 @@ function WelcomeWindow({ app, closeModal, close }: { app: WelcomeApp; closeModal
     handheld: known
       ? { title: app.title, ok: W.right, go: () => setStep("parts"), no: W.wrong, leave: pick }
       : { title: app.title, ok: W.pick, go: pick, no: W.missing, leave: () => setStep("parts") },
-    parts: { title: W.parts, ok: test ? W.next : W.start, go: () => (test ? setStep("test") : end()), no: undefined, leave: end },
+    parts: { title: app.asked ? app.title : W.parts, ok: test ? W.next : W.start, go: () => (test ? setStep("test") : end()), no: undefined, leave: end },
     test: { title: test?.title, ok: test?.start, go: () => leave(() => (app.done(), test?.go())), no: test?.later, leave: end },
   }[step];
   return (
