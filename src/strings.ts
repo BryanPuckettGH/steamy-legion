@@ -51,10 +51,11 @@ export const T = {
   metrics: { cpu: "CPU", gpu: "GPU", fan: "Fan", power: "Power", board: "Board", ssd: "SSD", limit: "limit", asked: "asked" },
 
   source: {
-    title: "Choices for",
+    when: "When should settings change?",
+    title: "Settings for",
     order: ["battery", "charger"] as Source[],
     inUse: "In use now",
-    by: { same: "Always the same", charger: "Follows the charger", level: "Follows the battery level" },
+    by: { same: "Never", charger: "When I plug in", level: "By battery level" },
     change: "Change",
     saving: {
       text: "The battery is almost empty. Everything is on low, so you can save your game.",
@@ -65,13 +66,13 @@ export const T = {
   },
 
   switching: {
-    title: "When should it switch?",
+    title: "When should settings change?",
     list: [
-      ["same", "Always the same", "One set of choices, plugged in or not."],
-      ["charger", "With the charger", "One set on battery, another one plugged in."],
-      ["level", "With the battery level", "One set for a full battery, another one when it runs low."],
+      ["same", "Never", "The same settings all the time."],
+      ["charger", "When I plug in", "Some settings on battery, others when plugged in."],
+      ["level", "By battery level", "Some settings for a full battery, others when it runs low."],
     ] as [SwitchBy, string, string][],
-    at: (v: number) => `Switches at ${v}%`,
+    at: (v: number) => `Changes at ${v}%`,
     levelNote: (now: Num) => `Plugged in counts as a full battery.${now == null ? "" : ` It is at ${now}% now.`}`,
     emptyTitle: "When the battery is almost empty",
     save: "Help me save my game",
@@ -261,7 +262,7 @@ export const T = {
     intro: "Nothing here is needed for normal use.",
     pickSeparately: "Graphics and processor run on automatic. To change them, pick Separately at the top first.",
     changed: "Changed",
-    groups: { games: "Games", gpu: "Graphics", cpu: "Processor", source: "Two sets of choices", heat: "Heat", fan: "Fan override", backup: "Your settings", info: "Technical details" },
+    groups: { games: "Games", gpu: "Graphics", cpu: "Processor", source: "Battery and plugged in", heat: "Heat", fan: "Fan override", backup: "Your settings", info: "Technical details" },
     perGame: "Remember choices per game",
     perGameHelp: "What you change while a game runs is saved for that game",
     resetGame: (g: string) => `Forget my choices for ${g}`,
@@ -402,16 +403,11 @@ export function sourceName({ source, settings }: State, id: Source): string {
   return id === "battery" ? "On battery" : "Plugged in";
 }
 
-export function sourceAbout(state: State): string {
-  const { by, in_use, shown, follows, split } = state.source;
-  if (by === "same") return "One set of choices for everything.";
-  const other = sourceName(state, shown === "battery" ? "charger" : "battery");
-  if (follows) return `The same as "${other}" until you change something below.`;
-  const plug = in_use === "battery" ? "plug in" : "unplug";
-  const level = state.settings.switch_level;
-  const when = by === "charger" ? `when you ${plug} the charger` : in_use === "battery" ? `over ${level}%, or when you plug in the charger` : `at ${level}%`;
-  if (shown !== in_use) return `Not in use now. It starts by itself ${when}.`;
-  return split ? `It switches by itself ${when}.` : `Used all the time. Tap "${other}" if you want something else there.`;
+export function sourceAbout({ source, settings }: State): string {
+  const low = source.shown === "battery";
+  const level = settings.switch_level;
+  if (source.by === "level") return low ? `Pick below what you want at ${level}% or less.` : `Pick below what you want over ${level}%, or plugged in.`;
+  return low ? "Pick below what you want on battery." : "Pick below what you want when plugged in.";
 }
 
 /** Some firmware is reported to follow a custom fan table only in Custom mode. */

@@ -4,7 +4,7 @@
 
 A [Decky Loader](https://decky.xyz/) plugin for the **original Lenovo Legion Go (83E1)** on SteamOS. Fan and power in one place, in plain English, and it never says the fan is fixed unless the measured RPM agrees.
 
-![Following the charger, following the battery level, and an almost empty battery](docs/images/panel.png)
+![Settings that change with the charger, settings that change by battery level, and an almost empty battery](docs/images/panel.png)
 
 *Screenshots come from a simulated Legion Go, not a real one.*
 
@@ -55,7 +55,7 @@ It is always on and only reads. It writes down when the fan starts and stops roa
 
 ## What it does
 
-**On battery and plugged in** each have their own choices, for example low watts on the go and full power at the desk. Pick one at the top to see and change it; the one in use is marked. It switches by itself with the charger. Until you change something for one of them, both do the same. It can also follow the battery level instead (one set above a percentage you choose, one below), or always use the same choices.
+**On battery and plugged in** each have their own choices, for example low watts on the go and full power at the desk. **When should settings change?** at the top decides that: **When I plug in**, **By battery level** (one set above a percentage you choose, one below), or **Never**. Below it, pick which of the two you want to see and change; the one in use is marked. Until you change something for one of them, both do the same.
 
 **Help me save my game** is an option for an almost empty battery. At 10%, or another level from 5 to 20%, everything goes to 8 W and a quiet fan, with a message on screen. It can also dim the screen, turn off Wi-Fi, and turn off Bluetooth when nothing is connected with it. All of that is off until you pick it, and goes back when the charger is in, even if the battery ran empty in between.
 

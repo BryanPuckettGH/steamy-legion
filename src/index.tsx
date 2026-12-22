@@ -8,7 +8,8 @@ import {
   FaChartArea,
   FaCheck,
   FaChevronRight,
-  FaExchangeAlt,
+  FaBatteryHalf,
+  FaEquals,
   FaFan,
   FaLifeRing,
   FaPlug,
@@ -34,7 +35,7 @@ const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round
 const watts = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)} W`);
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-/** Before anything else: which choices are shown and changed below, and what switches between them. */
+/** Before anything else: when the settings change, and then which of them are shown below. */
 function SourceChoice({ state, show, act }: { state: State; show: (source: Source) => void; act: Act }) {
   const S = T.source;
   const { in_use, shown, by } = state.source;
@@ -59,25 +60,10 @@ function SourceChoice({ state, show, act }: { state: State; show: (source: Sourc
       )}
       {saving.stopped && <Note>{S.stopped}</Note>}
       <Row>
-        <div className="sl-metric-label" style={{ paddingTop: 8 }}>{S.title}</div>
-        {by !== "same" && (
-          <Focusable className="sl-tabs sl-two" flow-children="horizontal">
-            {S.order.map((id, i) => (
-              <Focusable key={id} className={`sl-tab${shown === id ? " on" : ""}`} onActivate={() => show(id)} onClick={() => show(id)}>
-                <span className="sl-tab-name">
-                  {icons[i]} {sourceName(state, id)}
-                </span>
-                <small>{id === in_use && !saving.on ? S.inUse : "\u00a0"}</small>
-              </Focusable>
-            ))}
-          </Focusable>
-        )}
-        <div className="sl-note" style={{ margin: "6px 0" }}>{sourceAbout(state)}</div>
+        <div className="sl-metric-label" style={{ padding: "8px 0 6px" }}>{S.when}</div>
         <Focusable className="sl-sec-head" onActivate={change} onClick={change}>
-          <span className="sl-sec-title" style={{ fontSize: 13 }}>
-            <span style={{ color: ACCENT, display: "inline-flex" }}>
-              <FaExchangeAlt />
-            </span>
+          <span className="sl-sec-title">
+            <span style={{ color: ACCENT, display: "inline-flex" }}>{by === "same" ? <FaEquals /> : by === "charger" ? <FaPlug /> : <FaBatteryHalf />}</span>
             {S.by[by]}
           </span>
           <span className="sl-sec-hint">
@@ -86,6 +72,22 @@ function SourceChoice({ state, show, act }: { state: State; show: (source: Sourc
             <FaChevronRight size={11} />
           </span>
         </Focusable>
+        {by !== "same" && (
+          <>
+            <div className="sl-metric-label" style={{ paddingTop: 14 }}>{S.title}</div>
+            <Focusable className="sl-tabs sl-two" flow-children="horizontal">
+              {S.order.map((id, i) => (
+                <Focusable key={id} className={`sl-tab${shown === id ? " on" : ""}`} onActivate={() => show(id)} onClick={() => show(id)}>
+                  <span className="sl-tab-name">
+                    {icons[i]} {sourceName(state, id)}
+                  </span>
+                  <small>{id === in_use && !saving.on ? S.inUse : "\u00a0"}</small>
+                </Focusable>
+              ))}
+            </Focusable>
+            <div className="sl-note" style={{ marginTop: 6 }}>{sourceAbout(state)}</div>
+          </>
+        )}
         <div className="sl-line" />
       </Row>
     </>

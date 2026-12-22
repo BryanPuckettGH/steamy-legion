@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.5.0",
+    "date": "2026-12-22",
+    "changes": [
+      "\"When should settings change?\" now comes first, with quicker choices: Never, When I plug in, or By battery level.",
+      "Below it you pick which settings you are changing: On battery or Plugged in. The words there are shorter."
+    ]
+  },
+  {
     "version": "2.4.0",
     "date": "2026-12-22",
     "changes": [
