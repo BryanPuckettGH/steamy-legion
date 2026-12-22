@@ -35,15 +35,15 @@ The panel asks GitHub for the newest version number when you open it, at most ev
 ## First five minutes
 
 1. Open Steamy Legion. Everything is off, and nothing on the device has changed.
-2. Close any game. Open **Diagnosis and report** and press **Run the full diagnosis** while the fan is loud. It takes about 4 minutes, gets loud, and changes the power light for a while. A report is saved to the desktop by itself.
+2. Close any game. Open **Help** and press **Find out why the fan is loud** while the fan is loud. It takes about 4 minutes, gets loud, and changes the power light for a while. A report is saved to the desktop by itself.
 3. Read the answer:
 
 | It says | It means |
 |---|---|
 | The fan is quiet and does what it is told | Software control works. Run it again when the noise is back |
 | Steamy Legion can slow it down | Pick one of the choices at the top |
-| The full speed override was stuck on | Found and turned off |
-| The override switches itself back on | The firmware or another tool sets it again |
+| Lenovo's full speed setting was stuck on | Found and turned off |
+| Lenovo's full speed setting turns itself back on | The firmware or another tool sets it again |
 | The fan chip thinks it is hot | One of the chip's own sensors is the likely problem. No plugin can safely correct that |
 | The fan calms down in another power mode | The noise depends on the mode |
 | Nothing changes this fan | The chip is not taking orders. If the fan is quiet in the BIOS, the fan itself is fine |
@@ -81,12 +81,12 @@ Only the settings that belong to the answer are shown. Picked while a game runs,
 
 **Lenovo's own shortcut.** The firmware steps through its modes with Legion button + Y, and the panel follows. In the SteamOS controller mode the Linux driver documents that this moves to the **right** Legion button. The panel shows which side applies. Not yet confirmed on a real device.
 
-**Graphics and processor** run on automatic. Under Separately they can be changed in Advanced, from Save battery to clock limits, threads, boost, governor and energy preference. They share the total power and can never use more than that. The full speed override is in Advanced too.
+**Graphics and processor** run on automatic. Under Separately they can be changed in Advanced, from Save battery to clock limits, threads, boost, governor and energy preference. They share the total power and can never use more than that. Lenovo's full speed setting is in Advanced too.
 
 - **Proves it.** After every request it compares the real RPM with what it asked for, and says so either way.
 - **Tries, then stops.** If the fan ignores it: rewrite the table, then release and retake the fan twice. After that the firmware gets the fan back and you are told what to do next.
 - **One owner for power.** SteamOS (default, the plugin never writes the watts or power mode) or Steamy Legion.
-- **Keeps the full speed override off**, if you ask it to, in case it returns after a restart or sleep.
+- **Keeps Lenovo's full speed setting off**, if you ask it to, in case it returns after a restart or sleep.
 - **Choices per game, and for battery and charger** for power, fan, graphics and processor.
 - **Cleans up.** Turning a control off, disabling the plugin or uninstalling it puts back what was there before, and a crash is cleaned up at the next start.
 - **Names conflicts** with other fan and power tools.

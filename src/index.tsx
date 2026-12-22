@@ -231,6 +231,18 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
   return (
     <>
       <Note>{A.intro}</Note>
+      <KidGroup state={state} act={act} />
+      <Group title={A.groups.backup}>
+        <Row>
+          <ButtonItem
+            layout="below"
+            description={T.backup.openHelp}
+            onClick={() => openBackups(state.kid.locked, () => void act(Promise.resolve()))}
+          >
+            {T.backup.open}
+          </ButtonItem>
+        </Row>
+      </Group>
       {source.split && (
         <Group title={A.groups.source}>
           <Row>
@@ -252,8 +264,8 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
           )}
         </Group>
       )}
-      {control === "separate" ? <AdvancedPower state={state} act={act} /> : <Note>{A.pickSeparately}</Note>}
       {control !== "off" && <HeatGroup state={state} act={act} />}
+      {control === "separate" ? <AdvancedPower state={state} act={act} /> : <Note>{A.pickSeparately}</Note>}
       {state.full_speed != null && (
         <Group title={A.groups.fan}>
           <Toggle label={H.override} help={H.overrideHelp} on={state.full_speed} set={(v) => act(api.setFullSpeed(v))} />
@@ -267,18 +279,6 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
           {state.override_contested && <Note warn>{H.keepOffLost}</Note>}
         </Group>
       )}
-      <Group title={A.groups.backup}>
-        <Row>
-          <ButtonItem
-            layout="below"
-            description={T.backup.openHelp}
-            onClick={() => openBackups(state.kid.locked, () => void act(Promise.resolve()))}
-          >
-            {T.backup.open}
-          </ButtonItem>
-        </Row>
-      </Group>
-      <KidGroup state={state} act={act} />
       <Group title={A.groups.info}>
         <Row>
           <div className="sl-card sl-kv" style={{ marginTop: 8 }}>
@@ -342,6 +342,7 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
   const H = T.help;
   const [note, setNote] = useState<string | null>(null);
   const { diag } = state;
+  const recorded = H.recorderText(state.chip_states.loud, state.chip_states.quiet);
   const say = (p: Promise<string | null>) => act(p.then(setNote, () => setNote(H.reportFailed)));
   return (
     <>
@@ -392,11 +393,7 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
           )}
         </div>
       </Row>
-      {state.ec_ok && (
-        <Note>
-          {H.recorder}: {H.recorderText(state.chip_states.loud, state.chip_states.quiet)}
-        </Note>
-      )}
+      {recorded && <Note>{recorded}</Note>}
     </>
   );
 }
@@ -541,7 +538,7 @@ function Content() {
             </ButtonItem>
           </Row>
         </Section>
-        <Section id="help" icon={<FaStethoscope />} title={T.help.title}>
+        <Section id="help" icon={<FaStethoscope />} title={T.help.title} hint={T.help.hint}>
           <HelpSection state={state} act={act} />
         </Section>
         <Section

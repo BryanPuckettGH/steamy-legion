@@ -30,8 +30,8 @@ export function SteamyLogo({ size = 72 }: { size?: number }) {
   );
 }
 
-/** The Glowy Legion logo: a glowing stick ring with a small curl of steam, the
- * sign that it belongs together with Steamy Legion. */
+/** The Glowy Legion logo: a shining game controller. The rays sit where Steamy
+ * Legion has its steam, so the two look like a pair. */
 export function GlowyLogo({ size = 72 }: { size?: number }) {
   const id = useId().replace(/\W/g, "");
   return (
@@ -45,21 +45,20 @@ export function GlowyLogo({ size = 72 }: { size?: number }) {
           <stop offset="0" stopColor="#a78bfa" />
           <stop offset="1" stopColor="#f472b6" />
         </linearGradient>
-        <linearGradient id={`${id}s`} x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0" stopColor="#d28adf" />
-          <stop offset="1" stopColor="#fbeaff" />
-        </linearGradient>
         <radialGradient id={`${id}g`}>
-          <stop offset=".45" stopColor="#c084fc" stopOpacity=".55" />
+          <stop offset=".3" stopColor="#d28adf" stopOpacity=".6" />
           <stop offset="1" stopColor="#c084fc" stopOpacity="0" />
         </radialGradient>
       </defs>
       <rect x="1" y="1" width="62" height="62" rx="15" fill={`url(#${id}t)`} stroke="#c58af0" strokeOpacity=".5" strokeWidth="1.5" />
       <circle cx="32" cy="38" r="25" fill={`url(#${id}g)`} />
-      <path d="M32 16.5 C28 13 35 11 32 7" fill="none" stroke={`url(#${id}s)`} strokeWidth="3" strokeLinecap="round" />
-      <circle cx="32" cy="38" r="16.5" fill="#110b18" stroke={`url(#${id}r)`} strokeWidth="4" />
-      <circle cx="32" cy="38" r="8.6" fill="#33244a" stroke="#fbeaff" strokeWidth="1.8" />
-      <path d="M28.6 35.6 A4.4 4.4 0 0 1 33 33.6" fill="none" stroke="#fbeaff" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M32 19 V9 M20 20.5 L15.5 12.5 M44 20.5 L48.5 12.5" stroke="#f3d3fb" strokeWidth="3.4" strokeLinecap="round" />
+      <path d="M19 27 H45 C52 27 56 36 56 44 C56 51 49 53 45 47 L43 44.5 H21 L19 47 C15 53 8 51 8 44 C8 36 12 27 19 27 Z" fill={`url(#${id}r)`} />
+      <g fill="#1c1228">
+        <path d="M19.4 31.5h3.6v3h3v3.6h-3v3h-3.6v-3h-3v-3.6h3z" />
+        <circle cx="42.5" cy="33" r="2.4" />
+        <circle cx="46.8" cy="37.6" r="2.4" />
+      </g>
     </svg>
   );
 }
