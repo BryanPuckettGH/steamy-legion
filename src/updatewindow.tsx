@@ -73,6 +73,13 @@ const CSS = `
 .lu-line { display: flex; gap: 10px; font-size: 14px; line-height: 1.4; padding: 5px 8px; border-radius: 6px; }
 .lu-line::before { content: "•"; color: var(--lu); }
 .lu-line.gpfocus { background: rgba(255,255,255,.12); outline: 2px solid #fff; outline-offset: -2px; }
+/* With Steam's larger text the screen is only about 427 px high. */
+@media (max-height: 480px) {
+  .lu-top, .lu-versions { margin-bottom: 8px; }
+  .lu-versions > div { display: flex; align-items: baseline; justify-content: space-between; padding: 3px 14px; }
+  .lu-versions b { font-size: 17px; }
+  .lu-list { max-height: 27vh; }
+}
 `;
 
 /** Every line can be selected, so the list scrolls with the controller as well as by touch. */
