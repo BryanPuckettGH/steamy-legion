@@ -68,13 +68,13 @@ export const T = {
 
   fan: {
     speed: "Fan",
-    names: { quiet: "Quiet", balanced: "Balanced", loud: "Loud", custom: "My own curve", device: "Leave it to the Legion Go" } as Record<string, string>,
+    names: { quiet: "Quiet", balanced: "Balanced", loud: "Loud", custom: "My own curve", device: "Automatic" } as Record<string, string>,
     about: {
       quiet: "Off while it is cool, and as quiet as it safely can be after that.",
       balanced: "Always a little air, faster in big games.",
       loud: "Keeps it as cool as possible.",
       custom: "Drawn under Advanced.",
-      device: "It uses the fan speeds built in by Lenovo.",
+      device: "The Legion Go decides, with the fan speeds built in by Lenovo.",
     } as Record<string, string>,
     guard: (temp: number) => `Always 100% from ${temp}°C, whatever you pick.`,
     locked: "Safety: locked at 100%",
@@ -83,14 +83,16 @@ export const T = {
 
   power: {
     title: "Graphics and processor",
-    choice: "Power",
+    choice: "Total power",
+    intro: "Total power is how many watts the whole Legion Go may use. These two decide how hard each chip works within it. Automatic is right for almost every game.",
+    custom: "Changed",
     choices: (full: Num | undefined): Record<string, string> => ({
       indie: "Low, 8 W",
       middle: "Medium, 15 W",
       aaa: "High, 20 W",
       full: `Full, ${n(full)} W`,
       own: "My own watts",
-      steamos: "Leave it to SteamOS",
+      steamos: "Automatic",
     }),
     about: (peak: Num | undefined): Record<string, string> => ({
       indie: "Longest battery. Blue light.",
@@ -98,7 +100,7 @@ export const T = {
       aaa: "For big games. Red light.",
       full: `Short bursts of ${n(peak)} W. Best plugged in. Purple light.`,
       own: "More watts: faster, hotter, shorter battery. Purple light.",
-      steamos: "Use Steam's own performance menu.",
+      steamos: "SteamOS decides. You can change it in Steam's performance menu.",
     }),
     notReady: "The Lenovo power driver is not available, so the power cannot be set.",
     failed: "The last power change did not stick. The watts shown below are what the device really uses.",
@@ -133,7 +135,6 @@ export const T = {
     intro: "Nothing here is needed for normal use.",
     curve: "Draw my own fan curve",
     curveHelp: "How fast the fan runs at each temperature",
-    curveTogether: "Pick Separately at the top first",
     perGame: "Remember choices per game",
     perGameHelp: "What you change while a game runs is saved for that game",
     resetGame: (g: string) => `Forget my choices for ${g}`,
@@ -273,7 +274,7 @@ export const T = {
 /** Some firmware is reported to follow a custom fan table only in Custom mode. */
 const modeHint = (mode: string | null) =>
   mode && mode !== "custom"
-    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, pick Separately at the top, set Power to My own watts, then try again.`
+    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, pick Separately at the top, set Total power to My own watts, then try again.`
     : "";
 
 /** The one sentence at the top. It is green only when the measured RPM agrees. */

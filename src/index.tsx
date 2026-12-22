@@ -5,7 +5,7 @@ import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaCheck, FaFan, FaSlidersH
 import { version as BUILT } from "../package.json";
 import { api, type HistoryPoint, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
-import { AdvancedPower, EngineSection } from "./power";
+import { AdvancedPower, engineChanged, EngineSection } from "./power";
 import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
 import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdate } from "./update";
@@ -41,6 +41,7 @@ function MainChoice({ state, act }: { state: State; act: Act }) {
           })}
         </Focusable>
         <div className="sl-note">{C.list.find(([id]) => id === control)?.[2]}</div>
+        {control !== "off" && <div className="sl-line" />}
       </Row>
       {control === "together" && <GameChoice state={state} act={act} />}
       {control === "separate" && <SeparateChoices state={state} act={act} />}
@@ -59,7 +60,7 @@ function GameChoice({ state, act }: { state: State; act: Act }) {
   const game = state.settings.per_game && state.game.appid ? T.power.game(state.game.name) : null;
   return (
     <Row>
-      <div className="sl-metric-label" style={{ paddingTop: 8 }}>{M.title}</div>
+      <div className="sl-metric-label">{M.title}</div>
       <Focusable className="sl-modes">
         {M.list.map(([id, color, text]) => {
           const on = state.game_mode === id;
@@ -129,26 +130,17 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
   );
 }
 
-function AdvancedSection({ state, act }: { state: State; act: Act }) {
+function FanCurve({ state, act }: { state: State; act: Act }) {
   const { fan, settings: s } = state;
   const A = T.advanced;
   const own = fan.choice === "custom";
   return (
     <>
-      <Note>{A.intro}</Note>
-      <Toggle label={A.perGame} help={A.perGameHelp} on={s.per_game} set={(v) => act(api.setSetting("per_game", v))} />
-      {state.power.has_game_profile && (
-        <Row>
-          <ButtonItem layout="below" onClick={() => act(api.resetGameProfile())}>
-            {A.resetGame(T.power.game(state.game.name))}
-          </ButtonItem>
-        </Row>
-      )}
       <Toggle
         label={A.curve}
-        help={state.control === "together" ? A.curveTogether : A.curveHelp}
+        help={A.curveHelp}
         on={own}
-        disabled={!s.fan_enabled || state.control === "together"}
+        disabled={!s.fan_enabled}
         set={(v) => act(api.setFanPreset(v ? "custom" : "balanced"))}
       />
       {own &&
@@ -178,6 +170,25 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
           <div className="sl-note">{T.fan.guard(fan.guard_temp)}</div>
         </Row>
       )}
+    </>
+  );
+}
+
+function AdvancedSection({ state, act }: { state: State; act: Act }) {
+  const { settings: s } = state;
+  const A = T.advanced;
+  return (
+    <>
+      <Note>{A.intro}</Note>
+      <Toggle label={A.perGame} help={A.perGameHelp} on={s.per_game} set={(v) => act(api.setSetting("per_game", v))} />
+      {state.power.has_game_profile && (
+        <Row>
+          <ButtonItem layout="below" onClick={() => act(api.resetGameProfile())}>
+            {A.resetGame(T.power.game(state.game.name))}
+          </ButtonItem>
+        </Row>
+      )}
+      {state.control === "separate" && <FanCurve state={state} act={act} />}
       <AdvancedPower state={state} act={act} />
     </>
   );
@@ -402,8 +413,13 @@ function Content() {
           </Row>
         )}
 
-        {state.control !== "off" && (
-          <Section id="power" icon={<FaBolt />} title={T.power.title}>
+        {state.control === "separate" && (
+          <Section
+            id="power"
+            icon={<FaBolt />}
+            title={T.power.title}
+            hint={engineChanged(state) ? T.power.custom : T.power.gpuModes.BALANCE}
+          >
             <EngineSection state={state} act={act} />
           </Section>
         )}

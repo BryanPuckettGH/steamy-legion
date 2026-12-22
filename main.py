@@ -191,6 +191,8 @@ class Plugin:
             return False
         if part == "tdp":
             return self.settings["power_owner"] == "app"
+        if part in ("gpu", "cpu") and self._control() == "together":
+            return False      # one choice decides everything: these stay automatic
         return self.settings[f"{part}_enabled"]
 
     # ------------------------------------------------------------ fan loop
@@ -588,6 +590,10 @@ class Plugin:
                 await self.set_setting("fan_enabled", True)
         if self.settings["sync_fan"] != (how == "together"):
             await self.set_setting("sync_fan", how == "together")
+        if how == "together":     # what was picked for these is kept for "separate"
+            for part in ("gpu", "cpu"):
+                await asyncio.to_thread(self.power.restore, part)
+        self._force = True
         self.fan.reset(time.monotonic())
         return True
 
@@ -639,7 +645,7 @@ class Plugin:
 
     async def set_engine(self, part: str, value: str):
         """The easy choice for graphics ("gpu") or processor ("cpu")."""
-        if part not in ("gpu", "cpu"):
+        if part not in ("gpu", "cpu") or self._control() == "together":
             return False
         field, auto = {"gpu": ("gpuMode", "BALANCE"), "cpu": ("cpuMode", "auto")}[part]
         if not self.settings[f"{part}_enabled"]:

@@ -1,7 +1,7 @@
 import { DropdownItem } from "@decky/ui";
 import { api, type Profile, type Settings, type State } from "./api";
 import { T } from "./strings";
-import { Row, Slide, Toggle, type Act } from "./ui";
+import { Note, Row, Slide, Toggle, type Act } from "./ui";
 
 const P = T.power;
 const A = T.advanced;
@@ -10,13 +10,22 @@ type Props = { state: State; act: Act };
 const options = (labels: Record<string, string>, values = Object.keys(labels)) =>
   values.map((v) => ({ data: v, label: labels[v] ?? v }));
 
+const engine = ({ settings: s, power }: State) => ({
+  gpu: s.gpu_enabled ? power.profile.gpuMode : "BALANCE",
+  cpu: s.cpu_enabled ? power.profile.cpuMode : "auto",
+});
+
+export function engineChanged(state: State) {
+  const { gpu, cpu } = engine(state);
+  return gpu !== "BALANCE" || cpu !== "auto";
+}
+
 export function EngineSection({ state, act }: Props) {
-  const { settings: s, power } = state;
-  const p = power.profile;
-  const gpu = s.gpu_enabled ? p.gpuMode : "BALANCE";
-  const cpu = s.cpu_enabled ? p.cpuMode : "auto";
+  const { power } = state;
+  const { gpu, cpu } = engine(state);
   return (
     <>
+      <Note>{P.intro}</Note>
       <Row>
         <DropdownItem
           label={P.gpu}
@@ -61,46 +70,50 @@ export function AdvancedPower({ state, act }: Props) {
   const off = !state.supported;
   return (
     <>
-      <Toggle label={A.gpu} on={ownGpu} disabled={off} set={(v) => act(api.setEngine("gpu", v ? "RANGE" : "BALANCE"))} />
-      {ownGpu && (
+      {state.control === "separate" && (
         <>
-          <Slide label={A.gpuMin} value={p.minGpuFrequency} min={lo} max={hi} step={50} save={setP("minGpuFrequency")} />
-          <Slide label={A.gpuMax} value={p.maxGpuFrequency} min={lo} max={hi} step={50} save={setP("maxGpuFrequency")} />
+          <Toggle label={A.gpu} on={ownGpu} disabled={off} set={(v) => act(api.setEngine("gpu", v ? "RANGE" : "BALANCE"))} />
+          {ownGpu && (
+            <>
+              <Slide label={A.gpuMin} value={p.minGpuFrequency} min={lo} max={hi} step={50} save={setP("minGpuFrequency")} />
+              <Slide label={A.gpuMax} value={p.maxGpuFrequency} min={lo} max={hi} step={50} save={setP("maxGpuFrequency")} />
+            </>
+          )}
+          <Toggle label={A.cpu} on={ownCpu} disabled={off} set={(v) => act(api.setEngine("cpu", v ? "manual" : "auto"))} />
+          {ownCpu && (
+            <>
+              {power.cpu.smt_supported && <Toggle label={A.smt} help={A.smtHelp} on={p.smt} set={setP("smt")} />}
+              {power.cpu.boost_supported && <Toggle label={A.boost} help={A.boostHelp} on={p.cpuBoost} set={setP("cpuBoost")} />}
+              {power.cpu.governors.length > 0 && (
+                <Row>
+                  <DropdownItem
+                    label={A.governor}
+                    layout="below"
+                    rgOptions={options(A.governors, power.cpu.governors)}
+                    selectedOption={p.powerGovernor}
+                    onChange={(o) => setP("powerGovernor")(o.data)}
+                  />
+                </Row>
+              )}
+              {power.cpu.epps.length > 0 && (
+                <Row>
+                  <DropdownItem
+                    label={A.epp}
+                    layout="below"
+                    description={p.powerGovernor === "performance" ? A.eppPinned : undefined}
+                    disabled={p.powerGovernor === "performance"}
+                    rgOptions={options(A.epps, power.cpu.epps)}
+                    selectedOption={p.epp}
+                    onChange={(o) => setP("epp")(o.data)}
+                  />
+                </Row>
+              )}
+              <Toggle label={A.smtSleep} help={A.smtSleepHelp} on={s.smt_before_sleep} set={set("smt_before_sleep")} />
+            </>
+          )}
+          <Toggle label={A.ac} help={A.acHelp} on={s.ac_profiles} set={set("ac_profiles")} />
         </>
       )}
-      <Toggle label={A.cpu} on={ownCpu} disabled={off} set={(v) => act(api.setEngine("cpu", v ? "manual" : "auto"))} />
-      {ownCpu && (
-        <>
-          {power.cpu.smt_supported && <Toggle label={A.smt} help={A.smtHelp} on={p.smt} set={setP("smt")} />}
-          {power.cpu.boost_supported && <Toggle label={A.boost} help={A.boostHelp} on={p.cpuBoost} set={setP("cpuBoost")} />}
-          {power.cpu.governors.length > 0 && (
-            <Row>
-              <DropdownItem
-                label={A.governor}
-                layout="below"
-                rgOptions={options(A.governors, power.cpu.governors)}
-                selectedOption={p.powerGovernor}
-                onChange={(o) => setP("powerGovernor")(o.data)}
-              />
-            </Row>
-          )}
-          {power.cpu.epps.length > 0 && (
-            <Row>
-              <DropdownItem
-                label={A.epp}
-                layout="below"
-                description={p.powerGovernor === "performance" ? A.eppPinned : undefined}
-                disabled={p.powerGovernor === "performance"}
-                rgOptions={options(A.epps, power.cpu.epps)}
-                selectedOption={p.epp}
-                onChange={(o) => setP("epp")(o.data)}
-              />
-            </Row>
-          )}
-          <Toggle label={A.smtSleep} help={A.smtSleepHelp} on={s.smt_before_sleep} set={set("smt_before_sleep")} />
-        </>
-      )}
-      <Toggle label={A.ac} help={A.acHelp} on={s.ac_profiles} set={set("ac_profiles")} />
       <Toggle label={A.heatCap} help={A.heatCapHelp(s.heat_cap_minutes)} on={s.heat_cap_enabled} set={set("heat_cap_enabled")} />
       {s.heat_cap_enabled && (
         <>

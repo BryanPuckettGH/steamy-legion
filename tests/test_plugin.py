@@ -668,3 +668,23 @@ def test_leaving_both_to_the_device_is_off(world):
         await p.set_control("separate")                 # and picking it again starts both
         assert p.settings["fan_enabled"] and p.settings["power_owner"] == "app" and p._control() == "separate"
     asyncio.run(go())
+
+
+def test_together_keeps_graphics_and_processor_automatic(world):
+    async def go():
+        w = world(mode="custom")
+        p = await w.start()
+        await p.set_control("separate")
+        before = p.power.cpu_state()
+        await p.set_engine("gpu", "MAX")
+        await p.set_engine("cpu", "battery")
+        await w.run(6)
+        assert w.sys.read(GPU) == "high" and p.power.cpu_state() != before
+        await p.set_control("together")
+        await w.run(20)
+        assert w.sys.read(GPU) == "auto" and p.power.cpu_state() == before and p.power_status == "ok"
+        assert not await p.set_engine("gpu", "BATTERY")
+        await p.set_control("separate")                 # and the earlier picks are still there
+        await w.run(6)
+        assert w.sys.read(GPU) == "high" and p.power.cpu_state() != before
+    asyncio.run(go())

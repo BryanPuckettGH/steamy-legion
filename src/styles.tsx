@@ -47,6 +47,8 @@ const CSS = `
 .sl-tab.on { background: var(--accent); color: #0b1a24; }
 .sl-tab.gpfocus, .sl-tab:hover { outline: 2px solid #fff; }
 
+.sl-line { height: 1px; background: rgba(255,255,255,.22); margin: 16px 0 10px; }
+
 .sl-modes { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; width: 100%; }
 .sl-mode { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 10px; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; font-size: 14px; font-weight: 600; }
 .sl-mode small { display: block; font-size: 11px; font-weight: 400; color: ${TEXT_DIM}; }

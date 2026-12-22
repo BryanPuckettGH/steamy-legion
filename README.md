@@ -70,7 +70,7 @@ Only the settings that belong to the answer are shown. Picked while a game runs,
 
 **Lenovo's own shortcut.** The firmware steps through its modes with Legion button + Y, and the panel follows. In the SteamOS controller mode the Linux driver documents that this moves to the **right** Legion button. The panel shows which side applies. Not yet confirmed on a real device.
 
-**Graphics and processor** have three choices each: Automatic (uses only what the game needs), Save battery and Maximum. Everything technical is under Advanced: your own fan curve, clock limits, threads, boost, governor and energy preference.
+**Graphics and processor** can be changed under Separately, and stay automatic under Together. The power choice sets how many watts the whole device may use; these two decide how hard each chip works within it. Three choices each: Automatic (uses only what the game needs), Save battery and Maximum. Everything technical is under Advanced: your own fan curve, clock limits, threads, boost, governor and energy preference.
 
 - **Proves it.** After every request it compares the real RPM with what it asked for, and says so either way.
 - **Tries, then stops.** If the fan ignores it: rewrite the table, then release and retake the fan twice. After that the firmware gets the fan back and you are told what to do next.
