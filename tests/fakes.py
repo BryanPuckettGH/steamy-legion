@@ -17,17 +17,31 @@ class FakeEC:
         self._rpm = float(rpm)
         self._switch, self._table = 0, list(FIRMWARE)
         self.writable = True
+        self.override = False
         self.error = None
         self.ops = []
 
     def step(self, seconds=1):
         table = self._table if self._switch else FIRMWARE
         target = self.ignores if self.ignores is not None else table[self.chip_step] * 75
+        if self.override:
+            target = 7300
         delta = max(-500 * seconds, min(900 * seconds, target - self._rpm))
         self._rpm += delta
 
     def available(self):
         return True
+
+    def full_speed(self):
+        return self.override
+
+    def set_full_speed(self, on):
+        self.ops.append(("full_speed", on))
+        self.override = on
+        return True
+
+    def chip_temps(self):
+        return {"CPTS": 39}
 
     def switch(self):
         return self._switch

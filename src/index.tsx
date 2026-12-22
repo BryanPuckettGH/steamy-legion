@@ -132,7 +132,7 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
     <>
       {fan.probe && !fan.probing && (
         <Row>
-          <VerdictBox v={probeVerdict(fan.probe)} />
+          <VerdictBox v={probeVerdict(fan.probe, state.full_speed)} />
         </Row>
       )}
       <Row>
@@ -184,6 +184,11 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
           <span>{fan.reasserts}</span>
         </div>
       </Row>
+      {state.chip_temps && (
+        <Note>
+          {H.info.chip}: {Object.entries(state.chip_temps).map(([k, v]) => `${k} ${v ?? "?"}`).join(", ")}
+        </Note>
+      )}
       <Note>
         {H.info.os}: {info.os ?? "–"}
         <br />

@@ -228,3 +228,29 @@ def test_curve():
     assert (interp(q, 20), interp(q, 45), interp(q, 85), interp(q, 99)) == (15, 20, 100, 100)
     assert sanitize_steps([50, 20, "33"]) == [50, 50, 50, 100, 100, 100]
     assert all(sanitize_steps(p) == p for p in PRESETS.values())
+
+
+def test_fan_check_does_not_restart_the_attempts(rig):
+    """From the first real report: after giving up, the check started them again."""
+    r = rig(ignores=7284, rpm=7284)
+    r.run(150)
+    r.fan.start_probe(r.now, 40, 7284)
+    r.run(60)
+    assert r.fan.probe_result["verdict"] == "ignored"
+    assert r.fan.status == "gave_up" and r.codes().count("mismatch") == 3
+    r.ec.ignores = None
+    r.fan.start_probe(r.now, 40, 7284)
+    r.run(100)
+    assert r.fan.probe_result["verdict"] == "cool" and r.fan.status == "ok"
+
+
+def test_override_bit_leaves_its_neighbours_alone():
+    from steamy import hw
+    mem = bytearray(hw.EC_SIZE)
+    mem[hw.FULL_SPEED] = 0b10100101
+    ec = hw.EC()
+    ec._access = lambda fn, write=False: fn(mem)
+    assert ec.full_speed() is True
+    assert ec.set_full_speed(False) and mem[hw.FULL_SPEED] == 0b10100100
+    assert ec.set_full_speed(True) and mem[hw.FULL_SPEED] == 0b10100101
+    assert sum(1 for b in mem if b) == 1

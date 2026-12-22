@@ -125,7 +125,7 @@ export const T = {
       running: "The check is already running.",
     } as Record<string, string>,
     override: "Full speed override",
-    overrideHelp: "A separate Lenovo switch that ignores every fan curve. It should normally be off.",
+    overrideHelp: "A separate Lenovo switch that ignores every fan curve. It should normally be off. Turning it on makes the fan loud.",
     overrideOn: "The full speed override is ON. That alone explains a roaring fan. Turn it off below.",
     report: "Save report",
     reportHelp: "Writes everything worth knowing to a text file. No typing.",
@@ -141,7 +141,7 @@ export const T = {
       ["#ff4d4d", "Red: Performance"],
       ["#b06cff", "Purple: Custom, used whenever a TDP is set by hand"],
     ],
-    info: { bios: "BIOS", os: "System", kernel: "Kernel", mode: "Power mode", lost: "Times the fan was taken back" },
+    info: { bios: "BIOS", os: "System", kernel: "Kernel", mode: "Power mode", chip: "Fan chip sensors (Lenovo's names)", lost: "Times the fan was taken back" },
   },
 
   stats: {
@@ -218,7 +218,7 @@ export function fanVerdict(f: Fan, rpm: Num, mode: string | null): Verdict {
   }
 }
 
-export function probeVerdict(p: Probe): Verdict {
+export function probeVerdict(p: Probe, fullSpeed: boolean | null): Verdict {
   switch (p.verdict) {
     case "cool":
       return {
@@ -236,7 +236,10 @@ export function probeVerdict(p: Probe): Verdict {
       return {
         tone: "bad",
         text: `The fan ignored the test and is at ${n(p.rpm)} RPM.`,
-        detail: modeHint(p.mode).trim() || "Either a firmware override is holding it, or the fan is already at its limit. Next: check the Full Fan Speed switch in Legion Space on Windows.",
+        detail: fullSpeed
+          ? "The full speed override is on, which explains it. Turn it off below and run this again."
+          : modeHint(p.mode).trim() ||
+            "The full speed override is off, so that is not the reason. Next: run this check on a Legion Go that is quiet. If that one passes, this unit is at fault, not the software.",
       };
     case "unclear":
       return { tone: "wait", text: "The fan speed never settled, so the result is unclear.", detail: "Run it again with no game open." };

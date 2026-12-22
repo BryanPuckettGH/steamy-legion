@@ -103,6 +103,7 @@ export type State = {
   stats: { seconds: number; temp_max: Num; temp_avg: Num; above_85_s: number; rpm_max: Num; watts_max: Num };
   conflicts: { name: string; controls: string }[];
   full_speed: boolean | null;
+  chip_temps: Record<string, Num> | null;
   report_path: string | null;
   import_sources: string[];
 };

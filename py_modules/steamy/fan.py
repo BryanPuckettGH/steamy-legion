@@ -386,7 +386,8 @@ class FanController:
             return "no_rpm"
         if temp is None or temp >= PROBE_STOP_C - 5:
             return "too_warm"
-        self.probe = {"pass": 1, "started": now, "before": rpm, "samples": deque(), "first": None, "mode": mode}
+        self.probe = {"pass": 1, "started": now, "before": rpm, "samples": deque(), "first": None, "mode": mode,
+                      "gave_up": self.gave_up}
         self.probe_result = None
         self.event("probe_started", rpm=rpm, temp=temp)
         return "started"
@@ -398,9 +399,13 @@ class FanController:
     def _probe_end(self, verdict, **kw):
         self.probe_result = {"verdict": verdict, "before": self.probe["before"],
                              "first": self.probe["first"], "mode": self.probe["mode"], **kw}
+        gave_up = self.probe["gave_up"]
         self.probe = None
         self.release()
         self.reset(self._rpms[-1][0] if self._rpms else 0)
+        # A bad result must not start another round of attempts, nor hide the last one.
+        if verdict != "cool":
+            self.gave_up = "mismatch" if verdict in ("hot", "ignored") else gave_up
         self.event("probe_result", **self.probe_result)
 
     def _probe_tick(self, now, temp, rpm):

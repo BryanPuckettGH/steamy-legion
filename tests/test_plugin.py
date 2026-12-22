@@ -189,3 +189,18 @@ def test_report(world):
         text = open(await p.save_report()).read()
         assert "gave_up reason=mismatch" in text and "bios: TEST" in text and "7260" in text
     asyncio.run(go())
+
+
+def test_stuck_override_is_shown_and_cleared_only_on_request(world):
+    async def go():
+        w = world(rpm=7300)
+        w.ec.override = True
+        p = await w.start()
+        await p.set_setting("fan_enabled", True)
+        await w.run(120)
+        assert (await p.get_state())["full_speed"] is True
+        assert p.fan.gave_up and ("full_speed", False) not in w.ec.ops
+        assert await p.set_full_speed(False)
+        await w.run(60)
+        assert p.fan.status == "ok"
+    asyncio.run(go())

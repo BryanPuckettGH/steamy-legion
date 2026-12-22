@@ -66,8 +66,6 @@ class Plugin:
         self._event("started", version=getattr(decky, "DECKY_PLUGIN_VERSION", "?"), **self.info)
         if self.ec_ok:
             self.fan.startup()
-        if self.supported:
-            self.full_speed = hw.read_full_speed(self.sys)
         loop = asyncio.get_running_loop()
         self.tasks = [loop.create_task(self._fan_loop()), loop.create_task(self._power_loop())]
 
@@ -156,13 +154,16 @@ class Plugin:
                 now = time.monotonic()
                 self.sensors = s = hw.read_sensors(self.sys)
                 self.rpm = self.ec.rpm() if self.ec_ok else None
+                full = self.ec.full_speed() if self.ec_ok else None
+                if full != self.full_speed:
+                    self.full_speed = full
+                    self._event("full_speed_override", on=full)
                 temp = s["control_temp"]
                 self._watch_power_events(now, s)
                 if self.ec_ok:
                     gave_up = self.fan.gave_up
                     self.fan.tick(now, self._want(now, temp, s["apu_w"]), temp, self.rpm)
                     if self.fan.gave_up and not gave_up:
-                        self.full_speed = hw.read_full_speed(self.sys)
                         await decky.emit("fan_gave_up", self.fan.gave_up)
                 self.history.append((now, temp, self.rpm, self.fan.requested, s["apu_w"]))
                 self._update_stats(temp, s["apu_w"])
@@ -314,6 +315,7 @@ class Plugin:
                 "charge_type": self.power.charge_type(),
             },
             "game": self.game, "stats": st, "conflicts": self.conflicts,
+            "chip_temps": self.ec.chip_temps() if self.ec_ok else None,
             "full_speed": self.full_speed, "report_path": self.report_path,
             "import_sources": cfg.import_sources(SETTINGS_ROOT),
         }
@@ -393,8 +395,8 @@ class Plugin:
     async def set_full_speed(self, on: bool):
         if not self.supported or self.full_speed is None:
             return False
-        ok = hw.set_full_speed(self.sys, bool(on))
-        self.full_speed = hw.read_full_speed(self.sys)
+        ok = self.ec.set_full_speed(bool(on))
+        self.full_speed = self.ec.full_speed()
         self._event("full_speed", asked=bool(on), now=self.full_speed)
         self.fan.reset(time.monotonic())
         return ok
@@ -475,15 +477,14 @@ class Plugin:
 
     async def save_report(self):
         now = time.monotonic()
-        if self.supported:
-            self.full_speed = hw.read_full_speed(self.sys)
         data = {
             "device": self.info,
             "now": {**self.sensors, "fan_rpm": self.rpm, "power_mode": self.power.mode()},
             "fan": {**self.fan.view(), "choice": self._fan_choice(),
                     "switch": self.ec.switch() if self.ec_ok else None,
                     "table": self.ec.table() if self.ec_ok else None,
-                    "full_speed_override": "unknown (needs acpi_call)" if self.full_speed is None else self.full_speed},
+                    "full_speed_override": self.ec.full_speed() if self.ec_ok else None,
+                    "chip_temps": self.ec.chip_temps() if self.ec_ok else None},
             "power": {"status": self.power_status, "rails": self.power.rails(), "gpu": self.power.gpu_level(),
                       "charge": self.power.charge_type(), **self.power.cpu_state()},
             "settings": {k: v for k, v in self.settings.items() if k != "profiles"},

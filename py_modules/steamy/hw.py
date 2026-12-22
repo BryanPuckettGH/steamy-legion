@@ -19,6 +19,13 @@ SWITCH = 0x30E   # 1 = follow our table, 0 = firmware curve
 RPM = 0x38B      # 16 bit, low byte first
 TABLE = 0x930    # 10 bytes, one fan level per step
 STEPS = 10
+# Lenovo's own firmware tables (DSDT) name these in the same window, at the same
+# place in every published BIOS from N3CN26WW to N3CN39WW. FFSS is the bit behind
+# Legion Space's Full Fan Speed: the firmware call 0x04020000 only reads or sets it.
+FULL_SPEED = 0x38A  # bit 0
+# The chip's temperature bytes, by Lenovo's name. CPTS is the "board" sensor.
+CHIP_TEMPS = {"CDTS": 0x310, "GDTS": 0x311, "CRTS": 0x312, "CHTS": 0x313, "CPTS": 0x314,
+              "STTS": 0x317, "CTTS": 0x319, "AMTS": 0x31B, "UTTS": 0x31D}
 
 
 class Sys:
@@ -121,6 +128,21 @@ class EC:
     def table(self):
         return [self.read(TABLE + i) for i in range(STEPS)]
 
+    def full_speed(self):
+        """True while the override that ignores every curve is on."""
+        v = self.read(FULL_SPEED)
+        return None if v is None else bool(v & 1)
+
+    def set_full_speed(self, on):
+        v = self.read(FULL_SPEED)
+        if v is None:
+            return False
+        self.write(FULL_SPEED, (v & ~1) | bool(on))   # the other bits are not ours
+        return self.full_speed() == bool(on)
+
+    def chip_temps(self):
+        return {k: self.read(off) for k, off in CHIP_TEMPS.items()}
+
     def set_table(self, levels):
         return all([self.write(TABLE + i, v) for i, v in enumerate(levels)])
 
@@ -152,29 +174,3 @@ def read_sensors(s):
     temps = [t for t in (out["cpu_c"], out["gpu_c"]) if t is not None and 0 < t < 130]
     out["control_temp"] = max(temps) if temps else None
     return out
-
-
-# --- optional firmware calls (only when the acpi_call module is already loaded) ---
-ACPI = "/proc/acpi/call"
-FULL_SPEED = "00000204"  # feature 0x04020000, little endian
-
-
-def _acpi(s, cmd):
-    if not s.exists(ACPI) or not s.write(ACPI, cmd):
-        return None
-    raw = (s.read(ACPI) or "").replace("\0", "").strip()
-    try:
-        return int(raw, 16) if raw.startswith("0x") else None
-    except ValueError:
-        return None
-
-
-def read_full_speed(s):
-    """True / False, or None when it cannot be read."""
-    v = _acpi(s, rf"\_SB.GZFD.WMAE 0 0x11 b{FULL_SPEED}")
-    return None if v is None else v != 0
-
-
-def set_full_speed(s, on):
-    _acpi(s, rf"\_SB.GZFD.WMAE 0 0x12 b{FULL_SPEED}{'01' if on else '00'}000000")
-    return read_full_speed(s) == bool(on)

@@ -6,7 +6,7 @@ A [Decky Loader](https://decky.xyz/) plugin for the **original Lenovo Legion Go 
 
 *Screenshots come from a simulated Legion Go, not a real one.*
 
-> **Status: version 1.0.0 has not run on a real Legion Go yet.** It passes its tests against a simulated one. The checklist in [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md) is what makes it "done".
+> **Status: version 1.1.0 has not fixed a real Legion Go yet.** It has run on one, where it correctly reported a fan that ignores it. The checklist in [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md) is what makes it "done".
 
 ## Install
 
@@ -34,7 +34,7 @@ curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-legion/main/ins
 |---|---|
 | The fan chip listens, and it is on a cool step | Software control works. Turn on **Control the fan** and pick Quiet |
 | The fan chip listens, but it thinks it is hot | The chip's own sensor is the likely problem. No plugin can safely fix that. Compare with a quiet unit, then look at repair |
-| The fan ignored the test | If the power light is not purple, set a TDP limit in Steam's performance menu and run it again. Otherwise an override may be stuck on, or the fan is at its limit. Check Full Fan Speed in Legion Space on Windows |
+| The fan ignored the test | If the power light is not purple, set a TDP limit in Steam's performance menu and run it again. Otherwise look at **Full speed override** on the same screen: if it is on, turn it off. If it is off, run the check on a quiet unit to compare |
 
 4. Press **Save report**. The file lands on the desktop.
 
