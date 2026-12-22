@@ -28,6 +28,8 @@ DEFAULTS = {
     "save_wifi": False,
     "save_bluetooth": False,
     "works": None,              # the owner's answer on a handheld nobody tried before
+    "handheld": None,           # which one these choices were made on, see _known_handheld
+    "welcomed": None,           # the handheld on which somebody has seen the welcome window
     # Choices per situation. None: nothing was ever changed there, so "battery" and
     # "charger" follow each other.
     "sets": {source: None for source in SOURCES + ("always",)},
@@ -134,6 +136,8 @@ def clean(raw):
         if isinstance(raw.get(k), bool):
             s[k] = raw[k]
     s["works"] = raw.get("works") if isinstance(raw.get("works"), bool) else None
+    for k in ("handheld", "welcomed"):
+        s[k] = raw[k] if isinstance(raw.get(k), str) else None
     for k, (lo, hi) in RANGES.items():
         if isinstance(raw.get(k), (int, float)):
             s[k] = max(lo, min(hi, int(raw[k])))

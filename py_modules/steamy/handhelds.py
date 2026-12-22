@@ -9,7 +9,7 @@ Linux drivers, from SteamOS's own settings program (steamos-manager) and from wh
 the makers publish. None of it is copied code. Per model: docs/HANDHELDS.md.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 LOW = ("low-power", "quiet")       # the same mode: newer kernels renamed it on ASUS devices
 MIDDLE = ("balanced",)
@@ -54,6 +54,7 @@ class Handheld:
     lights: bool = False               # the power light shows the mode
     cycles: bool = False               # a button steps through the modes, Custom last
     maker: str = ""
+    unfit: bool = False                # picked by hand, and nothing of it is here
     full: bool = True                  # there is something above AAA
     own_to_peak: bool = False          # own watts go up to the peak limit, not just the steady one
     charge_limit: bool = True          # charging can stop earlier, if the battery has a file for it
@@ -127,8 +128,23 @@ SHOWN = Handheld({}, full=False)
 UNKNOWN = Handheld({}, full=False)
 
 
-def find(who):
-    """The entry for what devices.detect returned."""
+def find(who, s):
+    """The entry for what devices.detect returned. A pick by hand can be wrong, or right on a
+    device with a changed BIOS. So then only what is found here is used, and never the fan
+    chip of the Legion Go: that is steered through memory that means something else elsewhere."""
     if who["id"] is None:
         return UNKNOWN
-    return KNOWN.get(who["id"], SHOWN)
+    hand = KNOWN.get(who["id"], SHOWN)
+    if not who["by_hand"] or not hand.presets:
+        return hand
+    if not _has_parts_of(hand, s):
+        return replace(SHOWN, maker=hand.maker, unfit=True)
+    return replace(hand, fan=None) if hand.fan == "chip" else hand
+
+
+def _has_parts_of(hand, s):
+    """Whether Linux found something here that it finds on devices of this maker only."""
+    return (bool(hand.attributes) and s.exists(f"/sys/class/firmware-attributes/{hand.attributes}")
+            or bool(hand.profile) and any(s.read(f"{p}/name") == hand.profile for p in s.glob("/sys/class/platform-profile/*"))
+            or bool(hand.fan_hwmon) and s.hwmon(hand.fan_hwmon) is not None
+            or hand.maker == "Valve" and s.hwmon("steamdeck_hwmon") is not None)

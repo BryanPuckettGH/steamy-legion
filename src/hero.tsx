@@ -52,7 +52,7 @@ export function Hero({ state, act }: { state: State; act: Act }) {
       {chipMissing && <Note warn>{fanMissing(state)}</Note>}
       <Row>
         <div className="sl-card sl-hero">
-          {state.fan_stopped ? <VerdictBox v={stoppedVerdict(state)} /> : state.supported && !chipMissing && <VerdictBox v={headline(state)} />}
+          {state.fan_stopped ? <VerdictBox v={stoppedVerdict(state)} /> : state.supported && !state.handheld.unfit && !chipMissing && <VerdictBox v={headline(state)} />}
           {state.stays_slow && !state.fan_stopped && <VerdictBox v={slowVerdict(state.stays_slow, me(state))} />}
           {state.full_speed && <VerdictBox v={{ tone: "bad", text: T.help.overrideOn }} />}
           {rows.map((row, i) => (

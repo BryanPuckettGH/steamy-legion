@@ -6,11 +6,13 @@ import { openBackups } from "./backup";
 import { HistoryChart } from "./charts";
 import { KidGroup } from "./kid";
 import { openTell } from "./newcomer";
+import { HandheldGroup } from "./pick";
 import { AdvancedPower, HeatGroup } from "./power";
 import {
   batteryFlow, biosNote, diagnosisLines, diagnosisVerdict, list, me, modeChanged, modeNow, num, pair, powerLights, progress, railNames, recorded, sourceName, timeLeft,
 } from "./say";
 import { T } from "./strings";
+import { openWelcome } from "./welcome";
 import { deg, Group, Note, Row, runsDown, Slide, Toggle, VerdictBox, watts, type Act } from "./ui";
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -98,7 +100,7 @@ export function HistorySection({ state, history, act }: { state: State; history:
   );
 }
 
-export function HelpSection({ state, act }: { state: State; act: Act }) {
+export function HelpSection({ state, act, refresh }: { state: State; act: Act; refresh: () => Promise<State | null> }) {
   const H = T.help;
   const [note, setNote] = useState<string | null>(null);
   const { diag, can } = state;
@@ -167,6 +169,13 @@ export function HelpSection({ state, act }: { state: State; act: Act }) {
         </Row>
       )}
       {heard && <Note>{heard}</Note>}
+      {!state.kid.locked && (
+        <Row>
+          <ButtonItem layout="below" onClick={() => openWelcome(state, refresh)}>
+            {T.welcome.again}
+          </ButtonItem>
+        </Row>
+      )}
     </>
   );
 }
@@ -229,6 +238,7 @@ export function AdvancedSection({ state, act }: { state: State; act: Act }) {
           {state.override_contested && <Note warn>{H.keepOffLost}</Note>}
         </Group>
       )}
+      <HandheldGroup state={state} act={act} />
       <Group title={A.groups.info}>
         <Row>
           <div className="sl-card sl-kv" style={{ marginTop: 8 }}>

@@ -4,6 +4,7 @@ import { ButtonItem, ConfirmModal, Focusable, showModal } from "@decky/ui";
 import { useState } from "react";
 import { openWeb } from "./about";
 import { api, type State } from "./api";
+import { PickButton } from "./pick";
 import { me, newHere } from "./say";
 import { T } from "./strings";
 import { Styles } from "./styles";
@@ -72,7 +73,23 @@ export function Newcomer({ state, act }: { state: State; act: Act }) {
             <VerdictBox v={{ tone: "wait", text: N.unknown, detail: N.unknownHelp(me(state)) }} />
           </div>
         </Row>
+        <PickButton state={state} act={act}>
+          {N.pick}
+        </PickButton>
         {tell}
+      </>
+    );
+  if (handheld.unfit)
+    return (
+      <>
+        <Row>
+          <div style={{ marginTop: 10 }}>
+            <VerdictBox v={{ tone: "wait", text: N.unfit(me(state)), detail: N.unfitWhy }} />
+          </div>
+        </Row>
+        <PickButton state={state} act={act}>
+          {N.pick}
+        </PickButton>
       </>
     );
   if (thanks !== null)

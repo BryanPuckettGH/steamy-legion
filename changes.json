@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.12.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: a welcome window the first time you open the app. It shows which handheld the app found, and where to find what. You can see it again under Help.",
+      "New: if the app shows the wrong handheld, or does not know yours, you can pick it from a list: under Advanced, \"Your handheld\". Normally you never need this, because the app finds it by itself.",
+      "A wrong pick is harmless: everything is switched off first, and the app only sets what it finds on your device. Glowy Legion will use the same pick.",
+      "Kid Mode locks the pick too."
+    ]
+  },
+  {
     "version": "2.11.0",
     "date": "2026-12-22",
     "changes": [

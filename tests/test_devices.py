@@ -55,7 +55,7 @@ def test_detect(vendor, product, board, id_, family):
 
 def test_nothing_readable():
     assert devices.detect(lambda path: None) == {
-        "id": None, "name": None, "family": None, "code": None, "tested": False}
+        "id": None, "name": None, "family": None, "code": None, "tested": False, "by_hand": False, "found": None}
 
 
 def test_only_the_bios_name_is_read():

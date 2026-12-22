@@ -31,6 +31,14 @@ These are recognized, but their Linux drivers have no switch for the watts, and 
 
 On a handheld that is not in these lists, Steamy Legion changes nothing at all. It shows the temperatures and can save a report.
 
+## When the app shows the wrong handheld
+
+It reads the name that the BIOS gives. If somebody changed that, or if your handheld is new, press **Pick your handheld** (at the top, or under Advanced, "Your handheld") and take yours from the list. "Let the app find out" brings back the automatic way.
+
+- Everything is switched off first, so nothing you chose for another handheld is used on this one.
+- The app still only sets what it finds on the device. If nothing of the picked one is there, it says so and shows the temperatures.
+- The fan of the original Legion Go is only steered when the BIOS itself says that it is one. The app writes to its fan chip directly, and the same place means something else on other handhelds.
+
 ## What to expect
 
 - **Quieter is not a promise.** Only on the original Legion Go does Steamy Legion decide how slowly the fan turns. On a ROG Ally or an MSI Claw, Automatic is usually the quietest, and the other choices are there to keep it cooler. If your own speeds turn out louder than Automatic, the app tells you. From 80°C they always run at a safe speed, about two thirds of full speed or more, whatever you picked.

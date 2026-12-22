@@ -55,6 +55,9 @@ class World:
     def loops(self):
         return 3 if self.plugin._diagnosing() else 2
 
+    def resting(self):
+        return sum(not f.done() for f in self.waiting)
+
     async def start(self):
         p = self.plugin = main.Plugin()
         await p._main()
@@ -65,7 +68,7 @@ class World:
     async def run(self, seconds):
         for _ in range(seconds):
             for _ in range(500):
-                if len(self.waiting) >= self.loops():
+                if self.resting() >= self.loops():
                     break
                 await real_sleep(0.001)
             self.now += 1
@@ -76,6 +79,6 @@ class World:
                     f.set_result(None)
             await real_sleep(0)
         for _ in range(500):
-            if len(self.waiting) >= self.loops():
+            if self.resting() >= self.loops():
                 return
             await real_sleep(0.001)

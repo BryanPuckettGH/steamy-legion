@@ -89,6 +89,9 @@ def setting(call):
 
 
 class Plugin:
+    ended = False                     # Decky stops this app
+    changing = None                   # the task that starts it over, see _start_over
+
     # ------------------------------------------------------------ start / stop
     async def _main(self):
         self.stopping = False
@@ -122,8 +125,10 @@ class Plugin:
         self.settings = cfg.load(SETTINGS)
         self.info = system.device_info(self.sys)
         self.steamos_mode = system.steamos_default_mode(self.sys, self.info["model"])
-        self.device = devices.detect(self.sys.read)
-        self.hand = hand = handhelds.find(self.device)
+        self.picked = devices.Picked(SETTINGS_ROOT, self.sys.read)
+        self.pick = self.picked.get()
+        self.device = devices.detect(self.sys.read, self.pick)
+        self.hand = hand = handhelds.find(self.device, self.sys)
         self.supported = self.device["id"] is not None      # otherwise nothing is ever written
         # On any other model the memory window means something else: never touch it.
         self.ec = hw.EC(log=decky.logger.error) if self.info["model"] == hw.SUPPORTED_PRODUCT else None
@@ -137,6 +142,7 @@ class Plugin:
         self.kid = KidMode(SETTINGS_ROOT, boottime)
         self.updating_at = None
         self.backups = Backups("Steamy Legion", self.info["model"], decky.DECKY_USER_HOME)
+        self._known_handheld()
         self.saver = Saver(self.sys, os.path.join(RUNTIME, "battery-saver.json"), decky.logger.error)
         self.sensors, self.history = {}, deque(maxlen=300)
         self.rpm = None
@@ -178,12 +184,43 @@ class Plugin:
                     mode=self.power.mode(), awake=self.ec.system_state() if self.ec_ok else None, **self.info)
         if self.fan_ok:
             self.fan.startup()
+        elif self.ec_ok:      # another handheld was picked by hand: clean up behind the Legion Go all the same
+            FanController(self.ec, in_use, self._event).startup()
         if self.ec_ok:
             Diagnosis.cleanup(self.ec, override_mark(), self._event)
         loop = asyncio.get_running_loop()
         self.tasks = [loop.create_task(self._fan_loop()), loop.create_task(self._power_loop())]
 
+    def _known_handheld(self):
+        """Choices made on another handheld may not suit this one, so then everything starts switched off."""
+        s, now = self.settings, self.device["id"]
+        if now is None or now == s["handheld"]:
+            return
+        if s["handheld"] is not None:
+            for data in filter(None, s["sets"].values()):
+                Choices(data, None, self.power.current_profile, self.hand.fan_follows).set_control("off")
+            s.update(works=None, fan_needs_custom=False)
+        s["handheld"] = now
+        self._save()
+
+    def _start_over(self):
+        """As another handheld, the same way as after a restart: first everything is given back."""
+        async def again():
+            game = self.game
+            await self._stop()
+            await asyncio.gather(*self.tasks, return_exceptions=True)
+            if not self.ended:
+                await self._main()
+                self.game = game
+        if self.changing is None or self.changing.done():
+            self.changing = asyncio.get_running_loop().create_task(again())
+        return self.changing
+
     async def _unload(self):
+        self.ended = True
+        await self._stop()
+
+    async def _stop(self):
         """Decky allows five seconds. The fan goes first."""
         self.stopping = True
         for t in getattr(self, "tasks", []):
@@ -211,6 +248,8 @@ class Plugin:
         updating = getattr(self, "updating_at", None)
         if hasattr(self, "kid") and (updating is None or time.monotonic() - updating > UPDATING_S):
             self.kid.forget()
+            if system.plugins(decky.DECKY_HOME).get(update.SISTER) is None:
+                self.picked.put(None)
         await self._unload()
         self.power.restore("charge")
 
@@ -400,6 +439,8 @@ class Plugin:
                 self._watch_limit(now, s["apu_w"])
                 if now - last_scan >= 30:
                     last_scan = now
+                    if self.hand.unfit and not handhelds.find(self.device, self.sys).unfit:
+                        self._start_over()                       # the drivers were loaded late
                     if not self.fan_ok and self._find_fan():     # its driver was loaded late
                         self.fan_ok = True
                         self.fan.startup()
@@ -951,6 +992,8 @@ class Plugin:
 
     async def get_state(self, source=None):
         self._asked_at = time.monotonic()
+        if self.picked.get() != self.pick:      # the other app has the same list
+            self._start_over()
         source = self._which(source)
         shown = self._choices(self._data(source))
         key, prof = shown.profile()
@@ -959,8 +1002,9 @@ class Plugin:
         st["temp_avg"] = round(st.pop("temp_sum") / st["samples"], 1) if st["samples"] else None
         return {
             "version": getattr(decky, "DECKY_PLUGIN_VERSION", "?"),
-            "supported": self.supported, "info": self.info,
-            "handheld": {**self.device, "maker": self.hand.maker, "works": self.settings["works"]},
+            "supported": self.supported, "info": self.info, "welcome": self.settings["welcomed"] != self._own_name(),
+            "handheld": {**self.device, "maker": self.hand.maker, "works": self.settings["works"],
+                         "unfit": self.hand.unfit},
             "can": self._abilities(),
             "watts": {c: self._watts_of(c) for c in ("indie", "middle", "aaa", "full")} if self.hand.presets else {},
             "limit": self._limit(), "limit_ignored": self.limit_ignored, "fan_stopped": self.fan_stopped,
@@ -1153,6 +1197,32 @@ class Plugin:
         self._event("fan_program_restarted", ok=ok)
         return ok
 
+    async def get_makers(self):
+        """The handhelds to pick from, for a device that hides its name or says a wrong one."""
+        return devices.makers()
+
+    @setting
+    async def pick_handheld(self, picked=None):
+        """An id from there. None: find out by itself again. Everything is switched off with it."""
+        if not self.picked.put(picked):
+            return False
+        self._event("handheld_picked", id=picked)
+        if self.picked.get() != self.pick:
+            self.settings["handheld"] = ""      # so that nothing carries on, also not on the same model
+            self._save()
+            await self._start_over()
+        return True
+
+    def _own_name(self):
+        """What the handheld calls itself, whatever was picked by hand."""
+        return self.info["model"] or "?"
+
+    async def welcomed(self):
+        """The welcome window was read, and comes back only on another handheld."""
+        self.settings["welcomed"] = self._own_name()
+        self._save()
+        return True
+
     async def tell_works(self, works):
         """The owner's own answer on a handheld nobody tried before. It goes into the report."""
         self.settings["works"] = works if isinstance(works, bool) else None
@@ -1320,7 +1390,8 @@ class Plugin:
         await self._stop_diagnosis()
         before = self.now
         # Whether the fan needs Custom mode was found out on the other device, if it was another one.
-        self.settings = {**cfg.clean(found), "fan_needs_custom": False, "charge_once": False}
+        self.settings = {**cfg.clean(found), "fan_needs_custom": False, "charge_once": False,
+                         "handheld": self.settings["handheld"], "welcomed": self.settings["welcomed"]}
         self.saving_stopped = False
         self._save()
         self._event("backup", restored=True)
@@ -1383,6 +1454,8 @@ class Plugin:
         data = {
             "device": {**self.info, "app version": getattr(decky, "DECKY_PLUGIN_VERSION", "?"),
                        "recognized as": self.device["name"] if self.supported else "not recognized",
+                       "picked by hand": self.device["by_hand"] and f"yes, by itself: {self.device['found'] or 'not recognized'}",
+                       "nothing of that one found here": self.hand.unfit,
                        "tried on a real one before": self.device["tested"],
                        "the owner says it works": self.settings["works"]},
             "what the app offers here": self._abilities(),

@@ -1,8 +1,13 @@
-"""Which handheld is this? Reads the name the maker put in the BIOS, nothing else.
+"""Which handheld is this? Reads the name the maker put in the BIOS, or takes the one that
+its owner picked by hand, because a modified BIOS or system can hide the name.
 
 Used unchanged by Steamy Legion and Glowy Legion. It only says who the device is,
-never what an app may do with it: that is for each app to decide.
+never what an app may do with it: that is for each app to decide. A pick can be wrong, so
+an app must still look for the parts it wants to steer before it writes to them.
 """
+
+import json
+import os
 
 DMI = "/sys/class/dmi/id/"
 
@@ -87,14 +92,73 @@ PRODUCTS = {
     }),
     "ayn": ("ayn", {"Loki": ("ayn_loki", "AYN Loki")}),
 }
+# To pick from by hand, in this order.
+MAKERS = (("Lenovo", ("legion", LENOVO)), ("ASUS", BOARDS["ASUS"]), ("Valve", BOARDS["Valve"]), ("MSI", BOARDS["Micro-Star"]),
+          ("ZOTAC", BOARDS["ZOTAC"]), ("GPD", PRODUCTS["GPD"]), ("AYANEO", PRODUCTS["AYA"]),
+          ("ONEXPLAYER", PRODUCTS["ONE-NETBOOK"]), ("AOKZOE", PRODUCTS["AOKZOE"]), ("AYN", PRODUCTS["ayn"]))
 # The only one somebody really tried these apps on.
 TESTED = ("go1",)
 
 
-def detect(read):
-    """{"id", "name", "family", "code", "tested"}. `read(path)` gives the text of a
-    file, or None. The id is None for a handheld this list does not know; its name is
-    then what the device calls itself, which may be None too."""
+def makers():
+    """[{"maker", "models": [{"id", "name"}]}]: every handheld once, for somebody to pick from."""
+    return [{"maker": maker, "models": [{"id": id_, "name": name} for id_, name in dict.fromkeys(models.values())]}
+            for maker, (_, models) in MAKERS]
+
+
+def detect(read, picked=None):
+    """{"id", "name", "family", "code", "tested", "by_hand", "found"}. `read(path)` gives the
+    text of a file, or None. The id is None for a handheld this list does not know; its name
+    is then what the device calls itself, which may be None too. `picked` is an id from
+    `makers`, and wins. "code" always comes from the device, "found" is the name it was
+    recognized by without anybody's help, or None, and a pick never counts as "tested"."""
+    device = _by_itself(read)
+    device.update(by_hand=False, found=device["name"] if device["id"] else None)
+    if picked and picked != device["id"]:
+        for _, (family, models) in MAKERS:
+            name = dict(models.values()).get(picked)
+            if name:
+                device.update(id=picked, name=name, family=family, tested=False, by_hand=True)
+    return device
+
+
+class Picked:
+    """What was picked by hand, for both apps: one small file in Decky's settings folder,
+    next to the one of Kid Mode. It only counts on the device it was picked on, so a drive
+    that moves to another handheld does not take the pick along."""
+
+    def __init__(self, settings_root, read):
+        self.path = os.path.join(settings_root, "legion-handheld.json")
+        self.own = _by_itself(read)["id"]
+        self.on = [(read(DMI + name) or "").strip() for name in ("sys_vendor", "product_name", "board_name")]
+
+    def get(self):
+        """An id, or None: the app finds out by itself."""
+        try:
+            with open(self.path) as f:
+                data = json.load(f)
+            return data["id"] if data["on"] == self.on and isinstance(data["id"], str) else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def put(self, id_):
+        """None, or what the device says itself anyway, brings back "by itself"."""
+        if id_ is not None and id_ not in [m["id"] for maker in makers() for m in maker["models"]]:
+            return False
+        try:
+            if id_ is None or id_ == self.own:
+                if os.path.exists(self.path):
+                    os.remove(self.path)
+                return True
+            with open(self.path + ".tmp", "w") as f:
+                json.dump({"id": id_, "on": self.on}, f)
+            os.replace(self.path + ".tmp", self.path)
+            return True
+        except OSError:
+            return False
+
+
+def _by_itself(read):
     def dmi(name):
         return (read(DMI + name) or "").strip()
 

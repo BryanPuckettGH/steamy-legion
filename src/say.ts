@@ -12,6 +12,8 @@ export const exactly = (v: number) => `${v.toLocaleString(T.locale, { minimumFra
 
 /** What the texts call this handheld. */
 export const me = (s: State) => (s.handheld.name == null ? T.thisOne : T.called(s.handheld.name));
+/** Its name on its own, not in a sentence. */
+export const called = (s: State) => s.handheld.name;
 /** The watts of a choice, or "" where only the maker knows them. */
 const watts = (s: State, id: Preset) => {
   const w = s.watts[id];
@@ -27,7 +29,12 @@ export const fanMissing = (s: State) => (s.handheld.family === "legion" ? T.fanM
 
 export const conflict = (name: string, what: string) => T.conflict(name, T.controls[what] ?? what);
 
-export const newHere = (s: State) => all(T.newcomer.first(me(s)), s.control === "off" ? T.newcomer.firstOff : T.newcomer.firstOn);
+export function newHere(s: State): string {
+  const N = T.newcomer;
+  const { by_hand, id } = s.handheld;
+  if (by_hand) return all(N.picked(me(s)), id === "go1" && N.noChip, N.pickedOff);
+  return all(N.first(me(s)), s.control === "off" ? N.firstOff : N.firstOn);
+}
 
 export const noPower = (s: State): Verdict =>
   s.can.power_missing
@@ -145,12 +152,29 @@ export function modeChanged({ was, by_plugin, ago }: NonNullable<State["mode_cha
 
 export const recorded = ({ loud, quiet }: State["chip_states"]) => (loud ? (quiet ? T.help.recordedBoth : T.help.recordedLoud) : null);
 
-export const aboutDevice = (s: State) => (s.handheld.id == null ? T.about.unknown : s.handheld.tested ? me(s) : T.about.untested(me(s)));
+export function aboutDevice(s: State): string {
+  const { id, by_hand, tested } = s.handheld;
+  if (id == null) return T.about.unknown;
+  if (by_hand) return T.about.picked(me(s));
+  return tested ? me(s) : T.about.untested(me(s));
+}
 
 export function aboutPoints(s: State): [string, string][] {
   const A = T.about;
   const chip = s.can.fan === "chip";
   return [A.trust, [A.right, chip ? A.rightAll : A.rightPower], [A.matters, chip ? A.mattersFan : A.mattersHot]];
+}
+
+/** Where things are, for the first time somebody opens the app. */
+export function tour(s: State): [part: "control" | "battery" | "help" | "advanced", title: string, text: string][] {
+  const W = T.tour;
+  const [, name, about] = controls(s)[0];
+  const rest: ReturnType<typeof tour> = [
+    ["battery", T.battery.title, W.battery],
+    ["help", T.help.title, W.help],
+    ["advanced", T.advanced.title, W.advanced],
+  ];
+  return s.can.power || s.can.fan ? [["control", T.control.title, all(W.begin(name), about)], ...rest] : rest;
 }
 
 /** What the other app can do on this handheld. */

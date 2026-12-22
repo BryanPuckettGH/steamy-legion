@@ -16,7 +16,7 @@ Pick the kind of game you play, and the power, the fan and the light follow. If 
 
 ## Which handhelds
 
-The app finds out which handheld it is on and shows only what works there.
+The app finds out which handheld it is on and shows only what works there. The first time you open it, it tells you which one it found. If that is ever wrong, for example after a change to the BIOS, pick the right one from a list under Advanced, "Your handheld".
 
 | Handheld | Power | Fan | Tried for real |
 |---|---|---|---|
@@ -149,7 +149,7 @@ pnpm run package   # download/SteamyLegion.zip
 | File | Holds |
 |---|---|
 | `main.py` | What the panel can ask for, and the loop that keeps an eye on things |
-| `py_modules/steamy/devices.py` | Which handheld is this? |
+| `py_modules/steamy/devices.py` | Which handheld is this? Found by itself, or picked by hand |
 | `py_modules/steamy/handhelds.py` | What each handheld can do, and its watts |
 | `py_modules/steamy/power.py` | Watts, power modes, graphics, processor, charge limit, putting everything back |
 | `py_modules/steamy/fan.py` | The Legion Go's fan: control, speed check, recovery |

@@ -18,6 +18,9 @@ import { T } from "./strings";
 import { ACCENT, Styles } from "./styles";
 import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdate } from "./update";
 import { Note, Row, Section, VerdictBox, type Act } from "./ui";
+import { openWelcome } from "./welcome";
+
+let greeted = false;   // once per start of Steam, also when somebody left the window without an answer
 
 function Content() {
   const [state, setState] = useState<State | null>(null);
@@ -31,10 +34,18 @@ function Content() {
       const next = await api.getState(asked);
       if (asked === view.current) setState(next);
       if (tick.current++ % 2 === 0) setHistory(await api.getHistory());
+      return next;
     } catch (e) {
       console.error("Steamy Legion: refresh failed", e);
+      return null;
     }
   }, []);
+  const greet = !!state?.welcome && !state.kid.locked && !isOldPage(state.version);
+  useEffect(() => {
+    if (!greet || !state || greeted) return;
+    greeted = true;
+    openWelcome(state, refresh);
+  }, [greet]);
   useEffect(() => {
     void refresh();
     const timer = setInterval(refresh, 1000);
@@ -82,7 +93,7 @@ function Content() {
         ))}
         {state.fan.foreign_table && <Note warn>{T.foreignTable}</Note>}
         <Newcomer state={state} act={act} />
-        {state.supported && !state.can.power && (
+        {state.supported && !state.can.power && !state.handheld.unfit && (
           <Row>
             <div style={{ marginTop: 10 }}>
               <VerdictBox v={noPower(state)} />
@@ -107,7 +118,7 @@ function Content() {
           <HistorySection state={state} history={history} act={act} />
         </Section>
         <Section id="help" icon={<FaStethoscope />} title={T.help.title} hint={helpHint(state)}>
-          <HelpSection state={state} act={act} />
+          <HelpSection state={state} act={act} refresh={refresh} />
         </Section>
         <Section
           id="advanced"

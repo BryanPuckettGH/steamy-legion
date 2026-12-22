@@ -1,4 +1,5 @@
 import { callable } from "@decky/api";
+import type { Maker } from "./pickwindow";
 import type { Found } from "./updatewindow";
 
 export type Num = number | null;
@@ -98,6 +99,9 @@ export type Handheld = {
   tested: boolean;
   maker: string;
   works: boolean | null;   // the owner's own answer
+  by_hand?: boolean;       // the owner picked it,
+  found?: string | null;   // and this is what the app would say
+  unfit?: boolean;         // but nothing of it is here
 };
 export type Can = {
   power: boolean;
@@ -127,6 +131,7 @@ export type Backup = { place: string; name: string; saved_at: number; fits: bool
 export type State = {
   version: string;
   supported: boolean;
+  welcome?: boolean;       // nobody has seen the welcome window on this handheld yet
   info: { model: string | null; bios: string | null; os: string | null; kernel: string };
   handheld: Handheld;
   can: Can;
@@ -199,6 +204,9 @@ export const api = {
   setSetting: callable<[name: keyof Settings, value: unknown, source: Source], boolean>("set_setting"),
   setFanPreset: callable<[name: string, source: Source], boolean>("set_fan_preset"),
   setSteps: callable<[steps: number[], source: Source], boolean>("set_steps"),
+  getMakers: callable<[], Maker[]>("get_makers"),
+  welcomed: callable<[], boolean>("welcomed"),
+  pickHandheld: callable<[id: string | null], boolean>("pick_handheld"),
   tellWorks: callable<[works: boolean | null], boolean>("tell_works"),
   restartFanProgram: callable<[], boolean>("restart_fan_program"),
   retryFan: callable<[], boolean>("retry_fan"),
