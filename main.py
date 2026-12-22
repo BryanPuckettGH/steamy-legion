@@ -27,6 +27,8 @@ MAX_LOOP_ERRORS = 5
 QUIET_RPM = 4500
 WAKE_LOG_S = 180      # how long the fan is followed closely after waking up
 UPDATE_EVERY_S = 6 * 3600
+OVERRIDE_RETRY_S = 10    # pause between two attempts to switch the override off
+OVERRIDE_TRIES = 6       # within ten minutes, then something else wants it on
 STOPPED_HOT_C = 80    # a standing fan is fine on a cool device, never at this temperature
 
 
@@ -74,6 +76,7 @@ class Plugin:
         self.stats = self._new_stats()
         self.conflicts = []
         self.full_speed = None
+        self.override_cleared = deque()  # when we switched it off by ourselves
         self.report_path = None
         self.power_status = "ok"      # ok, contested, failed
         self.corrections = deque()
@@ -183,6 +186,7 @@ class Plugin:
                     self.full_speed = full
                     self._event("full_speed_override", on=full)
                 temp = s["control_temp"]
+                self._keep_override_off(now, temp)
                 self._watch_power_events(now, s)
                 self._watch_noise(now, temp, s)
                 self._watch_wake(now, temp)
@@ -210,6 +214,24 @@ class Plugin:
                     if errors >= MAX_LOOP_ERRORS and not self.fan.gave_up:
                         self.fan.give_up("error")
             await asyncio.sleep(1)
+
+    def _keep_override_off(self, now, temp):
+        """Only when asked to. On a hot device the override may be there for a reason."""
+        if not (self.full_speed and self.settings["keep_override_off"]) or self._diagnosing():
+            return
+        done = self.override_cleared
+        while done and now - done[0] > 600:
+            done.popleft()
+        if temp is None or temp >= STOPPED_HOT_C or len(done) >= OVERRIDE_TRIES or (
+                done and now - done[-1] < OVERRIDE_RETRY_S):
+            return
+        done.append(now)
+        self.ec.set_full_speed(False)
+        self.full_speed = self.ec.full_speed()
+        self._event("override_came_back", temp=temp, now=self.full_speed, attempt=len(done), mode=self._mode,
+                    since_wake=None if self.woke_at is None else round(now - self.woke_at), uptime=round(boottime()))
+        if not self.full_speed:
+            self.fan.reset(now)   # the fan needs time to slow down
 
     def _watch_power_events(self, now, s):
         """Things that can make the fan chip drop our table."""
@@ -397,7 +419,9 @@ class Plugin:
             },
             "game": self.game, "stats": st, "conflicts": self.conflicts,
             "chip_temps": self.ec.chip_temps() if self.ec_ok else None,
-            "full_speed": self.full_speed, "report_path": self.report_path,
+            "full_speed": self.full_speed,
+            "override_contested": bool(self.full_speed) and len(self.override_cleared) >= OVERRIDE_TRIES,
+            "report_path": self.report_path,
             "diag": {"running": self._diagnosing(), "stage": self.diag.stage if self.diag else None,
                      "done": self.diag.done if self.diag else 0, "result": self.diag.result if self.diag else None},
             "steamos_mode": self.steamos_mode,
@@ -420,7 +444,7 @@ class Plugin:
             return False
         if self._diagnosing() and name in ("fan_enabled", "power_owner"):
             await self._stop_diagnosis()
-        if not self.supported and name in ("fan_enabled", "gpu_enabled", "cpu_enabled", "charge_limit", "power_owner"):
+        if not self.supported and name in ("fan_enabled", "keep_override_off", "gpu_enabled", "cpu_enabled", "charge_limit", "power_owner"):
             return False
         if name in ("gpu_enabled", "cpu_enabled", "power_owner") and value not in (False, "steamos"):
             # Start from the values in force, so switching on changes nothing by itself.
@@ -523,6 +547,9 @@ class Plugin:
         if not self.supported or self.full_speed is None:
             return False
         await self._stop_diagnosis()
+        if on and self.settings["keep_override_off"]:
+            self.settings["keep_override_off"] = False   # asking for it wins
+            self._save()
         ok = self.ec.set_full_speed(bool(on))
         self.full_speed = self.ec.full_speed()
         self._event("full_speed", asked=bool(on), now=self.full_speed)

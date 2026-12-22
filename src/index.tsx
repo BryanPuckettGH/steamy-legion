@@ -10,7 +10,7 @@ import { ACCENT, Styles } from "./styles";
 import { useUpdate } from "./update";
 import { FanIcon, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
 
-const PRESETS = ["quiet", "balanced", "cool", "max", "auto", "custom"];
+const PRESETS = ["silent", "quiet", "balanced", "cool", "max", "auto", "custom"];
 const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v)}°`);
 const watts = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)} W`);
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -160,7 +160,17 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
       </Row>
       {note && <Note>{note}</Note>}
       {state.full_speed != null && (
-        <Toggle label={H.override} help={H.overrideHelp} on={state.full_speed} set={(v) => act(api.setFullSpeed(v))} />
+        <>
+          <Toggle label={H.override} help={H.overrideHelp} on={state.full_speed} set={(v) => act(api.setFullSpeed(v))} />
+          <Toggle
+            label={H.keepOff}
+            help={H.keepOffHelp}
+            on={state.settings.keep_override_off}
+            disabled={!state.supported}
+            set={(v) => act(api.setSetting("keep_override_off", v))}
+          />
+          {state.override_contested && <Note warn>{H.keepOffLost}</Note>}
+        </>
       )}
       {state.import_sources.map((src) => (
         <Row key={src}>

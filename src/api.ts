@@ -27,6 +27,7 @@ export type Settings = {
   ac_profiles: boolean;
   smt_before_sleep: boolean;
   heat_cap_enabled: boolean;
+  keep_override_off: boolean;
   heat_cap_temp: number;
   heat_cap_minutes: number;
   alert_enabled: boolean;
@@ -117,6 +118,7 @@ export type State = {
   diag: { running: boolean; stage: string | null; done: number; result: Diagnosis | null };
   steamos_mode: string | null;
   mode_change: { was: string | null; by_plugin: boolean; ago: number } | null;
+  override_contested: boolean;
   chip_states: { loud?: string; quiet?: string };
   import_sources: string[];
 };

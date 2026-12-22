@@ -443,3 +443,52 @@ def test_mode_changes_name_who_did_it(world):
 
 def test_snapshot_leaves_out_the_battery_serial_number():
     assert not set(range(0x360, 0x380)) & set(main.hw.SNAPSHOT)
+
+
+def test_the_override_is_kept_off_only_when_asked(world):
+    async def go():
+        w = world(rpm=8200)
+        w.ec.override = True
+        p = await w.start()
+        await w.run(5)
+        assert w.ec.override and w.ec.ops == []
+        await p.set_setting("keep_override_off", True)
+        await w.run(30)
+        assert not w.ec.override and w.ec.rpm() < 1000
+        put(w.root, "/sys/class/hwmon/hwmon0/temp1_input", 85000)
+        w.ec.override = True
+        await w.run(5)
+        assert w.ec.override            # hot: leave it alone
+        put(w.root, "/sys/class/hwmon/hwmon0/temp1_input", 45000)
+        await w.run(5)
+        assert not w.ec.override
+        await p.set_full_speed(True)    # asking for it wins
+        await w.run(15)
+        assert w.ec.override and not p.settings["keep_override_off"]
+    asyncio.run(go())
+
+
+def test_an_override_that_keeps_returning_is_not_fought_forever(world):
+    async def go():
+        w = world(rpm=8200)
+        w.ec.override = w.ec.override_returns = True
+        p = await w.start()
+        await p.set_setting("keep_override_off", True)
+        await w.run(300)
+        assert w.ec.ops.count(("full_speed", False)) == main.OVERRIDE_TRIES
+        assert (await p.get_state())["override_contested"]
+    asyncio.run(go())
+
+
+def test_silent_stops_the_fan_when_cool_and_not_when_warm(world):
+    async def go():
+        w = world(rpm=2000)
+        p = await w.start()
+        await p.set_fan_preset("silent")
+        await p.set_setting("fan_enabled", True)
+        await w.run(60)
+        assert w.ec.rpm() == 0 and p.fan.status == "ok"
+        put(w.root, "/sys/class/hwmon/hwmon0/temp1_input", 65000)
+        await w.run(60)
+        assert w.ec.rpm() > 3500 and p.fan.status == "ok"
+    asyncio.run(go())

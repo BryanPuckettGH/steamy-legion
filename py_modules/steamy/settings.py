@@ -10,6 +10,7 @@ from .power import GPU_MODES, TDP_MIN_W
 # A fresh install changes nothing: every control starts off.
 DEFAULTS = {
     "fan_enabled": False,
+    "keep_override_off": False,
     "preset": "quiet",
     "steps": PRESETS["quiet"],
     "power_owner": "steamos",   # or "plugin"

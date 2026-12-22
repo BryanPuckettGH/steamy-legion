@@ -48,6 +48,7 @@ export const T = {
     presetGame: (game: string) => `Fan speed in ${game}`,
     sameAsUsual: "Same as usual",
     presets: {
+      silent: "Silent",
       quiet: "Quiet",
       balanced: "Balanced",
       cool: "Cool",
@@ -56,6 +57,7 @@ export const T = {
       custom: "Custom",
     } as Record<string, string>,
     presetHelp: {
+      silent: "Fan off up to 50°C, then the same as Quiet from 70°C",
       quiet: "Best for indie games and the home screen",
       balanced: "A little more air, still calm at idle",
       cool: "Full speed from 70°C, for heavy games",
@@ -148,6 +150,9 @@ export const T = {
     } as Record<string, string>,
     override: "Full speed override",
     overrideHelp: "A separate Lenovo switch that ignores every fan curve. It should normally be off. Turning it on makes the fan loud.",
+    keepOff: "Keep the override off",
+    keepOffHelp: "If it switches itself on again, for example after a restart, this turns it off within seconds. Never while the device is above 80°C.",
+    keepOffLost: "The override keeps coming back, so this plugin stopped fighting it for now. Save a report.",
     overrideOn: "The full speed override is ON. That alone explains a roaring fan. Turn it off below.",
     report: "Save report",
     reportHelp: "Writes everything worth knowing to a text file. No typing.",
