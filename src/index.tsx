@@ -29,8 +29,9 @@ function Content() {
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const tick = useRef(0);
   const view = useRef<Source | null>(null);   // null: the choices in use, also when the charger goes in or out
-  const update = useUpdate();
   const situation = useSituation();
+  // One window at a time, and none for somebody who can't use it because of Kid Mode.
+  const update = useUpdate(!!state && !state.welcome && !greeted && !state.kid.locked && !isOldPage(state.version) && situation === "one");
   const refresh = useCallback(async () => {
     try {
       const asked = view.current;

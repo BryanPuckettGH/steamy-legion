@@ -726,6 +726,8 @@ export const de: Strings = {
     updateKey: "Aktualisieren",
     busy: "Wird geladen…",
     later: "Später",
+    skip: "Version überspringen",
+    choices: "Später: Wir fragen morgen noch einmal. Überspringen: Ruhe bis zur nächsten Version.",
     again: "Noch einmal",
     close: "Schließen",
   },

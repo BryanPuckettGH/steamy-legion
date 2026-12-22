@@ -725,6 +725,8 @@ export const zh: Strings = {
     updateKey: "更新",
     busy: "正在下载…",
     later: "以后再说",
+    skip: "跳过此版本",
+    choices: "“以后再说”：明天再问你。“跳过”：下个版本之前不再提醒。",
     again: "再试一次",
     close: "关闭",
   },

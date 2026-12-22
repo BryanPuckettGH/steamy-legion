@@ -52,7 +52,7 @@ curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-power/main/inst
 
 Everything is off at first, and nothing on the device has changed yet.
 
-**Updates** come from inside the app. When there is a new version, an **Update** button is at the top: press it to see what changed, then update. Your settings are kept.
+**Updates** come from inside the app. When you open the app and there is a new version, a window shows what changed: update now, wait until tomorrow, or skip that version. Nothing is installed without a press, and your settings are kept.
 
 **You have Steamy Legion?** Update it in the app as always. It is the same app with a new name, and all your settings, backups and the PIN stay. Decky's own list says Steamy Legion until you restart the handheld.
 

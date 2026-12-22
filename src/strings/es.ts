@@ -726,6 +726,8 @@ export const es: Strings = {
     updateKey: "Actualizar",
     busy: "Descargando…",
     later: "Más tarde",
+    skip: "Saltar esta versión",
+    choices: "Más tarde: te preguntamos otra vez mañana. Saltar: nada más hasta la próxima versión.",
     again: "Intentar otra vez",
     close: "Cerrar",
   },

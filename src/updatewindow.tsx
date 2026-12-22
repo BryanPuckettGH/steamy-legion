@@ -1,4 +1,5 @@
-// The window behind "Check for updates". This file is the same in all our
+// The window behind "Check for updates". It also comes by itself when somebody opens
+// the app and there is a new version, see offerUpdate(). This file is the same in all our
 // apps: whatever differs between them comes in as `UpdateApp`, and the words
 // come from strings, in the language of Steam.
 import { ConfirmModal, Focusable, showModal } from "@decky/ui";
@@ -22,11 +23,35 @@ export type UpdateApp = {
   install: () => Promise<string | null>;
   /** The sentence for an error of `check`. */
   explain: (error: string) => string;
+  /** Somebody chose "Skip this version". */
+  onSkip?: () => void;
 };
 
 const W = T.updateWindow;
 
 const FIRST = 0; // Steam's number for "start at the top of the list"
+
+const DAY_MS = 24 * 3600 * 1000;
+
+/** What somebody said to a new version, kept by Steam for each app. */
+type Said = { skipped?: string; asked?: number };
+const key = (name: string) => `update-window:${name}`;
+const said = (name: string): Said => {
+  try {
+    return JSON.parse(localStorage.getItem(key(name)) ?? "{}");
+  } catch {
+    return {};
+  }
+};
+const note = (name: string, more: Said) => {
+  try {
+    localStorage.setItem(key(name), JSON.stringify({ ...said(name), ...more }));
+  } catch (e) {
+    console.warn(`${name}: could not remember the answer about the update`, e);
+  }
+};
+
+export const isSkipped = (name: string, version: string | null) => version !== null && said(name).skipped === version;
 
 const CSS = `
 .lu { color: #fff; }
@@ -39,7 +64,7 @@ const CSS = `
 .lu-versions b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
 .lu-versions .new b { color: var(--lu); }
 .lu-label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: rgba(255,255,255,.62); margin-bottom: 6px; }
-.lu-list { max-height: 34vh; overflow-y: auto; padding: 4px 8px; border-radius: 10px; background: rgba(0,0,0,.22); }
+.lu-list { max-height: 30vh; overflow-y: auto; padding: 4px 8px; border-radius: 10px; background: rgba(0,0,0,.22); }
 /* While there is more to scroll to, the bottom fades out. Without scrolling there is no animation, so no fade. */
 @property --lu-more { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @keyframes lu-more { from { --lu-more: 40px; } to { --lu-more: 0px; } }
@@ -73,10 +98,10 @@ const Changes = ({ list }: { list: Change[] }) => (
 );
 
 /** Steam hands `closeModal` to whatever is shown in a pop-up; `close` is ours, in case it does not. */
-function UpdateWindow({ app, closeModal, close }: { app: UpdateApp; closeModal?: () => void; close: () => void }) {
-  const [found, setFound] = useState<Found | null>(null);
+function UpdateWindow({ app, known, closeModal, close }: { app: UpdateApp; known?: Found; closeModal?: () => void; close: () => void }) {
+  const [found, setFound] = useState<Found | null>(known ?? null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const open = useRef(true);
   const leave = closeModal ?? close;
   const look = async () => {
@@ -91,7 +116,8 @@ function UpdateWindow({ app, closeModal, close }: { app: UpdateApp; closeModal?:
     if (open.current) setFound(result);
   };
   useEffect(() => {
-    void look();
+    open.current = true;
+    if (!known) void look();
     return () => {
       open.current = false;
     };
@@ -99,18 +125,24 @@ function UpdateWindow({ app, closeModal, close }: { app: UpdateApp; closeModal?:
   const update = async () => {
     if (busy) return;
     setBusy(true);
-    setNote(null);
-    let problem: string | null;
+    setProblem(null);
+    let wrong: string | null;
     try {
-      problem = await app.install();
+      wrong = await app.install();
     } catch (e) {
       console.error(`${app.name}: update failed`, e);
-      problem = app.explain("failed");
+      wrong = app.explain("failed");
     }
     if (!open.current) return;
     setBusy(false);
-    if (problem) setNote(problem);
+    if (wrong) setProblem(wrong);
     else leave(); // Decky's own window takes over
+  };
+  const skip = () => {
+    if (busy || !found?.latest) return;
+    note(app.name, { skipped: found.latest });
+    app.onSkip?.();
+    leave();
   };
 
   const ready = !!found?.available && !!found.latest;
@@ -123,6 +155,9 @@ function UpdateWindow({ app, closeModal, close }: { app: UpdateApp; closeModal?:
       bAlertDialog={!ready && !failed}
       bOKDisabled={busy}
       strOKButtonText={ready ? (busy ? W.busy : W.update(found.latest ?? "")) : failed ? W.again : W.close}
+      strMiddleButtonText={ready ? W.skip : undefined}
+      bMiddleDisabled={busy}
+      onMiddleButton={skip}
       strCancelButtonText={ready ? W.later : W.close}
       onOK={() => (ready ? void update() : failed ? void look() : leave())}
       onCancel={leave}
@@ -159,12 +194,33 @@ function UpdateWindow({ app, closeModal, close }: { app: UpdateApp; closeModal?:
             {list.length ? <Changes list={list} /> : <div className="lu-dim">{W.noList}</div>}
           </>
         )}
-        {note && <div className="lu-dim" style={{ color: "#ffa64d", marginTop: 10 }}>{note}</div>}
+        {ready && <div className="lu-dim" style={{ marginTop: 10 }}>{W.choices}</div>}
+        {problem && <div className="lu-dim" style={{ color: "#ffa64d", marginTop: 10 }}>{problem}</div>}
       </Focusable>
     </ConfirmModal>
   );
 }
 
-export function openUpdateWindow(app: UpdateApp) {
-  const modal: { Close: () => void } = showModal(<UpdateWindow app={app} close={() => modal.Close()} />, window, { strTitle: W.title });
+/** `known`: what was found already. Without it the window looks by itself. */
+export function openUpdateWindow(app: UpdateApp, known?: Found) {
+  const modal: { Close: () => void } = showModal(<UpdateWindow app={app} known={known} close={() => modal.Close()} />, window, { strTitle: W.title });
+}
+
+/** Opens the window by itself, for somebody who has just opened the app while `latest` is
+ * there. Not for a version they skipped, and at most once a day, whatever they answered.
+ * `still`: is the app still open, after GitHub was asked for the list of changes? */
+export async function offerUpdate(app: UpdateApp, latest: string, still: () => boolean) {
+  const quiet = (version: string) => {
+    const since = Date.now() - (said(app.name).asked ?? 0);
+    return isSkipped(app.name, version) || (since >= 0 && since < DAY_MS);
+  };
+  if (quiet(latest)) return;
+  try {
+    const found = await app.check();
+    if (!found.available || !found.latest || quiet(found.latest) || !still()) return;
+    note(app.name, { asked: Date.now() });
+    openUpdateWindow(app, found);
+  } catch (e) {
+    console.warn(`${app.name}: could not offer the update`, e);
+  }
 }

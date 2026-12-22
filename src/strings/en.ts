@@ -768,6 +768,8 @@ export const en = {
     updateKey: "Update",
     busy: "Downloading…",
     later: "Later",
+    skip: "Skip this version",
+    choices: "Later: we ask again tomorrow. Skip: quiet until the next version.",
     again: "Try again",
     close: "Close",
   },

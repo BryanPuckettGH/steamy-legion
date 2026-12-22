@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.1.0",
+    "date": "2026-12-22",
+    "changes": [
+      "When there is a new version, this window now comes by itself when you open the app. You can update, wait until tomorrow, or skip that version.",
+      "The \"Check for updates\" button stays, and it still finds a version you skipped."
+    ]
+  },
+  {
     "version": "3.0.0",
     "date": "2026-12-22",
     "changes": [

@@ -8,7 +8,7 @@ import { ACCENT, ACCENT_SOFT } from "./styles";
 import { version as BUILT } from "../package.json";
 import CHANGES from "../changes.json";
 import { Note, Row } from "./ui";
-import { openUpdateWindow } from "./updatewindow";
+import { isSkipped, offerUpdate, openUpdateWindow, type UpdateApp } from "./updatewindow";
 
 const INSTALL = 0; // Decky's numbers for its install window
 const UPDATE = 2;
@@ -166,31 +166,37 @@ export const isOldPage = (running: string) => /^\d+\.\d+\.\d+$/.test(running) &&
 
 const explain = (error: string) => T.update.errors[error] ?? T.update.failed;
 
-const openUpdates = () =>
-  openUpdateWindow({
-    name: T.name,
-    version: BUILT,
-    logo: <SteamyLogo size={52} />,
-    accent: ACCENT,
-    accentSoft: ACCENT_SOFT,
-    history: CHANGES,
-    check: () => api.checkUpdate(true),
-    install: () => install(),
-    explain,
-  });
+const UPDATES: UpdateApp = {
+  name: T.name,
+  version: BUILT,
+  logo: <SteamyLogo size={52} />,
+  accent: ACCENT,
+  accentSoft: ACCENT_SOFT,
+  history: CHANGES,
+  check: () => api.checkUpdate(true),
+  install: () => install(),
+  explain,
+};
 
 /** At the top when there is a new version, otherwise a quiet button at the bottom. Both
- * open the same window. */
-export function useUpdate() {
+ * open the same window, and with `offer` it also comes by itself. */
+export function useUpdate(offer: boolean) {
   const [latest, setLatest] = useState<string | null>(null);
+  const onSkip = () => setLatest(null);
   useEffect(() => {
-    api.checkUpdate(false).then((r) => setLatest(r.available ? r.latest : null), () => undefined);
+    api.checkUpdate(false).then((r) => setLatest(r.available && !isSkipped(T.name, r.latest) ? r.latest : null), () => undefined);
   }, []);
+  useEffect(() => {
+    if (!offer || latest === null) return;
+    let here = true;
+    void offerUpdate({ ...UPDATES, onSkip }, latest, () => here);
+    return () => void (here = false);
+  }, [offer, latest]);
   return {
     available: latest !== null,
     ui: (
       <Row>
-        <ButtonItem layout="below" onClick={openUpdates}>
+        <ButtonItem layout="below" onClick={() => openUpdateWindow({ ...UPDATES, onSkip })}>
           {latest === null ? T.update.check : T.update.install(latest)}
         </ButtonItem>
       </Row>
