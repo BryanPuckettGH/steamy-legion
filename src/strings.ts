@@ -1,8 +1,17 @@
 // Every word the user can see lives in this file, so another language only needs
 // another copy of it.
-import type { Diagnosis, Fan, Num, Source, State, SwitchBy } from "./api";
+import type { Diagnosis, Num, Preset, Source, State, SwitchBy } from "./api";
 
 const n = (v: Num | undefined) => (v == null ? "?" : v.toLocaleString("en-US"));
+
+/** What the texts call this handheld. */
+const me = (s: State) => s.handheld.name ?? "handheld";
+/** The watts of a choice, or nothing where only the maker knows them. */
+const watts = (s: State, id: Preset) => {
+  const w = s.watts[id];
+  return w == null ? null : `${s.can.exact ? "" : "about "}${w}\u00a0W`;
+};
+const and = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(", ");
 
 export type Verdict = { tone: "good" | "wait" | "bad" | "idle"; text: string; detail?: string };
 
@@ -29,11 +38,12 @@ const STAGES: Record<string, string> = {
 
 export const T = {
   name: "Steamy Legion",
-  loading: "Reading your Legion Go…",
+  loading: "Reading your handheld…",
   chart: { now: "now", collecting: "Collecting data…", title: "Temperature, last 5 minutes" },
-  unsupported: (model: string | null) =>
-    `Steamy Legion only controls the original Legion Go (83E1). This device reports "${model ?? "unknown"}", so everything here is read only.`,
-  ecMissing: "The fan chip cannot be read on this system, so fan control is unavailable.",
+  fanMissing: (s: State) =>
+    s.handheld.family === "legion"
+      ? "The fan chip cannot be read on this system, so fan control is unavailable."
+      : "This system has no driver for the fan yet, so the fan is left alone.",
   conflict: (name: string, controls: string) =>
     `${name} is also installed and can control ${controls}. Turn it off in Decky's plugin list so the two do not fight.`,
   foreignTable:
@@ -53,7 +63,40 @@ export const T = {
     text: "This app is free. To say thanks, point your phone's camera at the code.",
     link: "buymeacoffee.com/builtbyaveteran",
   },
-  metrics: { cpu: "Processor", gpu: "Graphics", fan: "Fan", power: "Power", board: "Board", ssd: "SSD", limit: "limit", asked: "asked" },
+  metrics: { cpu: "Processor", gpu: "Graphics", fan: "Fan", battery: "Battery", power: "Power", board: "Board", ssd: "SSD", limit: "limit", asked: "asked" },
+
+  /** For handhelds that nobody tried on a real one, or that the app cannot control. */
+  newcomer: {
+    unknown: "Steamy Legion does not know this device yet, so it changes nothing on it.",
+    unknownHelp: (s: State) =>
+      `It calls itself "${me(s)}". You can watch the temperatures and get a warning when it is hot. Tell us about it, and it may be added.`,
+    first: (s: State) =>
+      `Nobody has tried this app on a real ${me(s)} yet. ${s.control === "off" ? "You can be the first. Off always puts everything back." : "If something looks wrong, pick Off: that puts everything back."}`,
+    ask: (s: State) => `Does it work on your ${me(s)}?`,
+    askHelp: "You are one of the first to use it here. Play for a few minutes, then tell us.",
+    yes: "It works",
+    no: "Something is wrong",
+    thanks: "Thank you!",
+    thanksYes: "One more step helps everybody: tell us on GitHub, so that others know it too.",
+    thanksNo: "Tell us on GitHub what happened, so it can be fixed. Off puts everything back.",
+    tell: "Tell us on GitHub",
+    tellHelp: (s: State) => `So that others know how it works on the ${me(s)}`,
+    later: "Not now",
+    how: "Point your phone's camera at the code. It opens a short form. You need a free GitHub account.",
+    report: "The report from this handheld helps a lot. It has no serial number, no names and no games in it.",
+    here: "Open it here",
+    link: "github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml",
+  },
+
+  /** Where the power, or a part of it, cannot be set. */
+  noPower: (s: State): Verdict => ({
+    tone: "idle",
+    text: `The power of the ${me(s)} cannot be set ${s.can.power_missing ? "on this system" : "yet"}.`,
+    detail: s.can.power_missing
+      ? "This version of Linux has no control for it. An update of SteamOS may bring it. Everything else works."
+      : "Linux has no way to do that on this model so far. Temperatures and battery work, and graphics and processor are under Advanced.",
+  }),
+  noWatts: "This version of Linux cannot set exact watts here, so you get the closest of these choices.",
 
   source: {
     when: "When should settings change?",
@@ -81,7 +124,8 @@ export const T = {
     levelNote: (now: Num) => `Plugged in counts as a full battery.${now == null ? "" : ` It is at ${now}% now.`}`,
     emptyTitle: "When the battery is almost empty",
     save: "Help me save my game",
-    saveHelp: "Puts everything on low: 8 W and a quiet fan, whatever you picked. You get a message when it starts.",
+    saveHelp: (s: State) =>
+      `Puts everything on low${s.can.fan === "chip" ? `: ${watts(s, "indie")} and a quiet fan` : and("", watts(s, "indie")) && ` (${watts(s, "indie")})`}, whatever you picked. You get a message when it starts.`,
     saveAt: (v: number) => `Starts at ${v}%`,
     extras: "To win a few more minutes, it can also:",
     extra: {
@@ -97,14 +141,18 @@ export const T = {
   about: {
     title: "About this app",
     version: (v: string) => `Version ${v}`,
-    what: "Fan and power for the Lenovo Legion Go, in plain words.",
-    points: [
+    what: "Fan and power for your handheld, in plain words.",
+    device: (s: State) => (s.handheld.id == null ? "Unknown device" : s.handheld.tested ? me(s) : `${me(s)}, not tested yet`),
+    points: (s: State): [string, string][] => [
       ["A fan you can trust", "It measures the real fan speed and tells you when the fan does not listen."],
-      ["The right power for the game", "One tap sets the watts, the fan and the light. It can switch by itself with the charger or the battery."],
-      ["Help when it matters", "It finds out why a fan is loud, and helps you save your game when the battery is almost empty."],
-    ] as [string, string][],
+      [
+        "The right power for the game",
+        `One tap sets ${s.can.fan === "chip" ? "the watts, the fan and the light" : "the power that fits the game"}. It can switch by itself with the charger or the battery.`,
+      ],
+      ["Help when it matters", `It ${s.can.fan === "chip" ? "finds out why a fan is loud, and " : "warns you when it gets hot, and "}helps you save your game when the battery is almost empty.`],
+    ],
     sister: "Made to go together",
-    thanks: "Free and open source, BSD 3-Clause license. Built on ideas and code from Legion of Fans by marcodifatta and SimpleDeckyTDP by Aarron Lee. Not made by Lenovo or Valve.",
+    thanks: "Free and open source, BSD 3-Clause license. Built on ideas and code from Legion of Fans by marcodifatta and SimpleDeckyTDP by Aarron Lee, and on what the makers of Legion Go 2 Companion and Decky Ally Companion measured on their own handhelds. Not made by Valve or by the maker of any handheld.",
   },
   kid: {
     title: "Kid Mode",
@@ -148,7 +196,7 @@ export const T = {
     saveFailed: "It could not be saved there. Is there room, and is the drive still in?",
     list: "Your saved settings",
     none: "Nothing saved yet.",
-    restoreHelp: "Pick one to restore it. It also works on another Legion Go of the same model.",
+    restoreHelp: (s: State) => `Pick one to restore it. It also works on another ${me(s)} of the same model.`,
     locked: "Kid Mode is on. Enter the PIN first to restore or delete.",
     otherModel: "Made on another model, so it cannot be used here",
     restore: "Restore",
@@ -164,54 +212,89 @@ export const T = {
 
   control: {
     title: "How do you want to control it?",
-    list: [
-      ["together", "Together", "Fan and power follow one choice."],
-      ["separate", "Separately", "You pick the fan and the power yourself."],
-      ["off", "Off", "The Legion Go runs its own fan and power. Pick Together to let Steamy Legion do it."],
-    ] as ["together" | "separate" | "off", string, string][],
+    /** Where the fan is not ours, "together" and "separately" would promise too much. */
+    list: (s: State): ["together" | "separate" | "off", string, string][] => {
+      const { fan, power } = s.can;
+      const [one, two] = fan ? ["Together", "Separately"] : ["By game", "Yourself"];
+      if (!power)
+        return [
+          ["separate", "Yourself", "You pick the fan yourself."],
+          ["off", "Off", `The ${me(s)} runs its own fan. Pick "Yourself" to change that.`],
+        ];
+      return [
+        ["together", one, fan === "chip" ? "Fan and power follow one choice." : fan ? "One choice sets the power, and the fan follows it." : "One choice sets the power."],
+        ["separate", two, fan ? "You pick the fan and the power yourself." : "You pick the power yourself."],
+        ["off", "Off", fan ? `The ${me(s)} runs its own fan and power. Pick ${one} to let Steamy Legion do it.` : `Steamy Legion changes nothing. Pick "${one}" or "${two}" to start.`],
+      ];
+    },
   },
 
   modes: {
     title: "What are you playing?",
     savedFor: (game: string) => `Saved for ${game}`,
     names: { indie: "Indie games", middle: "Mid-size games", aaa: "AAA games", full: "Full power", own: "Your own wattage" } as Record<string, string>,
-    list: [
-      ["indie", "#4c8dff", "Quiet fan, 8 W, longest battery"],
-      ["middle", "#ffffff", "Balanced fan, 15 W"],
-      ["aaa", "#ff4d4d", "Loud fan, 20 W"],
-      ["full", "#b06cff", ""],
-    ] as [string, string, string][],
-    full: (steady: Num | undefined) => `Loud fan, ${n(steady)} W, best plugged in`,
+    list: (s: State): [Preset, string, string][] => {
+      const w = (id: Preset) => watts(s, id);
+      const all: [Preset, string, string][] =
+        s.can.fan === "chip"
+          ? [
+              ["indie", "#4c8dff", and("Quiet fan", w("indie"), "longest battery")],
+              ["middle", "#ffffff", and("Balanced fan", w("middle"))],
+              ["aaa", "#ff4d4d", and("Loud fan", w("aaa"))],
+              ["full", "#b06cff", and("Loud fan", w("full"), "best plugged in")],
+            ]
+          : [
+              ["indie", "#4c8dff", and("Longest battery", w("indie"))],
+              ["middle", "#ffffff", and("For most games", w("middle"))],
+              ["aaa", "#ff4d4d", and("For big games", w("aaa"))],
+              ["full", "#b06cff", and("All it has", w("full"), "best plugged in")],
+            ];
+      return all.filter(([id]) => id !== "full" || s.can.full);
+    },
     needsCustom: "On this Legion Go the fan only listens in Custom mode. You get the same watts and fan, but the light stays purple.",
-    contested: "Something keeps changing the power back, most often the TDP limit in Steam's performance menu. Turn that off, then pick again.",
     button: (side: string) => `Shortcut to try: hold the ${side} Legion button and press Y. Each press moves to the next choice.`,
     followed: (name: string) => `Switched to ${name}`,
   },
 
   fan: {
     speed: "Fan",
-    names: { quiet: "Quiet", balanced: "Balanced", loud: "Loud", custom: "Choose your own speeds", device: "Automatic" } as Record<string, string>,
-    about: {
-      quiet: "Off while it is cool, and as quiet as it safely can be after that.",
-      balanced: "Always a little air, faster in big games.",
-      loud: "Keeps it as cool as possible.",
-      custom: "You decide how fast the fan runs at each temperature.",
-      device: "The Legion Go decides, with the fan speeds built in by Lenovo.",
-    } as Record<string, string>,
+    /** [name, about]. A fan that the handheld steers itself is quietest when it is left alone. */
+    list: (s: State): Record<string, [string, string]> => {
+      const device = `The ${me(s)} decides, with the fan speeds built in by ${s.handheld.maker}.`;
+      const custom: [string, string] = ["Choose your own speeds", "You decide how fast the fan runs at each temperature."];
+      if (s.can.fan === "curve")
+        return {
+          device: ["Automatic", `${device} Usually the quietest.`],
+          balanced: ["Cooler", "Faster than usual, so it stays cooler. You will hear it more."],
+          loud: ["Coolest", "As cool as possible, and loud."],
+          custom,
+        };
+      return {
+        quiet: ["Quiet", "Off while it is cool, and as quiet as it safely can be after that."],
+        balanced: ["Balanced", "Always a little air, faster in big games."],
+        loud: ["Loud", "Keeps it as cool as possible."],
+        custom,
+        device: ["Automatic", device],
+      };
+    },
     change: "Change your fan speeds",
+    autoQuieter: "Measured just now: Automatic is quieter than these speeds.",
     retry: "Try again",
+    restart: "Start the fan program again",
+    restartHelp: "This is Valve's own program. Its settings stay as they are.",
   },
 
   curve: {
     title: "Your own fan speeds",
     titleFor: (source: string) => `Your own fan speeds: ${source}`,
     how: "Left is cool, right is hot. Drag a point up to make the fan faster at that temperature. With the controller, pick a temperature and press Y for faster or X for slower.",
+    howShort: "Drag a point, or pick a temperature and press Y for faster or X for slower.",
     at: (t: number, v: number) => (v ? `At ${t}°C the fan runs at ${v}%` : `At ${t}°C the fan is off`),
     faster: "Faster",
     slower: "Slower",
     startFrom: "Start from",
     guard: (t: number) => `Safety: from ${t}°C the fan always runs at 100%.`,
-    risky: (t: number) => `That is very little air at ${t}°C. The Legion Go may get hot and games may slow down.`,
+    risky: (s: State, t: number) => `That is very little air at ${t}°C. The ${me(s)} may get hot and games may slow down.`,
     failed: "These speeds could not be saved. Try again.",
     save: "Save and use",
     cancel: "Cancel",
@@ -220,26 +303,29 @@ export const T = {
   power: {
     choice: "Total power",
     intro: "Graphics and processor share the total power you picked, and can never use more than that. Leave both on Automatic for almost every game.",
-    choices: (full: Num | undefined): Record<string, string> => ({
-      indie: "Low, 8 W",
-      middle: "Medium, 15 W",
-      aaa: "High, 20 W",
-      full: `Full, ${n(full)} W`,
-      own: "Choose your own wattage",
-      steamos: "Automatic",
-    }),
-    about: (peak: Num | undefined): Record<string, string> => ({
-      indie: "Longest battery. Blue light.",
-      middle: "For most games. White light.",
-      aaa: "For big games. Red light.",
-      full: `Short bursts of ${n(peak)} W. Best plugged in. Purple light.`,
-      own: "More watts: faster, hotter, shorter battery. Purple light.",
-      steamos: "SteamOS decides. You can change it in Steam's performance menu.",
-    }),
-    notReady: "The Lenovo power driver is not available, so the power cannot be set.",
-    failed: "The last power change did not stick. The limit next to Power is what the device really uses.",
+    /** [name, about] */
+    list: (s: State): Record<string, [string, string]> => {
+      const light = (color: string) => (s.can.lights ? ` ${color} light.` : "");
+      const { short } = s.can;
+      const all: Record<string, [string, string]> = {
+        indie: [and("Low", watts(s, "indie")), `Longest battery.${light("Blue")}`],
+        middle: [and("Medium", watts(s, "middle")), `For most games.${light("White")}`],
+        aaa: [and("High", watts(s, "aaa")), `For big games.${light("Red")}`],
+        full: [and("Full", watts(s, "full")), `Short bursts of ${n(s.power.full.ppt_pl3_fppt)} W. Best plugged in.${light("Purple")}`],
+        own: [
+          "Choose your own wattage",
+          `More watts: faster, hotter, shorter battery.${short && short > s.power.profile.tdp ? ` Short bursts still reach ${short} W.` : ""}${light("Purple")}${s.handheld.id === "gos" ? " The fan gets louder with your own watts." : ""}`,
+        ],
+        steamos: ["Automatic", "SteamOS decides. You can change it in Steam's performance menu."],
+      };
+      if (!s.can.full) delete all.full;
+      if (!s.can.own) delete all.own;
+      return all;
+    },
     game: (g: string | null) => g ?? "this game",
-    real: "Watts in use (steady / short / peak)",
+    /** The watts files, and what they are called. */
+    rails: [["ppt_pl1_spl", "steady"], ["ppt_pl2_sppt", "short"], ["ppt_pl3_fppt", "peak"]] as [string, string][],
+    real: (s: State, names: string[]) => `Watts ${s.can.asked_only ? "last asked for" : "in use"} (${names.join(" / ")})`,
     tdp: (w: number) => `${w} W`,
     savedFor: (g: string | null) => (g ? `Saved for ${g}` : "Saved as your default"),
     gpu: "Graphics",
@@ -265,7 +351,7 @@ export const T = {
   advanced: {
     title: "Advanced",
     intro: "Nothing here is needed for normal use.",
-    pickSeparately: "Graphics and processor run on automatic. To change them, pick Separately at the top first.",
+    pickSeparately: (s: State) => `Graphics and processor run on automatic. To change them, pick ${s.can.fan ? "Separately" : "Yourself"} at the top first.`,
     changed: "Changed",
     groups: { games: "Games", backup: "Your settings", gpu: "Graphics", cpu: "Processor", source: "Battery and plugged in", heat: "Heat", fan: "Full speed", info: "Technical details" },
     perGame: "Remember choices per game",
@@ -275,8 +361,6 @@ export const T = {
     followHelp: (shown: string) => `Forgets what you picked for "${shown}"`,
     gpuMin: (v: number) => `Never slower than ${v} MHz`,
     gpuMax: (v: number) => `Never faster than ${v} MHz`,
-    smt: "Use all 16 threads",
-    smtHelp: "Off uses 8, which can save power in small games",
     boost: "Allow bursts of extra speed (boost)",
     boostHelp: "Off means less heat and noise, and lower top speed",
     governor: "Speed control (governor)",
@@ -290,10 +374,9 @@ export const T = {
       power: "Battery only",
     } as Record<string, string>,
     eppPinned: "Always fast ignores this",
-    smtSleep: "All threads on before sleep",
-    smtSleepHelp: "Avoids trouble when waking up",
     heatCap: "Lower the watts when it stays hot",
-    heatCapHelp: (min: number) => `For Full power and your own wattage. 3 W less after every ${min} minutes that it stays hot, never below 15 W.`,
+    heatCapHelp: (s: State) =>
+      `${!s.can.modes ? "" : s.can.full ? "For Full power and your own wattage. " : "For your own wattage. "}3 W less after every ${s.settings.heat_cap_minutes} minutes that it stays hot, never below ${s.can.heat_floor} W.`,
     heatCapTemp: (t: number) => `Hot means ${t}°C`,
     heatCapMinutes: (m: number) => `Every ${m} minutes`,
   },
@@ -307,6 +390,8 @@ export const T = {
     limit: "Stop charging at about 80%",
     limitHelp: "Good for the battery if it is usually plugged in",
     limitAlready: "The device is already limiting its charge",
+    full: "Always charge to 100%",
+    fullHelp: "Without this, charging stops at about 80% here, even when no limit is set in Steam",
     alert: "Warn me when it is hot",
     alertHelp: "A message when it stays that hot for 10 seconds",
     alertTemp: (t: number) => `Warn me at ${t}°C`,
@@ -314,7 +399,14 @@ export const T = {
 
   help: {
     title: "Help",
-    hint: "Loud fan, lights",
+    hint: (s: State) => (s.can.fan === "chip" ? "Loud fan, lights" : s.handheld.tested ? undefined : "Report"),
+    bios: (s: State) => {
+      if (s.handheld.id !== "go1") return null;
+      const why = "Lenovo took it back, because some devices did not start any more after it.";
+      return s.info.bios?.startsWith("N3CN42WW")
+        ? { warn: true, text: `You have BIOS N3CN42WW. ${why} If yours works, leave it as it is. If the screen ever stays black, Lenovo should repair it for free.` }
+        : { warn: false, text: `Do not install BIOS N3CN42WW. ${why}` };
+    },
     check: "Find out why the fan is loud",
     checkStop: "Stop the test",
     checkHelp:
@@ -336,7 +428,10 @@ export const T = {
     keepOffLost: "Full speed keeps coming back, so Steamy Legion stopped fighting it for now. Save a report under Help.",
     overrideOn: "Lenovo's full speed setting is on. That is why the fan is so loud. Turn it off below.",
     report: "Save a report",
-    reportHelp: "A text file with everything about the fan, for someone who helps you.",
+    reportHelp: (s: State) =>
+      s.handheld.tested
+        ? "A text file with everything about the fan, for someone who helps you."
+        : "A text file that shows what this device has and what the app did. No serial number, no names, no games.",
     reportSaved: (p: string) => `Saved to ${p}`,
     reportFailed: "The report could not be saved.",
     lightTitle: "What the power light means",
@@ -346,7 +441,7 @@ export const T = {
       ["#ff4d4d", "Red: Performance"],
       ["#b06cff", "Purple: Custom, for Full power or your own wattage"],
     ],
-    modeNow: (m: string | null) => (m ? `${modeName(m)}${MODE_LIGHTS[m] ? ` (${MODE_LIGHTS[m]} light)` : ""}` : "–"),
+    modeNow: ({ mode: m, can }: State) => (m ? `${modeName(m)}${can.lights && MODE_LIGHTS[m] ? ` (${MODE_LIGHTS[m]} light)` : ""}` : "–"),
     modeChanged: (was: string | null, byPlugin: boolean, ago: number) => {
       const when = ago < 90 ? `${ago} seconds` : ago < 5400 ? `${Math.round(ago / 60)} minutes` : `${Math.round(ago / 3600)} hours`;
       return `Changed from ${modeName(was)} ${when} ago by ${byPlugin ? "Steamy Legion" : "SteamOS, the firmware or another tool, not by Steamy Legion"}.`;
@@ -358,7 +453,7 @@ export const T = {
           ? "The fan was very loud at some point. The next quiet moment is written down too, to compare them."
           : null,
     steamosMode: "SteamOS itself prefers Custom on this model. That is why the light turns purple after you pick another mode in the BIOS. It is not a fault. Picking a choice at the top changes it back.",
-    info: { bios: "BIOS", os: "System", kernel: "Kernel", mode: "Power mode", chip: "Fan chip sensors (Lenovo's names)", lost: "Times the fan was taken back" },
+    info: { model: "Model", bios: "BIOS", os: "System", kernel: "Kernel", mode: "Power mode", chip: "Fan chip sensors (Lenovo's names)", lost: "Times the fan was taken back" },
   },
 
   update: {
@@ -394,9 +489,13 @@ export const T = {
   toast: {
     savingTitle: (percent: number) => `Battery at ${percent}%: save your game`,
     saving: "Everything is on low to give you more time. Plug in the charger to go back.",
-    hot: (t: number) => `Your Legion Go has been at ${Math.round(t)}°C for 10 seconds. Try a choice with fewer watts.`,
+    hot: (t: number) => `Your handheld has been at ${Math.round(t)}°C for 10 seconds. Try a choice with fewer watts.`,
     diagnosis: "The fan test is finished and a report is saved. Open Steamy Legion to read it.",
-    stopped: (t: number) => `The fan is standing still at ${Math.round(t)}°C. Close the game and let it cool down.`,
+    stopped: (t: number | null, why?: string) =>
+      why === "broken" || t == null
+        ? "The fan does not turn. Open Steamy Legion to see what helps."
+        : `The fan is standing still at ${Math.round(t)}°C. Close the game and let it cool down.`,
+    runsAgain: "The fan is running again.",
     gaveUpTitle: "The fan is not listening",
     gaveUp: "The firmware has the fan again. Open Steamy Legion to see why.",
   },
@@ -421,8 +520,75 @@ const modeHint = (mode: string | null) =>
     ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, pick Separately at the top, set Total power to Choose your own wattage, then try again.`
     : "";
 
-/** The one sentence at the top. It is green only when the measured RPM agrees. */
-export function fanVerdict(f: Fan, rpm: Num, mode: string | null): Verdict {
+/** A fan that stands still although it should not, and what has helped other owners. */
+export function stoppedVerdict(s: State): Verdict {
+  const nap = `put the ${me(s)} to sleep, count to 10 and wake it up`;
+  if (s.fan_stopped === "broken")
+    return {
+      tone: "bad",
+      text: "The fan does not turn. It says itself that it is stuck.",
+      detail: `Close your game, then ${nap}. That has helped other owners. If it stays like this, turn it off and let it cool down.`,
+    };
+  return {
+    tone: "bad",
+    text: `The fan stands still at ${Math.round(s.sensors.control_temp ?? 0)}°C.`,
+    detail: s.can.fan_program
+      ? `Close your game and press the button below. If that does not help, ${nap}.`
+      : "Close your game and let it cool down. If the fan never starts again, it may need repair.",
+  };
+}
+
+/** Why the power is not what was picked, and what helps. */
+export function powerProblem(s: State): Verdict | null {
+  const { can, power, source, settings } = s;
+  if (!can.power || !source.live || settings.power_owner !== "app") return null;
+  switch (power.ready ? power.status : "failed") {
+    case "ok":
+      return s.limit_ignored
+        ? { tone: "wait", text: `The ${me(s)} uses more watts than you picked.`, detail: "It may not listen to this limit. Please tell us with a report under Help." }
+        : null;
+    case "low_battery":
+      return { tone: "wait", text: `The battery is low, so ${s.handheld.maker} limits the power.`, detail: "Your own choice comes back after charging." };
+    case "yielded":
+      return { tone: "wait", text: "Other watts are in use right now.", detail: "SteamOS or Steam's performance menu has set them. To use yours again, pick your choice once more." };
+    case "contested":
+      return { tone: "wait", text: "Something keeps changing the power back.", detail: "Most often it is the TDP limit in Steam's performance menu. Turn that off, then pick again." };
+    default:
+      return {
+        tone: "wait",
+        text: "The last power change did not work.",
+        detail: can.asked_only || s.limit == null ? "Pick your choice once more." : "The limit next to Power is what the device really uses. Pick your choice once more.",
+      };
+  }
+}
+
+/** Whether the sentence at the top is about the fan. Then a problem with the power needs its own place. */
+export const fanOnTop = (s: State) => s.can.fan === "chip" || s.fan.status !== "off";
+
+/** The one sentence at the top. Where the maker's fan stays in charge, it is about the
+ * power. Green only when the measured watts agree, which they can only do in a game. */
+export function headline(s: State): Verdict {
+  const { can, power, source, settings } = s;
+  if (fanOnTop(s)) return fanVerdict(s);
+  if (!can.power) return { tone: "idle", text: `The ${me(s)} runs its own fan.` };
+  if (!source.live || settings.power_owner !== "app") return { tone: "idle", text: `The ${me(s)} runs its own fan and power.` };
+  const problem = powerProblem(s);
+  if (problem) return problem;
+  const id = s.game_mode ?? "middle";
+  const [name] = s.control === "together" ? [T.modes.names[id]] : T.power.list(s)[id][0].split(",");
+  const w = id === "own" ? `${power.profile.tdp} W` : watts(s, id as Preset);
+  const now = s.sensors.apu_w;
+  const proven = s.limit != null && now != null && now > s.limit * 0.6 && now <= s.limit * 1.25 + 2;
+  return {
+    tone: proven ? "good" : "idle",
+    text: `Set to ${id === "own" ? `your own ${w}` : and(name, w)}.`,
+    detail: `${now != null ? `Measured: ${now.toFixed(1)} W. ` : ""}The ${me(s)} runs the fan.`,
+  };
+}
+
+/** The same for a fan that is ours. Green only when the measured RPM agrees. */
+function fanVerdict(s: State): Verdict {
+  const { fan: f, rpm, mode } = s;
   const asked = `Asked for ${f.requested ?? "?"}%`;
   const is = `the fan is at ${n(rpm)} RPM`;
   const hotStep = f.step
@@ -430,7 +596,9 @@ export function fanVerdict(f: Fan, rpm: Num, mode: string | null): Verdict {
     : "The firmware is ignoring the curve.";
   switch (f.status) {
     case "off":
-      return { tone: "idle", text: "The Legion Go runs its own fan." };
+      return { tone: "idle", text: `The ${me(s)} runs its own fan.` };
+    case "set":
+      return { tone: "idle", text: "Your fan speeds are set.", detail: `Now at ${n(rpm)} RPM. After a few minutes of play it shows whether the fan really follows them.` };
     case "ok":
       return { tone: "good", text: rpm === 0 ? "The fan is off, because it is cool." : "The fan does what you picked.", detail: `Measured: ${n(rpm)} RPM.` };
     case "settling":
@@ -463,13 +631,15 @@ export function fanVerdict(f: Fan, rpm: Num, mode: string | null): Verdict {
           return {
             tone: "bad",
             text: `The fan ignored ${f.max_attempts} attempts and is at ${n(rpm)} RPM.`,
-            detail: `The firmware has the fan again.${modeHint(mode) || " Next: run the full diagnosis below."}`,
+            detail: `The firmware has the fan again.${s.can.fan === "chip" ? modeHint(mode) || " Next: run the full diagnosis below." : " Please tell us with a report under Help."}`,
           };
       }
     default:
       return { tone: "wait", text: f.status };
   }
 }
+
+const WINDOWS = "Do you also use Windows? Legion Space and other fan tools there can leave it on.";
 
 /** What the whole diagnosis points at, in one sentence plus what to do next. */
 export function diagnosisVerdict(d: Diagnosis): Verdict {
@@ -480,9 +650,9 @@ export function diagnosisVerdict(d: Diagnosis): Verdict {
     case "table_fixes_it":
       return { tone: "good", text: "The firmware runs the fan too fast, and Steamy Legion can slow it down.", detail: "Pick one of the choices at the top." };
     case "override_was_stuck":
-      return { tone: "good", text: "Found it: Lenovo's full speed setting was stuck on.", detail: `It is off now, and the fan went from ${rpm} to ${n(d.override_cleared_rpm)} RPM. If the noise returns, look here first.` };
+      return { tone: "good", text: "Found it: Lenovo's full speed setting was stuck on.", detail: `It is off now, and the fan went from ${rpm} to ${n(d.override_cleared_rpm)} RPM. ${WINDOWS} If the noise returns, look here first.` };
     case "override_returns":
-      return { tone: "bad", text: "Lenovo's full speed setting turns itself back on.", detail: "Something in the firmware or another tool sets it again. The saved report has the details." };
+      return { tone: "bad", text: "Lenovo's full speed setting turns itself back on.", detail: `Something in the firmware or another tool sets it again. ${WINDOWS} The saved report has the details.` };
     case "chip_thinks_hot":
       return { tone: "bad", text: `The fan chip listens, but it thinks it is hot${d.step ? ` (step ${d.step} of 10)` : ""}.`, detail: "The CPU is cool, so one of the chip's own sensors is the likely problem. The report lists all of them. No plugin can safely correct a sensor." };
     case "mode_matters":

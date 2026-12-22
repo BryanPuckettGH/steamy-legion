@@ -1,7 +1,8 @@
 {
   "name": "steamy-legion",
-  "version": "2.7.0",
-  "description": "Honest fan and power control for the original Lenovo Legion Go (83E1) on Decky Loader",
+  "version": "2.8.0",
+  "description": "Fan and power for handhelds on SteamOS, in plain words. A Decky Loader plugin made on the Lenovo Legion Go.",
+  "repository": "https://github.com/BryanPuckettGH/steamy-legion",
   "type": "module",
   "scripts": {
     "build": "rollup -c",

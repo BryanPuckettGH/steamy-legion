@@ -1,0 +1,290 @@
+"""Fans that follow a list of speeds by themselves: ROG Ally and MSI Claw.
+
+The kernel driver takes one speed per temperature and the device does the rest, so
+the fan stays safe when this app stops. The price: nobody can tell from the outside
+which speed is asked for at this moment, only which one should be. So a fan counts
+as proven only after it was measured both slow and fast at the right times.
+
+The same rules as in fan.py: 100 % at GUARD_C or without a temperature, never slower
+when it gets hotter, and hand the fan back when something is wrong.
+"""
+
+import json
+import math
+import os
+from collections import deque
+
+from .fan import GUARD_C, GUARD_CLEAR_C, MAX_ATTEMPTS, STEP_TEMPS, SUSPEND_PAUSE_S, interp
+
+SLOWEST = 5             # percent. Nobody has tried whether these fans may stop completely
+SETTLE_S = 15           # the asked speed must hold this long before the measured one counts
+CONTESTED_PER_MIN = 6   # each time costs twenty writes, so give up sooner than in fan.py
+WRITE_TRIES = 3
+FAR_APART = 40          # percent between two requests that cannot sound the same
+APART = 25
+STANDING_S = 20
+ROUNDED = 3             # the Claw's driver keeps whole percents, rounded down when written and when read
+
+
+class CurveFan:
+    whole_curve = True      # tick() wants all speeds, not just the one for this moment
+
+    def __init__(self, sys_, hwmon, points, marker_path, event=None):
+        self.s, self.name, self.points = sys_, hwmon, points
+        self.marker = marker_path     # exists only while the fan is ours
+        self.event = event or (lambda code, **kw: None)
+        self.driving = False
+        self.requested = None         # what the device should be doing at this temperature
+        self.status = "off"
+        self.gave_up = None           # None, "mismatch", "contested", "write_failed", "error"
+        self.attempts = self.reasserts = 0
+        self.foreign_table = False
+        self.proven = False
+        self._again = True            # tell the device once more, also if it seems to know
+        self._write_fails = 0
+        self._lost = deque()
+        self._guard_hold = False
+        self._paused_until = None
+        self._forget()
+
+    def _forget(self):
+        self._slow = self._fast = None    # (asked, rpm), the most different two seen
+        self._since = None                # when the present request began, and what it was
+        self._standing = None
+        self.proven = False
+
+    # ------------------------------------------------------------ the files
+    def _dir(self):
+        return self.s.hwmon(self.name)
+
+    def _fans(self):
+        d = self._dir()
+        return [f"{d}/pwm{n}" for n in (1, 2, 3) if d and self.s.exists(f"{d}/pwm{n}_auto_point1_pwm")
+                and self.s.exists(f"{d}/pwm{n}_enable")]
+
+    def available(self):
+        return bool(self._fans())
+
+    def _wanted(self, steps):
+        """[(temperature, 0-255)] for every point the device has."""
+        temps = STEP_TEMPS + [95, 100]
+        speeds = list(steps) + [100, 100]
+        return [(t, math.ceil(max(SLOWEST, v) * 255 / 100)) for t, v in list(zip(temps, speeds))[:self.points]]
+
+    def _on(self):
+        return [self.s.read(f"{fan}_enable") == "1" for fan in self._fans()]
+
+    def _has(self, fan, wanted):
+        for i, (temp, speed) in enumerate(wanted, 1):
+            has = self.s.int(f"{fan}_auto_point{i}_pwm")
+            if self.s.int(f"{fan}_auto_point{i}_temp") != temp or has is None or abs(has - speed) > ROUNDED:
+                return False
+        return True
+
+    def _write(self, wanted):
+        """True once every fan holds these speeds and is told to follow them."""
+        fans = self._fans()
+        for fan in fans:
+            if not self._has(fan, wanted):
+                for i, (temp, speed) in enumerate(wanted, 1):
+                    self.s.write(f"{fan}_auto_point{i}_temp", temp)
+                    self.s.write(f"{fan}_auto_point{i}_pwm", speed)
+        for fan in fans:
+            self.s.write(f"{fan}_enable", 1)
+        return bool(fans) and all(self._on()) and all(self._has(fan, wanted) for fan in fans)
+
+    # ------------------------------------------------------------ taking / releasing
+    def startup(self):
+        """Hand back what an earlier, crashed session left on."""
+        if not any(self._on()):
+            self._drop_marker()
+        elif os.path.exists(self.marker):
+            self.driving = True
+            self.event("crash_cleanup", ok=self.release())
+        else:
+            self.foreign_table = True     # another tool's: say so, do not touch it
+            self.event("foreign_table")
+
+    def _drop_marker(self):
+        try:
+            os.remove(self.marker)
+        except OSError:
+            pass
+
+    def _take(self):
+        """Keeps the points from before our first write, on disk in case this app is killed."""
+        os.makedirs(os.path.dirname(self.marker), exist_ok=True)
+        with open(self.marker, "w") as f:
+            json.dump({"fan": self.name, "points": {
+                f"{os.path.basename(fan)}_auto_point{i}_{what}": self.s.int(f"{fan}_auto_point{i}_{what}")
+                for fan in self._fans() for i in range(1, self.points + 1) for what in ("temp", "pwm")}}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        self.driving, self.foreign_table = True, False
+
+    def _old_points(self):
+        try:
+            with open(self.marker) as f:
+                return json.load(f).get("points", {})
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def release(self):
+        """Hand the fan back to the device. Safe to call at any time."""
+        if not self.driving:
+            return True
+        self.requested = None
+        for _ in range(3):
+            for fan in self._fans():
+                if self.s.read(f"{fan}_enable") == "1":     # on the Ally, one of them switches both off
+                    self.s.write(f"{fan}_enable", 2)
+            if not any(self._on()):
+                # They do nothing while the device decides, but somebody may switch them on later.
+                for name, value in self._old_points().items():
+                    if value is not None:
+                        self._put_back(f"{self._dir()}/{name}", value)
+                self.driving = False
+                self._drop_marker()
+                return True
+        self.event("release_failed")
+        return False
+
+    def _put_back(self, path, value):
+        """Until it reads as before: a little more is needed where the driver rounds down."""
+        for more in range(ROUNDED + 1):
+            if self.s.int(path) == value:
+                return
+            self.s.write(path, value + more)
+
+    # ------------------------------------------------------------ outside events
+    def reset(self, now=None):
+        """Fresh start: the user pressed something, or the device woke up."""
+        self.gave_up = None
+        self.attempts = self._write_fails = 0
+        self._again = True
+        self._paused_until = None
+        self._lost.clear()
+        self._forget()
+
+    def mode_written(self):
+        """This app changed the power mode, which switches the speeds off. Nobody fights."""
+        self._again = True
+
+    def suspend(self, now):
+        """The speeds stay in the device: an Xbox Ally X wakes up with a roar without them."""
+        self._paused_until = now + SUSPEND_PAUSE_S
+
+    def give_up(self, reason, **kw):
+        self.gave_up, self.status = reason, "gave_up"
+        self.event("gave_up", reason=reason, **kw)
+        self.release()
+
+    # ------------------------------------------------------------ main step
+    def tick(self, now, steps, temp, rpm):
+        """`steps` are the speeds at STEP_TEMPS, or None when fan control is off."""
+        if steps is None:
+            self.release()
+            self.status = "off"
+            if self.foreign_table and not any(self._on()):
+                self.foreign_table = False
+            return
+        if self._paused_until is not None:
+            if now < self._paused_until:
+                self.status = "paused"
+                return
+            self.reset(now)
+
+        guard = self._guard(now, temp)
+        if self.gave_up and not guard:
+            self.release()
+            self.status = "gave_up"
+            return
+        steps = [100] * len(STEP_TEMPS) if guard else steps
+        if not self._hold(now, self._wanted(steps), guard):
+            return
+        self.requested = 100 if guard else max(SLOWEST, interp(steps, temp))
+        self._judge(now, rpm, guard)
+
+    def _guard(self, now, temp):
+        if temp is None or temp >= GUARD_C:
+            if not self._guard_hold:
+                self.event("guard", temp=temp)
+            self._guard_hold = True
+        elif temp <= GUARD_CLEAR_C:
+            self._guard_hold = False
+        return self._guard_hold
+
+    def _hold(self, now, wanted, guard):
+        """Keeps the speeds in the device. Changing the power mode switches them off."""
+        on = self._on()
+        if self.driving and not self._again and on and all(on) and all(self._has(f, wanted) for f in self._fans()):
+            return True
+        if not self.driving:
+            self._take()
+        elif not all(on) and not self._again:
+            self.reasserts += 1
+            self._lost.append(now)
+            while now - self._lost[0] > 60:
+                self._lost.popleft()
+            if self.reasserts <= 5 or self.reasserts % 50 == 0:
+                self.event("control_lost", count=self.reasserts)
+            if len(self._lost) >= CONTESTED_PER_MIN and not guard:
+                self.give_up("contested")
+                return False
+        self._since = None
+        if self._write(wanted):
+            self._again, self._write_fails = False, 0
+            return True
+        self._write_fails += 1
+        self.status = "settling" if self._write_fails < WRITE_TRIES else "write_failed"
+        if self._write_fails >= WRITE_TRIES and not guard:
+            self.give_up("write_failed")
+        return False
+
+    def _judge(self, now, rpm, guard):
+        if guard:
+            self.status = "guard"
+            self._since = None
+            return
+        if rpm is None:
+            self.status = "unverified"
+            return
+        self.status = "ok" if self.proven else "recovering" if self.attempts else "set"
+        if self._since is None or abs(self._since[1] - self.requested) > 5:
+            self._since = (now, self.requested)
+        steady = now - self._since[0] >= SETTLE_S
+        if rpm == 0 and self.requested >= FAR_APART:
+            self._standing = self._standing or now
+            if now - self._standing >= STANDING_S:
+                self._recover(rpm)
+            return
+        self._standing = None
+        if not steady:
+            return
+        seen = (self.requested, rpm)
+        self._slow = seen if self._slow is None or seen[0] <= self._slow[0] else self._slow
+        self._fast = seen if self._fast is None or seen[0] >= self._fast[0] else self._fast
+        apart, slow, fast = self._fast[0] - self._slow[0], self._slow[1], self._fast[1]
+        if apart >= APART and fast > slow * 1.2 + 100:
+            self.proven, self.attempts, self.status = True, 0, "ok"
+        elif apart >= FAR_APART and fast < slow * 1.05:
+            self._recover(rpm)
+
+    def _recover(self, rpm):
+        """The fan does not follow. Some stay at an old speed after sleep, until told again."""
+        asked = self.requested
+        self._forget()
+        self._again = True
+        if self.attempts >= MAX_ATTEMPTS:
+            self.give_up("mismatch", asked=asked, rpm=rpm)
+            return
+        self.attempts += 1
+        self.status = "recovering"
+        self.event("mismatch", asked=asked, rpm=rpm, attempt=self.attempts)
+
+    def view(self):
+        return {
+            "status": self.status, "driving": self.driving, "requested": self.requested, "requested_rpm": None,
+            "step": None, "gave_up": self.gave_up, "attempts": self.attempts, "max_attempts": MAX_ATTEMPTS,
+            "reasserts": self.reasserts, "foreign_table": self.foreign_table,
+        }

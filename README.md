@@ -2,25 +2,39 @@
 
 # Steamy Legion
 
-A [Decky Loader](https://decky.xyz/) plugin for the **original Lenovo Legion Go (83E1)** on SteamOS. Fan and power in one place, in plain English, and it never says the fan is fixed unless the measured RPM agrees.
+**Fan and power for handhelds on SteamOS, in plain words.** A [Decky Loader](https://decky.xyz/) plugin, made on the original Lenovo Legion Go.
 
-![Settings that change with the charger, settings that change by battery level, and an almost empty battery](docs/images/panel.png)
+Pick the kind of game you play, and the power, the fan and the light follow. If your Legion Go roars for no reason, one button finds out why. It only says "fixed" when the measured fan speed agrees.
 
-*Screenshots come from a simulated Legion Go, not a real one.*
+[**Install**](#install) · [**Which handhelds**](#which-handhelds) · [**What it does**](#what-it-does) · [**Fan too loud?**](#fan-too-loud) · [**Get help**](#get-help)
 
-> **Status:** on the first real Legion Go it found the cause of a roaring fan, Lenovo's full speed override stuck on, and brought it from 7,400 to about 1,500 RPM. By ear, it stayed calm after two full power offs and a sleep. See [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md).
+![Steamy Legion on a Legion Go, a ROG Ally X and a Steam Deck](docs/images/panel.png)
+
+*The pictures come from pretend handhelds on a computer, not from real ones.*
 
 <a href="https://www.buymeacoffee.com/builtbyaveteran"><img src="docs/images/coffee-button.png" width="217" height="50" alt="Buy me a coffee"></a>
 
+## Which handhelds
+
+The app finds out which handheld it is on and shows only what works there.
+
+| Handheld | Power | Fan | Tried for real |
+|---|---|---|---|
+| **Legion Go** | One press, or your own watts | Full control, checked against the measured speed | **Yes** |
+| Legion Go 2, Legion Go S | One press, or your own watts | Lenovo's own | Not yet |
+| ROG Ally, Ally X, Xbox Ally, Xbox Ally X | One press, or your own watts | ASUS's own, or cooler | Not yet |
+| Steam Deck LCD and OLED | One press, or your own watts | Valve's own, with a warning when it stands still | Not yet |
+| MSI Claw | One press, MSI's three modes | MSI's own, or cooler | Not yet |
+| Zotac Zone | One press, or your own watts | Zotac's own | Not yet |
+| GPD, AYANEO, ONEXPLAYER, AOKZOE, AYN | Temperatures, battery, graphics and processor only | Not changed | Not yet |
+
+**"Not yet" means exactly that:** it is built from the Linux drivers and from what owners measured, and tested on pretend versions of those handhelds. The app says so too. On a handheld it does not know, it changes nothing.
+
+Do you own one of these? [Two minutes of your time](https://github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml) turn a "Not yet" into a "Yes". The watts for each model are in [docs/HANDHELDS.md](docs/HANDHELDS.md).
+
 ## Install
 
-You need Decky Loader. If Legion of Fans, SimpleDeckyTDP or Legion Center is on, turn it off in Decky first. LegionGoRemapper can stay. There is no need to unzip anything.
-
-**From the zip**
-
-1. Download `SteamyLegion.zip` on the Legion Go: open [download/SteamyLegion.zip](download/SteamyLegion.zip) and press the download button.
-2. In Game Mode open Decky, go to its settings, General, and turn on Developer mode.
-3. In the new Developer tab choose **Install Plugin from ZIP File** and pick the file.
+You need [Decky Loader](https://decky.xyz/). If another app sets your fan or power, such as SimpleDeckyTDP, PowerControl or Legion of Fans, turn it off in Decky first. LegionGoRemapper can stay.
 
 **With one command** (Desktop Mode, Konsole)
 
@@ -28,17 +42,63 @@ You need Decky Loader. If Legion of Fans, SimpleDeckyTDP or Legion Center is on,
 curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-legion/main/install.sh | bash
 ```
 
-## Updates
+**From the zip**, with nothing to type
 
-Open Steamy Legion. When there is a new version, an **Update** button is at the top: press it to see what changed, then update. Settings are kept. The new screens open by themselves; if they cannot, the panel says so and offers a **Restart Steam** button. Without one, **Check for updates** is at the bottom, and shows what changed so far.
+1. On the handheld, open [download/SteamyLegion.zip](download/SteamyLegion.zip) and press the download button. Do not unzip it.
+2. In Game Mode open Decky, go to its settings, General, and turn on Developer mode.
+3. In the new Developer tab choose **Install Plugin from ZIP File** and pick the file.
 
-The panel asks GitHub for the newest version number when you open it, at most every 6 hours. Nothing about you or the device is sent. The download is checked before the old version is removed.
+Everything is off at first, and nothing on the device has changed yet.
 
-## First five minutes
+**Updates** come from inside the app. When there is a new version, an **Update** button is at the top: press it to see what changed, then update. Your settings are kept.
 
-1. Open Steamy Legion. Everything is off, and nothing on the device has changed.
-2. Close any game. Open **Help** and press **Find out why the fan is loud** while the fan is loud. It takes about 4 minutes, gets loud, and changes the power light for a while. A report is saved to the desktop by itself.
-3. Read the answer:
+## What it does
+
+### One question: how do you want to control it?
+
+- **Together:** pick Indie games, Mid-size games, AAA games or Full power. That one choice sets everything.
+- **Separately:** pick the fan and the power on their own, for example a quiet fan at 15 W, or your own watts.
+- **Off:** the app leaves the fan and the power alone, and puts back what was there before.
+
+Picked while a game runs, a choice is remembered for that game.
+
+On the original Legion Go it looks like this. Other handhelds have [their own numbers](docs/HANDHELDS.md).
+
+| Together | Fan | Lenovo mode | Light |
+|---|---|---|---|
+| Indie games | Quiet | Quiet, about 8 W | Blue |
+| Mid-size games | Balanced | Balanced, about 15 W | White |
+| AAA games | Loud | Performance, about 20 W | Red |
+| Full power | Loud | Custom, 30 W with short bursts up to 41 W | Purple |
+
+### Other settings on battery and plugged in
+
+Low watts on the go, full power at the desk. The app switches by itself when you plug in, or at a battery level you choose, or never.
+
+**Help me save my game** is there for an almost empty battery: everything goes to low, with a message on screen. If you like, it also dims the screen and turns off Wi-Fi and Bluetooth. All of it goes back when the charger is in.
+
+<img src="docs/images/switch.png" width="560" alt="The window that decides when settings change">
+
+### Your own fan speeds
+
+Drag the fan speed for each temperature, or change it with the controller. From 90°C on it stays at 100%.
+
+<img src="docs/images/curve.png" width="560" alt="The window for your own fan speeds">
+
+### And also
+
+- **Temperatures, fan speed and watts** in one look, with a history for this session.
+- **Graphics and processor**, for those who want them, under Advanced.
+- **Battery:** charge limit, a warning when it gets hot, and lower watts when it stays hot.
+- **Kid Mode:** a four digit PIN in front of every setting. It cannot stop someone from removing the app or using Desktop Mode. Forgot the PIN? Uninstall the app in Decky's settings and install it again.
+- **Save and restore settings** as named files on the desktop, an SD card or a USB drive.
+- **[Glowy Legion](https://github.com/BryanPuckettGH/glowy-legion)** is the other half: lights, buttons and startup movies. Each app can install and open the other, and one PIN covers both.
+
+## Fan too loud?
+
+An original Legion Go can roar all the time, whatever you set. On the first one this app was tried on, Lenovo's full speed setting was stuck on. The app found it, turned it off, and the fan went from 7,400 to about 1,500 RPM. By ear, it stayed calm after two full power offs and a sleep. The whole story with all numbers is in [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md).
+
+To check yours: close any game, open **Help** and press **Find out why the fan is loud** while it is loud. It takes about 4 minutes, gets loud, and changes the power light for a while. Then it tells you what it found:
 
 | It says | It means |
 |---|---|
@@ -51,60 +111,25 @@ The panel asks GitHub for the newest version number when you open it, at most ev
 | Nothing changes this fan | The chip is not taking orders. If the fan is quiet in the BIOS, the fan itself is fine |
 | It reacts, but not to its speed table | This way of steering does not work on this unit or BIOS |
 
-## The fan recorder
+This check is for the original Legion Go (83E1) only. A small recorder also runs all the time and only reads: it writes down when the fan starts and stops roaring, after every wake-up too, and who changed the power mode.
 
-It is always on and only reads. It writes down when the fan starts and stops roaring, follows it for 3 minutes after every wake-up, notes every power mode change and who made it, and compares the fan chip's state in a loud moment with a quiet one. All of it goes into the report and survives restarts.
+## Get help
 
-## What it does
-
-**On battery and plugged in** each have their own choices, for example low watts on the go and full power at the desk. **When should settings change?** at the top decides that: **When I plug in**, **By battery level** (one set above a percentage you choose, one below), or **Never**. Below it, pick which of the two you want to see and change; the one in use is marked. Until you change something for one of them, both do the same.
-
-**Help me save my game** is an option for an almost empty battery. At 10%, or another level from 5 to 20%, everything goes to 8 W and a quiet fan, with a message on screen. It can also dim the screen, turn off Wi-Fi, and turn off Bluetooth when nothing is connected with it. All of that is off until you pick it, and goes back when the charger is in, even if the battery ran empty in between.
-
-![The window that decides when to switch](docs/images/switch.png)
-
-**Then one question:** how do you want to control it?
-
-- **Together:** pick the kind of game, and fan, power and light follow.
-- **Separately:** pick the fan (Quiet, Balanced, Loud) and the power (8, 15, 20 or 30 W, or your own watts) on their own, for example a quiet fan at 15 W, or full power on a dock with its own cooling. Either one can also be left to the device.
-  **Choose your own speeds** opens a window where you drag the fan speed for each temperature, or change it with the controller. 90°C stays at 100%.
-- **Off:** Steamy Legion leaves the fan and the power alone.
-
-Only the settings that belong to the answer are shown. Picked while a game runs, a choice is remembered for that game.
-
-| Together | Fan | Lenovo mode | Light |
-|---|---|---|---|
-| Indie games | Quiet | Quiet, about 8 W | Blue |
-| Mid-size games | Balanced | Balanced, about 15 W | White |
-| AAA games | Loud | Performance, about 20 W | Red |
-| Full power | Loud | Custom, 30 W with short bursts up to 41 W | Purple |
-
-![The window for your own fan curve](docs/images/curve.png)
-
-**Lenovo's own shortcut.** The firmware steps through its modes with Legion button + Y, and the panel follows. In the SteamOS controller mode the Linux driver documents that this moves to the **right** Legion button. The panel shows which side applies. Not yet confirmed on a real device.
-
-**Graphics and processor** run on automatic. Under Separately they can be changed in Advanced, from Save battery to clock limits, threads, boost, governor and energy preference. They share the total power and can never use more than that. Lenovo's full speed setting is in Advanced too.
-
-- **Proves it.** After every request it compares the real RPM with what it asked for, and says so either way.
-- **Tries, then stops.** If the fan ignores it: rewrite the table, then release and retake the fan twice. After that the firmware gets the fan back and you are told what to do next.
-- **One owner for power.** SteamOS (default, the plugin never writes the watts or power mode) or Steamy Legion.
-- **Keeps Lenovo's full speed setting off**, if you ask it to, in case it returns after a restart or sleep.
-- **Choices per game, and for battery and charger** for power, fan, graphics and processor.
-- **Cleans up.** Turning a control off, disabling the plugin or uninstalling it puts back what was there before, and a crash is cleaned up at the next start.
-- **Names conflicts** with other fan and power tools.
-- **Kid Mode**, under Advanced: a four digit PIN in front of every setting. It cannot stop someone from removing the app or using Desktop Mode. Forgot the PIN? Uninstall the app in Decky's settings and install it again.
-- **Save and restore settings**, under Advanced: as named files on the desktop, an SD card or a USB drive. They also work on another Legion Go of the same model.
-- **Goes together with [Glowy Legion](https://github.com/BryanPuckettGH/glowy-legion)** for the stick lights, back buttons and startup movies. Each app can install and open the other, and one Kid Mode PIN covers both.
-- **Optional:** charge limit, heat warning, lowering the watts when it stays hot.
+- **Something is wrong, or you have a handheld with "Not yet":** open **Help** in the app and save a report. It lands on your desktop as a text file, with no serial number, no names and no games in it. Then [open an issue](https://github.com/BryanPuckettGH/steamy-legion/issues/new/choose). The app also shows a code you can scan with a phone.
+- **The Decky button is gone:** Steam changed in December 2026, and the new one needs Decky 4.0.0 or newer. Update Steam, then [install Decky again](https://decky.xyz/) over the old one.
+- **Something feels off:** pick **Off**. Everything goes back to how it was.
 
 ## Safety
 
-- 100% fan from 90°C, or whenever the temperature cannot be read, while fan control is on.
-- The hot steps never go below the firmware's own minimums.
-- Any unexpected error hands the fan back to the firmware.
-- On any model other than 83E1 it only reads.
+- It needs to run as root, like every app that sets watts or fans on Linux.
+- On the original Legion Go it writes to the fan chip itself, through a route Lenovo does not document. On every other handheld it only uses the switches the Linux driver offers.
+- 100% fan from 90°C, or whenever the temperature cannot be read, while it controls the fan.
+- The hot steps never go below the maker's own minimums. Any unexpected error hands the fan back.
+- It checks the real fan speed after every request. If the fan ignores it three times, the maker's own control gets the fan back and you are told what to do next.
+- Turning it off, disabling it or uninstalling it puts back what was there before. A crash is cleaned up at the next start.
+- It asks GitHub for the newest version number when you open it, at most every 6 hours. Nothing about you or the device is sent.
 
-It runs as root and writes to the fan controller through an unofficial route. Use it at your own risk.
+Use it at your own risk. It is not made by or connected with Lenovo, ASUS, Valve, MSI or any other maker.
 
 ## Develop
 
@@ -119,13 +144,18 @@ pnpm run package   # download/SteamyLegion.zip
 
 | File | Holds |
 |---|---|
-| `py_modules/steamy/fan.py` | Fan control, RPM check, recovery |
-| `py_modules/steamy/diagnose.py` | The full diagnosis |
-| `py_modules/steamy/power.py` | TDP, GPU, CPU, charge limit, restoring originals |
-| `py_modules/steamy/hw.py` | The only code that touches the hardware |
-| `py_modules/steamy/update.py` | Finding and checking updates |
+| `main.py` | What the panel can ask for, and the loop that keeps an eye on things |
+| `py_modules/steamy/devices.py` | Which handheld is this? |
+| `py_modules/steamy/handhelds.py` | What each handheld can do, and its watts |
+| `py_modules/steamy/power.py` | Watts, power modes, graphics, processor, charge limit, putting everything back |
+| `py_modules/steamy/fan.py` | The Legion Go's fan: control, speed check, recovery |
+| `py_modules/steamy/curvefan.py` | Fans that Linux can steer: ROG Ally, MSI Claw |
+| `py_modules/steamy/diagnose.py` | Why is the fan loud? |
+| `py_modules/steamy/hw.py` | The only code that touches the Legion Go's fan chip |
 | `src/strings.ts` | Every visible word, ready for translation |
-| `tests/fakes.py` | The simulated Legion Go |
+| `tests/fakes.py`, `tests/handheld_sim.py` | The pretend Legion Go, and 23 other pretend handhelds |
+
+To add a handheld, start in `handhelds.py`. Every model there is tried by `tests/test_handhelds.py` on its own.
 
 ## Say thanks
 
@@ -139,4 +169,4 @@ The app is free. If it helped you, you can buy me a coffee: press the button, or
 
 Built on code from [Legion of Fans](https://github.com/marcodifatta/legion-of-fans) by marcodifatta, which itself follows [SimpleDeckyTDP](https://github.com/aarron-lee/SimpleDeckyTDP) by Aarron Lee for power handling. Both are BSD-3-Clause and their notices are in [LICENSE](LICENSE).
 
-Hardware facts were learned from [Legate](https://github.com/Maikuh/legate), [Panel de Control](https://github.com/Hooandee/panel-de-control) and [LeGo Decky Toolbox](https://github.com/kazzzzzzzzzzuya/LeGo-decky-toolbox). No code was copied from them. None of these projects endorse this one.
+What other handhelds can do was learned from the Linux drivers, from Valve's steamos-manager ([public copy](https://github.com/evlaV/steamos-manager)), and from people who measured their own: [Legion Go 2 Companion](https://github.com/Rayekkk/LegionGo2Companion) by Rayekkk, [Decky Ally Companion](https://github.com/bassobr/Decky-Ally-Companion) by bassobr, [Handheld Daemon](https://github.com/hhd-dev/hhd), [Legate](https://github.com/Maikuh/legate), [Panel de Control](https://github.com/Hooandee/panel-de-control) and [LeGo Decky Toolbox](https://github.com/kazzzzzzzzzzuya/LeGo-decky-toolbox). No code was copied from them. None of these projects endorse this one.

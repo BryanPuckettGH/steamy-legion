@@ -1,7 +1,8 @@
-"""Hardware access for the original Lenovo Legion Go (83E1).
+"""Hardware access.
 
 Everything that touches the device goes through `Sys` (files under /sys, /proc)
-and `EC` (the fan controller). The tests replace both.
+and `EC` (the fan chip of the original Legion Go, 83E1, and of nothing else). The
+tests replace both.
 
 Parts derived from Legion of Fans, Copyright (c) 2026 marcodifatta, BSD-3-Clause.
 """
@@ -90,13 +91,19 @@ class Sys:
 
 class EC:
     """Byte access to the fan controller through /dev/mem. Maps per access, so a
-    mapping is never held open. Never raises."""
+    mapping is never held open. Never raises.
+
+    On any other model these addresses are something else, so the model is checked
+    here too, where nobody can forget it."""
 
     def __init__(self, log=None):
         self.log = log or (lambda msg: None)
         self.error = None
+        self.right_model = Sys().read("/sys/class/dmi/id/product_name") == SUPPORTED_PRODUCT
 
     def _access(self, fn, write=False):
+        if not self.right_model:
+            raise OSError(f"only for {SUPPORTED_PRODUCT}")
         fd = os.open("/dev/mem", (os.O_RDWR if write else os.O_RDONLY) | os.O_SYNC)
         try:
             prot = mmap.PROT_READ | (mmap.PROT_WRITE if write else 0)
@@ -196,15 +203,36 @@ def snapshot_diff(a, b):
 
 
 def plugged_in(s):
-    """The charger. Kernels name it differently, so any mains supply counts."""
-    supplies = s.glob("/sys/class/power_supply/*/online")
-    mains = [f for f in supplies if s.read(f.replace("/online", "/type")) in ("Mains", None)]
-    return any(s.read(f) == "1" for f in mains or supplies)
+    """The charger. Kernels name it differently, so any mains supply counts. A USB-C
+    port does not: those can say that they are on without a charger."""
+    return any(s.read(f) == "1" and s.read(f.replace("/online", "/type")) in ("Mains", None)
+               for f in s.glob("/sys/class/power_supply/*/online"))
+
+
+def battery(s):
+    """The folder of the device's own battery. Its name differs per maker, and the
+    batteries of controllers and mice are listed in the same place."""
+    found = [os.path.dirname(f) for f in s.glob("/sys/class/power_supply/*/type") if s.read(f) == "Battery"]
+    own = [f for f in found if s.read(f"{f}/scope") != "Device"]
+    own.sort(key=lambda f: not os.path.basename(f).startswith("BAT"))
+    return own[0] if own else "/sys/class/power_supply/BATT"
+
+
+def fan_rpm(s):
+    """The fastest fan the kernel knows. Only for devices whose fan chip we do not read ourselves."""
+    speeds = [s.int(f) for f in s.glob("/sys/class/hwmon/hwmon*/fan*_input")]
+    return max((v for v in speeds if v is not None and 0 <= v < 12000), default=None)
+
+
+def fan_fault(s):
+    """The fan's own driver says that it does not turn. Only some have this file."""
+    return any(s.read(f) == "1" for f in s.glob("/sys/class/hwmon/hwmon*/fan*_fault"))
 
 
 def read_sensors(s):
-    cpu, gpu, nvme, acpi, bath = (s.hwmon(n) for n in ("k10temp", "amdgpu", "nvme", "acpitz", "BATT"))
-    bat = "/sys/class/power_supply/BATT"
+    bat = battery(s)
+    cpu, gpu, nvme, acpi, bath = (s.hwmon(n) for n in ("k10temp", "amdgpu", "nvme", "acpitz", os.path.basename(bat)))
+    cpu = cpu or s.hwmon("coretemp")     # Intel
     busy = s.glob("/sys/class/drm/card*/device/gpu_busy_percent")
     freqs = [s.int(f) for f in s.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq")]
     freqs = [f for f in freqs if f]
@@ -212,12 +240,15 @@ def read_sensors(s):
     bat_w = s.num(f"{bath}/power1_input", 1_000_000) if bath else None
     if bat_w is not None and status == "Discharging":
         bat_w = -bat_w
+    apu_w = s.num(f"{gpu}/power1_input", 1_000_000) if gpu else None
+    if apu_w is None and gpu:
+        apu_w = s.num(f"{gpu}/power1_average", 1_000_000)
     out = {
         "cpu_c": s.num(f"{cpu}/temp1_input", 1000) if cpu else None,
         "gpu_c": s.num(f"{gpu}/temp1_input", 1000) if gpu else None,
         "nvme_c": s.num(f"{nvme}/temp1_input", 1000) if nvme else None,
         "board_c": s.num(f"{acpi}/temp1_input", 1000) if acpi else None,
-        "apu_w": s.num(f"{gpu}/power1_input", 1_000_000) if gpu else None,
+        "apu_w": apu_w,
         "gpu_busy": s.int(busy[0]) if busy else None,
         "cpu_mhz": round(sum(freqs) / len(freqs) / 1000) if freqs else None,
         "battery_pct": s.int(f"{bat}/capacity"),

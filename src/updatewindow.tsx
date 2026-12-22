@@ -59,12 +59,12 @@ const CSS = `
 .lu-version { display: inline-block; font-size: 13px; font-weight: 700; color: var(--lu); padding: 8px 8px 2px; }
 .lu-line { display: flex; gap: 10px; font-size: 14px; line-height: 1.4; padding: 5px 8px; border-radius: 6px; }
 .lu-line::before { content: "•"; color: var(--lu); }
-.lu-line.gpfocus { background: rgba(255,255,255,.12); }
+.lu-line.gpfocus { background: rgba(255,255,255,.12); outline: 2px solid #fff; outline-offset: -2px; }
 `;
 
 /** Every line can be selected, so the list scrolls with the controller as well as by touch. */
 const Changes = ({ list }: { list: Change[] }) => (
-  <Focusable className="lu-list" flow-children="vertical" navEntryPreferPosition={FIRST}>
+  <Focusable className="lu-list" flow-children="column" navEntryPreferPosition={FIRST}>
     {list.map((v) => (
       <div key={v.version}>
         <div className="lu-version">{v.version}</div>

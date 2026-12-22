@@ -1,7 +1,7 @@
 import { ConfirmModal, Focusable, showModal, TextField } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
 import { FaDesktop, FaSave, FaSdCard } from "react-icons/fa";
-import { api, type Backup, type Place } from "./api";
+import { api, type Backup, type Place, type State } from "./api";
 import { T } from "./strings";
 import { Styles } from "./styles";
 import { Card, Press } from "./ui";
@@ -10,7 +10,8 @@ const B = T.backup;
 const same = (a: Backup | null, b: Backup) => a?.place === b.place && a.name === b.name;
 
 /** Steam hands `closeModal` to whatever is shown in a pop-up; `close` is ours, in case it does not. */
-function BackupModal({ locked, closeModal, close, done }: { locked: boolean; closeModal?: () => void; close: () => void; done: () => void }) {
+function BackupModal({ state, closeModal, close, done }: { state: State; closeModal?: () => void; close: () => void; done: () => void }) {
+  const { locked } = state.kid;
   const [places, setPlaces] = useState<Place[]>([]);
   const [backups, setBackups] = useState<Backup[] | null>(null);
   const [place, setPlace] = useState("device");
@@ -82,7 +83,7 @@ function BackupModal({ locked, closeModal, close, done }: { locked: boolean; clo
         </Focusable>
         {note && <div className="sl-note" style={{ color: "#fff", textAlign: "center" }}>{note}</div>}
         <div className="sl-group">{B.list}</div>
-        <div className="sl-note" style={{ margin: "8px 0" }}>{backups?.length === 0 ? B.none : locked ? B.locked : B.restoreHelp}</div>
+        <div className="sl-note" style={{ margin: "8px 0" }}>{backups?.length === 0 ? B.none : locked ? B.locked : B.restoreHelp(state)}</div>
         {backups?.map((b) => (
           <div key={`${b.place}/${b.name}`} style={{ marginBottom: 8 }}>
             <Card
@@ -93,7 +94,7 @@ function BackupModal({ locked, closeModal, close, done }: { locked: boolean; clo
               pick={() => pick(b)}
             />
             {same(picked, b) && !locked && (
-              <Focusable className="sl-buttons" flow-children="horizontal">
+              <Focusable className="sl-buttons" flow-children="row">
                 {b.fits && (
                   <Press on onPress={() => void run(api.restoreBackup(b.place, b.name), () => B.restored(b.name), B.failed)}>
                     {B.restore}
@@ -110,9 +111,9 @@ function BackupModal({ locked, closeModal, close, done }: { locked: boolean; clo
 }
 
 /** `done` runs when the window closes. */
-export function openBackups(locked: boolean, done: () => void) {
+export function openBackups(state: State, done: () => void) {
   const modal: { Close: () => void } = showModal(
-    <BackupModal locked={locked} close={() => modal.Close()} done={done} />,
+    <BackupModal state={state} close={() => modal.Close()} done={done} />,
     window,
     { strTitle: B.title },
   );

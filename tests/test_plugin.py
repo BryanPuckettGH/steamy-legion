@@ -1,75 +1,12 @@
-"""The whole backend against the pretend device, on a fast clock."""
+"""What the whole backend does, from the first start to the report."""
 
 import asyncio
-import time
-import types
 
 import pytest
-from fakes import FakeEC, legion_go, put
+from fakes import legion_go, put
+from world import MODE
 
 import main
-
-real_sleep = asyncio.sleep
-
-
-class World:
-    def __init__(self, tmp_path, monkeypatch, product="83E1", mode="balanced", **ec):
-        self.root, self.now, self.ec = tmp_path / "root", 1000.0, FakeEC(**ec)
-        self.sys = legion_go(self.root, product=product, mode=mode)
-        for name, value in {"SETTINGS": tmp_path / "s/settings.json", "SETTINGS_ROOT": tmp_path, "RUNTIME": tmp_path / "run"}.items():
-            monkeypatch.setattr(main, name, str(value))
-        monkeypatch.setattr(main.hw, "Sys", lambda log=None: self.sys)
-        monkeypatch.setattr(main.hw, "EC", lambda log=None: self.ec)
-        # A stand-in module: patching the real one would stop asyncio's own clock.
-        clock = types.SimpleNamespace(monotonic=lambda: self.now, time=time.time, strftime=time.strftime)
-        monkeypatch.setattr(main, "time", clock)
-        monkeypatch.setattr(main, "boottime", lambda: self.now)
-        (tmp_path / "run").mkdir(exist_ok=True)
-        monkeypatch.setitem(main.KidMode.__init__.__globals__, "RUN", str(tmp_path / "run"))
-        monkeypatch.setattr(main.decky, "DECKY_USER_HOME", str(tmp_path))
-        monkeypatch.setattr(main.system, "journal", lambda: ["a line"])
-        monkeypatch.setattr(main.Plugin, "_shutting_down", staticmethod(lambda: False))
-        self.waiting = []
-
-        async def sleep(_):
-            fut = asyncio.get_running_loop().create_future()
-            self.waiting.append(fut)
-            await fut
-        fake = type("A", (), {k: getattr(asyncio, k) for k in ("CancelledError", "get_running_loop", "to_thread", "gather")})
-        fake.sleep = staticmethod(sleep)
-        monkeypatch.setattr(main, "asyncio", fake)
-
-    def loops(self):
-        return 3 if self.plugin._diagnosing() else 2
-
-    async def start(self):
-        p = self.plugin = main.Plugin()
-        await p._main()
-        p.power.delay = 0
-        return p
-
-    async def run(self, seconds):
-        for _ in range(seconds):
-            for _ in range(500):
-                if len(self.waiting) >= self.loops():
-                    break
-                await real_sleep(0.001)
-            self.now += 1
-            self.ec.step()
-            waiting, self.waiting = self.waiting, []
-            for f in waiting:
-                if not f.done():
-                    f.set_result(None)
-            await real_sleep(0)
-        for _ in range(500):
-            if len(self.waiting) >= self.loops():
-                return
-            await real_sleep(0.001)
-
-
-@pytest.fixture
-def world(tmp_path, monkeypatch):
-    return lambda **kw: World(tmp_path, monkeypatch, **kw)
 
 
 def test_fresh_install_writes_nothing(world):
@@ -85,7 +22,7 @@ def test_fresh_install_writes_nothing(world):
 
 def test_other_models_are_read_only(world):
     async def go():
-        w = world(product="83N0")
+        w = world(product="82XX")
         p = await w.start()
         for name, v in (("fan_enabled", True), ("power_owner", "app"), ("charge_limit", True)):
             assert not await p.set_setting(name, v)
@@ -175,6 +112,7 @@ def test_per_game_fan_and_tdp(world):
 
 def test_loop_error_hands_the_fan_back(world, monkeypatch):
     async def go():
+        world.expected.append("ZeroDivisionError")
         w = world()
         p = await w.start()
         await p.set_setting("fan_enabled", True)
@@ -211,7 +149,6 @@ def test_stuck_override_is_shown_and_cleared_only_on_request(world):
     asyncio.run(go())
 
 
-MODE = "/sys/class/platform-profile/platform-profile-0/profile"
 GPU = "/sys/class/drm/card0/device/power_dpm_force_performance_level"
 
 
@@ -304,6 +241,26 @@ def test_diagnosis_puts_everything_back_when_stopped(world, stage):
     asyncio.run(go())
 
 
+def test_waking_up_is_noticed_without_steam(world):
+    async def go():
+        w = world()
+        p = await w.start()
+        await p.set_game_mode("indie")
+        await w.run(35)
+        assert await p.start_diagnosis() == "started"
+        await w.run(20)
+        assert p._diagnosing()
+        w.ec.system = "sleep"
+        w.asleep = 3600
+        await w.run(8)
+        assert not p._diagnosing() and w.ec.switch() == 1       # measured nothing useful, and we drive again
+        assert "sleep and awake flags: 1 -> 2" in p.wakes[-1][1][0]
+        codes = [code for _, code, _ in p.log.read()]
+        assert codes.count("woke_up") == 1 and "diagnosis_cancelled" in codes
+        await p._unload()
+    asyncio.run(go())
+
+
 def test_crash_during_the_override_test_is_cleaned_up(world):
     async def go():
         w = world()
@@ -361,10 +318,10 @@ def test_noise_is_written_down_and_survives_a_restart(world):
 def test_steamos_default_mode_and_static_findings(tmp_path):
     from steamy.diagnose import static_findings
     s = legion_go(tmp_path)
-    assert main.system.steamos_default_mode(s) is None
+    assert main.system.steamos_default_mode(s, "83E1") is None
     put(tmp_path, "/usr/share/steamos-manager/devices/legion.toml",
         'dmi.product_name = "83E1"\n[performance_profile]\nsuggested_default = "custom"\n')
-    assert main.system.steamos_default_mode(s) == "custom"
+    assert main.system.steamos_default_mode(s, "83E1") == "custom" and main.system.steamos_default_mode(s, "83N0") is None
     found = static_findings({"bios_release": "1.40", "ec_release": "1.35"}, {"control_temp": 38}, {"A": 85, "B": 39, "C": 255})
     assert [f["code"] for f in found] == ["ec_version", "sensor_hot"]
 

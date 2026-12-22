@@ -1,7 +1,9 @@
-"""TDP, GPU, CPU and charge limit for the original Legion Go (83E1).
+"""TDP, GPU, CPU and charge limit.
 
 Each part is off until the user turns it on, remembers what was there before its
-first write, and puts it back when it is turned off.
+first write, and puts it back when it is turned off. How the watts are set differs
+per handheld, see handhelds.py. The limits are read from the device every time: on
+some they change with the charger.
 
 TDP, GPU and CPU writes derived from Legion of Fans, Copyright (c) 2026
 marcodifatta, which mirrors SimpleDeckyTDP, Copyright (c) 2023 Aarron Lee. Both
@@ -12,32 +14,32 @@ import json
 import os
 import threading
 import time
+from contextlib import contextmanager
 
-WMI = "/sys/class/firmware-attributes/lenovo-wmi-other-0/attributes"
-RAILS = ("ppt_pl3_fppt", "ppt_pl2_sppt", "ppt_pl1_spl")  # written in this order
+from . import hw
+from .handhelds import CUSTOM, KNOWN, LOW, MIDDLE
+
+ATTRIBUTES = "/sys/class/firmware-attributes"
+STEADY, SHORT, PEAK = RAILS = ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")
+CAPS = {STEADY: "power1_cap", PEAK: "power2_cap"}    # the graphics driver's names for them
 GPU_MODES = ("BATTERY", "BALANCE", "MAX", "RANGE")
 GPU_LEVEL = {"BATTERY": "low", "BALANCE": "auto", "MAX": "high", "RANGE": "manual"}
 CPU_MODES = ("battery", "auto", "max", "manual")
 CPU_VALUES = {
-    "battery": {"smt": True, "cpuBoost": False, "powerGovernor": "powersave", "epp": "power"},
-    "max": {"smt": True, "cpuBoost": True, "powerGovernor": "performance", "epp": "performance"},
+    "battery": {"cpuBoost": False, "powerGovernor": "powersave", "epp": "power"},
+    "max": {"cpuBoost": True, "powerGovernor": "performance", "epp": "performance"},
 }
 CPU = "/sys/devices/system/cpu"
 SMT = f"{CPU}/smt/control"
 BOOST = f"{CPU}/cpufreq/boost"
-CHARGE = "/sys/class/power_supply/BATT/charge_types"
-TDP_MIN_W = 5
+CHARGE_TO = 80      # percent, where the device takes a number
+GONE_S = 20         # after this long without an answer, the watts files count as missing
+UNREADABLE = "cannot be read"
 PARTS = ("tdp", "gpu", "cpu")
-# The choices on the main screen: Lenovo's mode, its watts, and the fan speed that goes
-# with it. The order is also the order in which the Legion button + Y steps through.
-# "full" and "own" have no mode of their own: they are Custom with other watts.
-POWER = {
-    "indie": ("low-power", 8, "quiet"),
-    "middle": ("balanced", 15, "balanced"),
-    "aaa": ("performance", 20, "loud"),
-    "full": (None, None, "loud"),
-    "own": (None, None, None),
-}
+# The choices on the main screen, and the fan speed that goes with each. The order is
+# also the order in which the Legion button + Y steps through. "full" and "own" have no
+# mode of their own.
+POWER = {"indie": "quiet", "middle": "balanced", "aaa": "loud", "full": "loud", "own": None}
 
 
 def nearest(watts):
@@ -47,12 +49,13 @@ def nearest(watts):
 
 def fan_for(choice, own_watts):
     """The fan speed that matches a power choice."""
-    return POWER[nearest(own_watts) if choice == "own" else choice][2]
+    return POWER[nearest(own_watts) if choice == "own" else choice]
 
 
 class Power:
-    def __init__(self, sys_, state_path, log=None, delay=0.3):
+    def __init__(self, sys_, state_path, log=None, delay=0.3, hand=KNOWN["go1"]):
         self.s = sys_
+        self.h = hand
         self.log = log or (lambda msg: None)
         self.delay = delay
         self.closed = False
@@ -60,6 +63,43 @@ class Power:
         self.path = state_path   # originals, kept on disk so a crash cannot lose them
         self.originals = self._load()
         self.mode_we_set = None      # last mode this plugin wrote, to tell who changed it
+        self.asked = None            # the steady watts this plugin wrote last
+        self.busy = False            # in the middle of a change: the mode may be a step on the way
+        self.mode_writes = 0         # on some devices each one also switches the fan curves off
+        self.main_loop = None        # the thread that must never wait for a slow file
+        self.last = {}               # and gets the last answer instead: path -> text
+        self.looked = False
+        self.answered = False        # the watts files did at least once,
+        self.gone_at = None          # and since when they no longer do
+
+    # ------------------------------------------------------------ files that can take seconds
+
+    def _slow(self, path):
+        """The watts and the charge limit: owners of a Legion Go S waited up to 12 seconds
+        for one of them, and the whole panel with it."""
+        if threading.get_ident() != self.main_loop:
+            self.last[path] = self.s.read(path)
+        return self.last.get(path)
+
+    def _put(self, path, value):
+        ok = self.s.write(path, value)
+        if ok:
+            self.last[path] = str(value)      # until the next look
+        return ok
+
+    def look(self):
+        """Refreshes those answers. Returns the mode they belong to, or None if it just changed."""
+        mode = self.mode()
+        for rail in self.rail_names():
+            for what in ("current", "min", "max", "default"):
+                self._rail_int(rail, what)
+        self.charge_type()
+        self.looked = True
+        if self._answers():
+            self.answered, self.gone_at = True, None
+        elif self.gone_at is None:
+            self.gone_at = time.monotonic() if self.answered else -GONE_S
+        return mode if self.mode() == mode else None
 
     # ------------------------------------------------------------ originals
 
@@ -73,7 +113,10 @@ class Power:
             # GPU and CPU settings reset on reboot, so old values mean nothing.
             data.pop("gpu", None)
             data.pop("cpu", None)
-        return {k: v for k, v in data.items() if k in PARTS + ("charge",) and v}
+            data.pop("asked", None)
+            if self.h.asked_only or self.h.caps:      # and there, so do the watts
+                data.pop("tdp", None)
+        return {k: v for k, v in data.items() if k in PARTS + ("charge", "asked") and v}
 
     def _boot(self):
         return self.s.read("/proc/sys/kernel/random/boot_id")
@@ -93,47 +136,50 @@ class Power:
             self._save()
 
     # ------------------------------------------------------------ apply / check / restore
-    def apply(self, profile, enabled):
+    def apply(self, profile, enabled, again=False, tries=3):
         """`enabled(part)` is asked under the lock, right before each write, so a
-        switch the user just turned off always wins. A profile with a "mode" uses
-        that Lenovo mode and its watts, any other one uses Custom with its own TDP."""
+        switch the user just turned off always wins. `again`: only the watts, and also when
+        the files already show them, because the device may do something else."""
         ok = True
-        with self.lock:
-            for part, fn in (("tdp", lambda: self.set_mode(profile["mode"]) if profile.get("mode")
-                              else self.set_tdp(profile["tdp"])),
+        with self._change():
+            for part, fn in (("tdp", lambda: self.set_power(*self.goal(profile), tries, again)),
                              ("gpu", lambda: self.set_gpu(profile)),
                              ("cpu", lambda: self.set_cpu(profile))):
-                if not self.closed and enabled(part):
+                if not self.closed and enabled(part) and (part == "tdp" or not again):
                     ok = fn() and ok
         return ok
 
     def matches(self, profile, enabled):
         with self.lock:
-            return ((not enabled("tdp") or (self.mode() == profile["mode"] if profile.get("mode")
-                                            else self.tdp_matches(profile["tdp"])))
+            return ((not enabled("tdp") or self.holds(*self.goal(profile)))
                     and (not enabled("gpu") or self.gpu_matches(profile))
                     and (not enabled("cpu") or self.cpu_matches(profile)))
 
-    def restore(self, part):
+    @contextmanager
+    def _change(self):
         with self.lock:
+            self.busy = True
+            try:
+                yield
+            finally:
+                self.busy = False
+
+    def restore(self, part):
+        with self._change():
             o = self.originals.get(part)
             if o is None:
                 return True
             if part == "tdp":
-                ok = True
-                if o["mode"] == "custom":
-                    ok = self._mode_write("custom")
-                    for rail, w in o["rails"].items():
-                        if w is not None:
-                            ok = self.s.write(f"{WMI}/{rail}/current_value", w) and ok
-                elif o["mode"]:
-                    ok = self._mode_write(o["mode"])   # the firmware reloads its own TDP
+                ok = self._restore_power(o["mode"], o["rails"], o.get("chosen", True))
             elif part == "gpu":
                 ok = self._gpu_write(o["level"], o.get("clocks"))
             elif part == "cpu":
                 ok = self.set_cpu(o, remember=False)
             else:
-                ok = self.s.write(CHARGE, o)
+                file = self.charge_file()
+                normal = "Standard" if file and file.endswith("types") else 100
+                lost = o == UNREADABLE or o == "0" and self.h.charge_zero
+                ok = bool(file) and self._put(file, normal if lost else o)
             if ok:
                 self.originals.pop(part, None)
                 self._save()
@@ -143,8 +189,8 @@ class Power:
 
     # ------------------------------------------------------------ TDP
     def mode_path(self):
-        for p in self.s.glob("/sys/class/platform-profile/*"):
-            if self.s.read(f"{p}/name") == "lenovo-wmi-gamezone":
+        for p in self.s.glob("/sys/class/platform-profile/*") if self.h.profile else []:
+            if self.s.read(f"{p}/name") == self.h.profile:
                 return f"{p}/profile"
         return None
 
@@ -154,14 +200,25 @@ class Power:
 
     def _mode_write(self, mode):
         p = self.mode_path()
-        if not p or self.s.read(p) == mode:
+        same = bool(p) and self.s.read(p) == mode
+        if not p or same and not self.h.asked_only:
             return bool(p)
-        self.mode_we_set = mode
-        return self.s.write(p, mode)
+        if not same:
+            self.mode_we_set = mode
+        self.mode_writes += 1
+        ok = self.s.write(p, mode)
+        if self.h.asked_only:
+            time.sleep(self.delay * 3)      # watts sent right after it are refused
+        return ok
 
     def modes(self):
         p = self.mode_path()
         return (self.s.read(os.path.dirname(p) + "/choices") or "").split() if p else []
+
+    def pick(self, names):
+        """The first of these modes that the device has."""
+        have = self.modes()
+        return next((m for m in names if m in have), names[0] if names else None)
 
     def put_mode(self, mode, rails=None):
         """For the diagnosis: sets a mode, and its watts when it is the Custom one."""
@@ -171,61 +228,247 @@ class Power:
                 time.sleep(self.delay)
                 for rail, w in rails.items():
                     if w is not None:
-                        ok = self.s.write(f"{WMI}/{rail}/current_value", w) and ok
+                        ok = self._rail_write(rail, w) and ok
             return ok
 
-    def ready(self):
-        return self.mode_path() is not None and None not in self.rails().values()
+    def _rail(self, rail, what):
+        """(file, how many of its units make a watt). `what`: current, min, max or default."""
+        if self.h.attributes:
+            folder = f"{ATTRIBUTES}/{self.h.attributes}/attributes"
+            if not self.s.exists(folder):      # the number at the end is given out by the kernel
+                folder = next(iter(self.s.glob(f"{ATTRIBUTES}/{self.h.attributes.rstrip('0123456789')}*/attributes")), folder)
+            return f"{folder}/{rail}/{what}_value", 1
+        cap = f"{self.s.hwmon('amdgpu')}/{CAPS[rail]}"
+        return cap if what == "current" else f"{cap}_{what}", 1_000_000
+
+    def _rail_int(self, rail, what):
+        path, unit = self._rail(rail, what)
+        try:
+            return int(self._slow(path)) // unit
+        except (TypeError, ValueError):
+            return None
+
+    def _rail_write(self, rail, watts):
+        path, unit = self._rail(rail, "current")
+        return self._put(path, watts * unit)
+
+    def rail_names(self):
+        if self.h.attributes:
+            return self.h.rails
+        return tuple(r for r in (PEAK, STEADY) if self.h.caps and self.s.exists(self._rail(r, "current")[0]))
+
+    def _driver(self):
+        return not self.h.profile or self.mode_path() is not None
+
+    def _answers(self):
+        rails = self.rails().values()
+        return bool(rails) and None not in rails
+
+    def takes_watts(self):
+        """Whether watts can be chosen here. Older kernels lack the files, and on some
+        devices they exist without ever answering. The modes still work then."""
+        return self._driver() and self.h.takes_watts and (
+            self.gone_at is None or time.monotonic() - self.gone_at < GONE_S)
+
+    def _presets_write(self):
+        return any(p.write for p in self.h.presets.values())
+
+    def works(self):
+        """Whether the ready-made choices can be offered at all."""
+        return bool(self.h.presets) and self._driver() and (self.takes_watts() or not self._presets_write())
+
+    def ready(self, watts=False):
+        """The same for this very moment. `watts`: also what someone's own watts need."""
+        watts = watts or self._presets_write()
+        return self._driver() and (not watts or self.h.takes_watts and (not self.looked or self._answers()))
 
     def rails(self):
-        return {r: self.s.int(f"{WMI}/{r}/current_value") for r in RAILS}
+        return {r: self._rail_int(r, "current") for r in self.rail_names()}
 
-    def rail_targets(self, tdp):
-        """The same watts on every rail, each kept inside its firmware range."""
-        out = {}
-        for r in RAILS:
-            lo, hi = (self.s.int(f"{WMI}/{r}/{k}_value") for k in ("min", "max"))
-            v = int(tdp)
+    def limits(self, rail):
+        """(lowest, highest) watts right now. None where the device does not say."""
+        lo, hi = (self._rail_int(rail, k) for k in ("min", "max"))
+        if self.h.caps:
+            # Some owners have raised the normal limit of a Steam Deck. It stays as high as it was.
+            most = max(self.h.caps[1], self._rail_int(rail, "default") or 0)
+            lo = max(self.h.caps[0], lo or 0)
+            hi = min(most, hi or most)
+        if self.h.least and lo is not None:
+            lo = max(lo, self.h.least[RAILS.index(rail)])
+        return lo, hi
+
+    def rail_targets(self, watts):
+        """The same watts on every rail, or (steady, short, peak), each kept inside its range."""
+        watts, out = watts if isinstance(watts, tuple) else (watts,), {}
+        for r in self.rail_names():
+            lo, hi = self.limits(r)
+            v = int(watts[min(RAILS.index(r), len(watts) - 1)])
             v = v if hi is None else min(hi, v)
             out[r] = v if lo is None else max(lo, v)
         return out
 
+    def top(self):
+        """The most any rail takes: asking for this gives everything the device has."""
+        return max((self.limits(r)[1] or 0 for r in self.rail_names()), default=0) or 30
+
     def tdp_range(self):
-        lo = self.s.int(f"{WMI}/ppt_pl1_spl/min_value")
-        hi = self.s.int(f"{WMI}/ppt_pl3_fppt/max_value")
-        return [max(TDP_MIN_W, lo or 0), hi or 30]
+        """What someone can pick for the own watts."""
+        lo, hi = self.limits(STEADY)
+        return [max(self.h.low, lo or 0), self.top() if self.h.own_to_peak else hi or 30]
 
-    def tdp_matches(self, tdp):
-        return self.mode() == "custom" and self.rails() == self.rail_targets(tdp)
+    def _brings_watts(self):
+        """The firmware loads the watts that belong to a mode, and the files show them."""
+        return self.h.own == CUSTOM
 
-    def set_mode(self, mode):
-        if mode not in self.modes():
+    def steady(self):
+        """The steady watts in force, or None when the device cannot tell."""
+        return None if self.h.asked_only else self.rails().get(STEADY)
+
+    def watts(self, choice, plugged):
+        """The steady watts that a choice stands for, or None when nobody knows."""
+        if choice == "full":
+            return self.rail_targets(self.top()).get(STEADY)
+        preset = self.h.presets.get(choice)
+        if preset is None or not preset.watts:
+            return None
+        if preset.write:
+            return self.rail_targets(preset.watts).get(STEADY, preset.watts[0])
+        return (preset.plugged or preset.watts if plugged else preset.watts)[0]
+
+    def own_mode(self, tdp):
+        """The mode for someone's own watts."""
+        if not self.h.profile:
+            return None
+        if self.h.own:
+            return self.pick(self.h.own)
+        near = min(self.h.presets.values(), key=lambda p: (abs(p.watts[0] - tdp), -p.watts[0]))
+        return self.pick(near.modes)
+
+    def goal(self, profile):
+        """(mode, watts per rail) for a profile. One with a "mode" is a ready-made choice."""
+        if profile.get("mode"):
+            return profile["mode"], self.rail_targets(profile["watts"]) if profile.get("watts") else None
+        return self.own_mode(profile["tdp"]), self.rail_targets(profile["tdp"])
+
+    def holds(self, mode, rails):
+        return (mode is None or self.mode() == mode) and (rails is None or self.rails() == rails)
+
+    def _remember_power(self):
+        """The mode and the watts from before the first write, and whether somebody had
+        chosen those watts. On the ROG Ally they start at the maximum, whatever the mode."""
+        if "tdp" in self.originals:
+            return
+        rails, chosen, mode = self.rails(), True, self.mode()
+        if mode not in self.modes():        # a Claw A8 starts in one that it does not take back
+            mode = self.pick(MIDDLE) if self.h.profile else None
+        if self.h.asked_only:
+            start = {r: self._start(r) for r in rails}
+            chosen = rails != start and list(rails.values()) not in self.originals.get("asked", [])
+            rails = rails if chosen else start
+        self._remember("tdp", {"mode": mode, "rails": rails, "chosen": chosen})
+
+    def _enter_custom(self):
+        """Custom has watts of its own. Keep the ones from before our first change."""
+        o = self.originals.get("tdp")
+        if self._brings_watts() and o and o["mode"] != "custom" and "custom" not in o and self.mode() == "custom":
+            o["custom"] = self.rails()
+            self._save()
+
+    def _ours_in_custom(self, ours):
+        """Notes that Custom holds our watts now, or no longer does."""
+        o = self.originals.get("tdp", {})
+        if o.get("custom") and o.get("ours", False) != ours:
+            o["ours"] = ours
+            self._save()
+
+    def _leave_custom(self, mode, for_good=False):
+        """Puts them back while they can still be written, or somebody who picks Custom
+        later would find ours. Some BIOS versions even keep one set for all modes.
+        `for_good`: also if a button has left Custom in the meantime."""
+        o = self.originals.get("tdp", {})
+        if not o.get("custom") or mode == "custom":
+            return
+        if for_good and o.get("ours") and self.mode() != "custom":
+            self._mode_write("custom")
+            time.sleep(self.delay)
+        if self.mode() == "custom" and self._write_rails(o["custom"]):
+            self._ours_in_custom(False)
+
+    def _write_rails(self, rails):
+        """Old values, kept inside today's limits."""
+        ok = True
+        for r, w in rails.items():
+            lo, hi = self.limits(r)
+            if w is None or w < (lo or 1):      # seen on a Claw: 0 after a start, and then refused
+                w = self._rail_int(r, "default")
+            if w and not self._rail_write(r, min(hi or w, w)):
+                ok = False
+        return ok
+
+    def _start(self, rail):
+        """What the driver shows for a rail before anybody asked for something."""
+        return self._rail_int(rail, "default") or self._rail_int(rail, "max")
+
+    def _note_asked(self, rails):
+        """The ROG Ally's driver keeps one set for the battery and one for the charger, and
+        shows it long after we left. So that nobody takes ours for somebody's choice."""
+        asked, new = self.originals.get("asked", []), list(rails.values())
+        if self.h.asked_only and new not in asked:
+            self.originals["asked"] = [*asked[-19:], new]
+            self._save()
+
+    def set_power(self, mode, rails, retries=3, again=False):
+        if mode and mode not in self.modes():
             return False
-        self._remember("tdp", {"mode": self.mode(), "rails": self.rails()})
-        self._mode_write(mode)      # the firmware loads the watts that belong to it
-        time.sleep(self.delay)
-        return self.mode() == mode
-
-    def set_tdp(self, tdp, retries=3):
-        if not self.ready():
+        if rails is None:
+            self._remember_power()
+            self._leave_custom(mode)
+            self._mode_write(mode)      # the firmware loads the watts that belong to it
+            time.sleep(self.delay)
+            return self.mode() == mode
+        if not self.ready(watts=True):
             return False
-        self._remember("tdp", {"mode": self.mode(), "rails": self.rails()})
-        targets = self.rail_targets(tdp)
+        self._remember_power()
+        self._note_asked(rails)
+        self.asked = rails.get(STEADY)
         for attempt in range(retries):
-            if self.mode() != "custom":
-                self._mode_write("custom")
+            if attempt and self.h.takes_once and mode == "custom":
+                self._mode_write(self.pick(LOW))      # and back: then it listens once more
                 time.sleep(self.delay)
-            for rail in RAILS:
+            if mode and self.mode() != mode:
+                self._mode_write(mode)
+                time.sleep(self.delay)
+                self._enter_custom()
+            if mode == "custom":
+                self._ours_in_custom(True)
+            for rail, watts in rails.items():
                 if self.closed:
                     return False
-                if self.s.int(f"{WMI}/{rail}/current_value") != targets[rail]:
-                    self.s.write(f"{WMI}/{rail}/current_value", targets[rail])
+                if again or not self._brings_watts() or self._rail_int(rail, "current") != watts:
+                    self._rail_write(rail, watts)
                     time.sleep(self.delay)
-            if self.tdp_matches(tdp):
+            if self.holds(mode, rails):
                 return True
             time.sleep(self.delay * (attempt + 1))
-        self.log(f"TDP {tdp} W not confirmed: mode={self.mode()} rails={self.rails()}")
+        self.log(f"{rails} not confirmed: mode={self.mode()} rails={self.rails()}")
         return False
+
+    def set_tdp(self, tdp):
+        return self.set_power(*self.goal({"tdp": tdp}))
+
+    def _restore_power(self, mode, rails, chosen):
+        """Back to what was there before the first write."""
+        if not self.h.profile:
+            return self._write_rails(rails)
+        if not mode:
+            return True
+        if self._brings_watts():        # the firmware reloads the watts of that mode
+            self._leave_custom(mode, for_good=True)
+            return self._mode_write(mode) and (mode != "custom" or self._write_rails(rails))
+        if self.h.asked_only and not chosen:
+            self._write_rails(rails)    # so that the files say again what they said at first
+            return self._mode_write(mode)      # and this brings back the maker's real watts
+        return self._mode_write(mode) and self._write_rails(rails)
 
     # ------------------------------------------------------------ GPU
     def _gpu(self):
@@ -272,8 +515,9 @@ class Power:
     def gpu_matches(self, p):
         if p.get("gpuMode") == "BALANCE":
             return True    # automatic means hands off, Steam's own GPU slider included
-        if self.gpu_level() != GPU_LEVEL.get(p.get("gpuMode"), "auto"):
-            return False
+        level = self.gpu_level()
+        if level != GPU_LEVEL.get(p.get("gpuMode"), "auto"):
+            return level is None
         want, have = self._gpu_clocks_for(p), self.gpu_clocks()
         return want is None or have is None or want == have
 
@@ -295,7 +539,7 @@ class Power:
     def set_gpu(self, p):
         level = self.gpu_level()
         if level is None:
-            return False
+            return True      # nothing to set here, and the panel does not offer it
         self._remember("gpu", {"level": level, "clocks": self.gpu_clocks() if level == "manual" else None})
         return self._gpu_write(GPU_LEVEL.get(p.get("gpuMode"), "auto"), self._gpu_clocks_for(p))
 
@@ -305,13 +549,22 @@ class Power:
         return {
             "governors": (self.s.read(f"{f}/scaling_available_governors") or "").split(),
             "epps": (self.s.read(f"{f}/energy_performance_available_preferences") or "").split(),
-            "smt_supported": self.s.read(SMT) in ("on", "off"),
+            "smt_supported": False,     # only for the page of 2.7, see set_cpu
             "boost_supported": self.s.exists(BOOST),
+            "threads": self._threads(),
         }
+
+    def _threads(self):
+        """How many threads the processor has, also while some are off."""
+        try:
+            parts = [p.split("-") for p in self.s.read(f"{CPU}/present").split(",")]
+            return sum(int(p[-1]) - int(p[0]) + 1 for p in parts)
+        except (AttributeError, ValueError):
+            return None
 
     def cpu_state(self):
         f = f"{CPU}/cpu0/cpufreq"
-        return {"smt": self.s.read(SMT) == "on", "cpuBoost": self.s.read(BOOST) == "1",
+        return {"cpuBoost": self.s.read(BOOST) == "1",
                 "powerGovernor": self.s.read(f"{f}/scaling_governor"),
                 "epp": self.s.read(f"{f}/energy_performance_preference")}
 
@@ -326,8 +579,6 @@ class Power:
             return True
         p = self._cpu_for(p)
         st, opt = self.cpu_state(), self.cpu_options()
-        if opt["smt_supported"] and st["smt"] != bool(p.get("smt", True)):
-            return False
         if opt["boost_supported"] and st["cpuBoost"] != bool(p.get("cpuBoost", True)):
             return False
         if p.get("powerGovernor") in opt["governors"] and st["powerGovernor"] != p["powerGovernor"]:
@@ -336,21 +587,32 @@ class Power:
         return (st["powerGovernor"] == "performance" or p.get("epp") not in opt["epps"]
                 or st["epp"] == p["epp"])
 
-    def set_smt(self, on):
-        want = "on" if on else "off"
-        return self.s.read(SMT) == want or self.s.write(SMT, want)
+    def _free_the_cores(self, boost):
+        """If the device slept without boost, Linux keeps every core at its base speed even
+        after boost is back: its cooling limit was worked out while the top speed was lower.
+        Setting the same limit again cures it. Found and measured by the maker of Decky Ally
+        Companion (MIT)."""
+        for kind in self.s.glob("/sys/class/thermal/cooling_device*/type") if boost else []:
+            state = kind[:-len("type")] + "cur_state"
+            now = self.s.read(state) if self.s.read(kind) == "Processor" else None
+            if now is not None:
+                self.s.write(state, now)
 
     def set_cpu(self, p, remember=True):
         if remember:
             self._remember("cpu", self.cpu_state())
+        # Up to 2.7 half of the threads could be switched off. Handhelds can freeze when they
+        # wake up like that, so this only brings back what such a version left behind.
+        if self.originals.get("cpu", {}).get("smt") and self.s.read(SMT) == "off":
+            self.s.write(SMT, "on")
         p = self._cpu_for(p)
         opt = self.cpu_options()
         ok = True
-        if opt["smt_supported"]:
-            ok = self.set_smt(p.get("smt", True))
         if opt["boost_supported"]:
             want = "1" if p.get("cpuBoost", True) else "0"
-            ok = (self.s.read(BOOST) == want or self.s.write(BOOST, want)) and ok
+            if self.s.read(BOOST) != want:
+                ok = self.s.write(BOOST, want) and ok
+                self._free_the_cores(want == "1")
         gov, epp = p.get("powerGovernor"), p.get("epp")
         todo = [("scaling_governor", gov, gov in opt["governors"]),
                 ("energy_performance_preference", epp, epp in opt["epps"] and gov != "performance")]
@@ -360,19 +622,41 @@ class Power:
         return ok
 
     # ------------------------------------------------------------ charge limit
+    def charge_file(self):
+        """Lenovo's kernel driver takes a word, the others the percentage to stop at."""
+        bat, deck = hw.battery(self.s), self.s.hwmon("steamdeck_hwmon")
+        files = [f"{bat}/charge_types", f"{bat}/charge_control_end_threshold"]
+        files += [f"{deck}/max_battery_charge_level"] if deck else []
+        return next((f for f in files if self.s.exists(f)), None)
+
     def charge_type(self):
-        """The selected charge type; the kernel marks it with brackets."""
-        v = self.s.read(CHARGE)
+        """The selected charge type (the kernel marks it with brackets), or a percentage.
+        Some firmware refuses to tell when Windows had switched on two at once. Writing
+        one of them still works and cures that."""
+        f = self.charge_file()
+        v = (self._slow(f) or UNREADABLE) if f else None
         return v.split("[")[1].split("]")[0] if v and "[" in v else v
+
+    def charge_limited(self):
+        v = self.charge_type()
+        return (v == "Long_Life" or v == "0" and self.h.charge_zero
+                or bool(v and v.isdecimal() and 0 < int(v) <= CHARGE_TO))
 
     def limit_charge(self):
         cur = self.charge_type()
-        if cur is None:
+        if cur is None or not self.h.charge_limit:
             return False
-        if cur == "Long_Life":
+        if self.charge_limited() and cur != "0":
             return True
         self._remember("charge", cur)
-        return self.s.write(CHARGE, "Long_Life")
+        file = self.charge_file()
+        return self._put(file, "Long_Life" if file.endswith("types") else CHARGE_TO)
+
+    def charge_fully(self):
+        """For handhelds that stop at about 80% although nobody asked for a limit."""
+        if not self.h.charge_zero or self.charge_type() is None:
+            return False
+        return self.charge_type() == "100" or self._put(self.charge_file(), 100)
 
     # ------------------------------------------------------------ profiles
     def current_profile(self):
@@ -383,7 +667,7 @@ class Power:
         clocks = self.gpu_clocks() or [lo, hi]
         tmin, tmax = self.tdp_range()
         return {
-            "tdp": max(tmin, min(tmax, self.rails()["ppt_pl1_spl"] or 15)),
+            "tdp": max(tmin, min(tmax, self.steady() or 15)),
             "gpuMode": {"low": "BATTERY", "manual": "RANGE", "high": "MAX"}.get(level, "BALANCE"),
             "minGpuFrequency": clocks[0], "maxGpuFrequency": clocks[1],
             "fan": None, "power": None, "cpuMode": "auto",
@@ -393,11 +677,12 @@ class Power:
 
 class HeatCap:
     """Optional: lowers the TDP step by step while the device stays too hot."""
-    STEP_W, FLOOR_W, COOL_DELTA = 3, 15, 8
+    STEP_W, COOL_DELTA = 3, 8
     EMERGENCY_C, EMERGENCY_EVERY_S, EMERGENCY_HOLD_S = 92, 60, 5
 
-    def __init__(self, event=None):
+    def __init__(self, event=None, floor=15):
         self.event = event or (lambda code, **kw: None)
+        self.floor = floor      # never below these watts
         self.cap = None
         self._hot = self._cool = self._emergency = None
         self._last = -1e9
@@ -420,7 +705,7 @@ class HeatCap:
         gradual = self._hot is not None and now - self._hot >= interval and since >= interval
         current = base if self.cap is None else min(base, self.cap)
         if urgent or gradual:
-            new = max(self.FLOOR_W, current - self.STEP_W)
+            new = max(self.floor, current - self.STEP_W)
             if new < current:
                 self.cap, self._last = new, now
                 self.event("heat_cap", watts=new, temp=temp)

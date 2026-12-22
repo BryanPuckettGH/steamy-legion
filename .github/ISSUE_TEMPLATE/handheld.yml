@@ -1,0 +1,47 @@
+name: How it works on my handheld
+description: Two minutes, and it helps everyone with the same handheld.
+title: "How it works on: "
+labels: ["handheld"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Only the original Legion Go was ever tried for real, so every answer counts, also "it just works".
+  - type: input
+    id: model
+    attributes:
+      label: Which handheld?
+      placeholder: Legion Go S, ROG Ally X, Steam Deck OLED…
+    validations:
+      required: true
+  - type: dropdown
+    id: works
+    attributes:
+      label: Does it work?
+      options:
+        - It works
+        - Mostly, with a problem
+        - It does not work
+        - The app does not know my handheld
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you see?
+      description: What did you pick, and what happened? Did the watts next to "Power" change in a game? Did the fan get louder or quieter?
+      placeholder: I picked Indie games, and the power stayed at 8 W in a game.
+  - type: textarea
+    id: report
+    attributes:
+      label: The report (helps a lot)
+      description: >
+        In the app open Help and press "Save a report". The file is on the desktop of your handheld.
+        In Desktop Mode, drag it in here. It has no serial number, no names and no games in it,
+        but have a look before you send it: everybody can read it here.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Steamy Legion
+      description: At the bottom of the app, next to "About this app".
+      placeholder: 2.8.0

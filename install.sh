@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs or updates Steamy Legion on the Legion Go (Desktop Mode, Konsole).
+# Installs or updates Steamy Legion on a handheld with SteamOS (Desktop Mode, Konsole).
 #   bash install.sh                 downloads the latest zip
 #   bash install.sh SteamyLegion.zip   uses a zip you already have
 set -euo pipefail

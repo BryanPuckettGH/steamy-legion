@@ -82,6 +82,9 @@ def nearest_step(rpm, table, tolerance):
 
 
 class FanController:
+    """For the fan chip of the original Legion Go, which holds one speed until told otherwise."""
+    whole_curve = False
+
     def __init__(self, ec, marker_path, event=None):
         self.ec = ec
         self.marker = marker_path   # exists only while the fan is ours

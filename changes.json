@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.8.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: the app finds out which handheld it is on, and shows only what works there. It now knows the Legion Go 2, Legion Go S, ROG Ally, Xbox Ally, Steam Deck, MSI Claw and Zotac Zone too. So far only the Legion Go was tried for real, and the app says so on the others.",
+      "When you remove or update the app, the fan and the power go back to how they were. Decky used to end the app before that was done.",
+      "The switch for processor threads is gone. Handhelds can freeze when they wake up with half of them off.",
+      "Help now warns about a BIOS that Lenovo took back.",
+      "The windows now fit on small screens and with large text.",
+      "If the fan stands still while it is hot, the top of the panel says so too, not just the message."
+    ]
+  },
+  {
     "version": "2.7.0",
     "date": "2026-12-22",
     "changes": [

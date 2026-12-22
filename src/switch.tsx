@@ -13,7 +13,7 @@ const EXTRAS: [keyof Settings, ReactNode][] = [["save_dim", <FaSun />], ["save_w
 function Percent(props: { text: string; value: number; min: number; max: number; save: (v: number) => void }) {
   const go = (by: number) => props.save(Math.max(props.min, Math.min(props.max, props.value + by)));
   return (
-    <Focusable className="sl-buttons" flow-children="horizontal">
+    <Focusable className="sl-buttons" flow-children="row">
       <Press onPress={() => go(-5)}>− 5%</Press>
       <div className="sl-reading">{props.text}</div>
       <Press onPress={() => go(5)}>+ 5%</Press>
@@ -62,7 +62,7 @@ function SwitchModal({ first, closeModal, close, done }: { first: State; closeMo
         )}
         <div className="sl-group">{S.emptyTitle}</div>
         <div style={{ height: 8 }} />
-        <Card on={s.save_game} icon={<FaLifeRing />} title={S.save} text={S.saveHelp} pick={() => set("save_game", !s.save_game)} />
+        <Card on={s.save_game} icon={<FaLifeRing />} title={S.save} text={S.saveHelp(state)} pick={() => set("save_game", !s.save_game)} />
         {s.save_game && (
           <>
             <Percent text={S.saveAt(s.save_game_level)} value={s.save_game_level} min={5} max={20} save={(v) => set("save_game_level", v)} />

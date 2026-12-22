@@ -1,5 +1,5 @@
 import { ConfirmModal, Focusable, showModal } from "@decky/ui";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { api, type State } from "./api";
 import { HOT, tempColor } from "./charts";
 import { sourceName, T } from "./strings";
@@ -10,20 +10,20 @@ const C = T.curve;
 const STEP = 5;
 // The drawing area, in its own units: it is stretched to the width of the window.
 const W = 480;
-const H = 210;
+const HIGH = 210;
+const LOW = 120;   // where the whole window would not fit: a Steam Deck, or a large text size
+const FULL_WINDOW = 720;
 const LEFT = 40;
 const RIGHT = W - 12;
 const TOP = 14;
-const BOTTOM = H - 24;
 const T_MIN = 35;
 const T_MAX = 95;
 const x = (t: number) => LEFT + ((Math.max(T_MIN, Math.min(T_MAX, t)) - T_MIN) / (T_MAX - T_MIN)) * (RIGHT - LEFT);
-const y = (d: number) => BOTTOM - (d / 100) * (BOTTOM - TOP);
 
 /** Moving one point drags its neighbours, so the curve can never go down. The last
  * point is the safety limit and always stays at 100. */
-export function moveStep(steps: number[], index: number, value: number) {
-  const v = Math.max(0, Math.min(100, Math.round(value / STEP) * STEP));
+export function moveStep(steps: number[], index: number, value: number, slowest: number) {
+  const v = Math.max(slowest, Math.min(100, Math.round(value / STEP) * STEP));
   return steps.map((old, i) =>
     i === steps.length - 1 ? 100 : i === index ? v : i > index ? Math.max(old, v) : Math.min(old, v),
   );
@@ -43,10 +43,13 @@ function CurveEditor(props: {
   steps: number[];
   selected: number;
   now: number | null;
+  height: number;
   move: (index: number, value: number) => void;
   select: (index: number) => void;
 }) {
-  const { temps, steps, selected, now } = props;
+  const { temps, steps, selected, now, height: H } = props;
+  const BOTTOM = H - 24;
+  const y = (d: number) => BOTTOM - (d / 100) * (BOTTOM - TOP);
   const dragging = useRef<number | null>(null);
   const last = temps.length - 1;
   const at = (e: PointerEvent<SVGSVGElement>) => {
@@ -126,10 +129,16 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
   const { source } = first;   // stays the same while this is open, also when the charger goes in
   const { step_temps: temps, presets, choice } = first.fan;
   const last = temps.length - 1;
-  const [steps, setSteps] = useState(() => startCurve(first));
+  const names = T.fan.list(first);
+  const slowest = first.can.fan_slowest;
+  const [steps, setSteps] = useState(() => startCurve(first).map((v) => Math.max(slowest, v)));
   const [selected, setSelected] = useState(2);
   const [now, setNow] = useState<number | null>(first.sensors.control_temp ?? null);
   const [failed, setFailed] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
+  const [small, setSmall] = useState(false);
+  // Our own code runs in another window than the one that shows this.
+  useLayoutEffect(() => setSmall((top.current?.ownerDocument.defaultView?.innerHeight ?? FULL_WINDOW) < FULL_WINDOW), []);
   useEffect(() => {
     const timer = setInterval(() => {
       api.getState(null).then((s) => setNow(s.sensors.control_temp ?? null), () => undefined);
@@ -140,7 +149,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
     (closeModal ?? close)();
     done();
   };
-  const move = (i: number, v: number) => setSteps((old) => moveStep(old, i, v));
+  const move = (i: number, v: number) => setSteps((old) => moveStep(old, i, v, slowest));
   const save = async () => {
     try {
       const ok = (await api.setSteps(steps, source.shown)) && (choice === "custom" || (await api.setFanPreset("custom", source.shown)));
@@ -151,6 +160,8 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
       setFailed(true);
     }
   };
+  const slower = <Press onPress={() => move(selected, steps[selected] - STEP)}>− {C.slower}</Press>;
+  const faster = <Press onPress={() => move(selected, steps[selected] + STEP)}>+ {C.faster}</Press>;
   const risky = temps.find((t, i) => (t >= 80 && steps[i] < 50) || (t >= 70 && steps[i] < 30));
   return (
     <ConfirmModal
@@ -161,19 +172,21 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
       onCancel={leave}
       closeModal={() => undefined}
     >
-      <div className="sl">
+      <div className={`sl${small ? " sl-scroll" : ""}`} style={small ? { maxHeight: "calc(100vh - 222px)" } : undefined} ref={top}>
         <Styles />
-        <div className="sl-note">{C.how}</div>
-        <Focusable className="sl-buttons" flow-children="horizontal">
-          <span className="sl-note">{C.startFrom}</span>
-          {Object.keys(presets).map((k) => (
+        <div className="sl-note">{small ? C.howShort : C.how}</div>
+        <Focusable className="sl-buttons" flow-children="row">
+          <span className="sl-note" style={{ alignSelf: "center" }}>{C.startFrom}</span>
+          {Object.keys(presets).filter((k) => k in names).map((k) => (
             <Press key={k} on={steps.join() === presets[k].join()} onPress={() => setSteps([...presets[k]])}>
-              {T.fan.names[k] ?? k}
+              {names[k][0]}
             </Press>
           ))}
+          {small && slower}
+          {small && faster}
         </Focusable>
-        <CurveEditor temps={temps} steps={steps} selected={selected} now={now} move={move} select={setSelected} />
-        <Focusable className="sl-points" flow-children="horizontal">
+        <CurveEditor temps={temps} steps={steps} selected={selected} now={now} height={small ? LOW : HIGH} move={move} select={setSelected} />
+        <Focusable className="sl-points" flow-children="row">
           {temps.slice(0, last).map((t, i) => (
             <Focusable
               key={t}
@@ -196,13 +209,15 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
             100%
           </div>
         </Focusable>
-        <Focusable className="sl-buttons" flow-children="horizontal">
-          <Press onPress={() => move(selected, steps[selected] - STEP)}>− {C.slower}</Press>
-          <div className="sl-reading">{C.at(temps[selected], steps[selected])}</div>
-          <Press onPress={() => move(selected, steps[selected] + STEP)}>+ {C.faster}</Press>
-        </Focusable>
+        {!small && (
+          <Focusable className="sl-buttons" flow-children="row">
+            {slower}
+            <div className="sl-reading">{C.at(temps[selected], steps[selected])}</div>
+            {faster}
+          </Focusable>
+        )}
         <div className="sl-note" style={{ marginTop: 8, color: failed || risky ? "#ffa64d" : undefined }}>
-          {failed ? C.failed : risky ? C.risky(risky) : C.guard(temps[last])}
+          {failed ? C.failed : risky ? C.risky(first, risky) : C.guard(temps[last])}
         </div>
       </div>
     </ConfirmModal>

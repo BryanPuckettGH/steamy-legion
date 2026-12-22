@@ -6,6 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.13", "3.14"]     # Decky brings its own, and the app has to run in both
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - run: pip install pytest
+      - run: python -m pytest -q tests
   build:
     runs-on: ubuntu-latest
     steps:
@@ -14,10 +25,6 @@ jobs:
         with: { version: 10 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: pip install pytest
-      - run: python -m pytest -q tests
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
       - run: bash scripts/package.sh

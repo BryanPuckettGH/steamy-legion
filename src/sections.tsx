@@ -1,0 +1,255 @@
+// The lower half of the panel: what opens when somebody presses its title.
+import { ButtonItem } from "@decky/ui";
+import { useState } from "react";
+import { api, type HistoryPoint, type State } from "./api";
+import { openBackups } from "./backup";
+import { HistoryChart } from "./charts";
+import { KidGroup } from "./kid";
+import { openTell } from "./newcomer";
+import { AdvancedPower, HeatGroup } from "./power";
+import { diagnosisLines, diagnosisVerdict, sourceName, T } from "./strings";
+import { batteryFlow, deg, Group, Note, Row, Slide, Toggle, VerdictBox, watts, type Act } from "./ui";
+
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+export function BatterySection({ state, act }: { state: State; act: Act }) {
+  const B = T.battery;
+  const { settings: s, sensors: x, power } = state;
+  return (
+    <>
+      <Row>
+        <div className="sl-card sl-kv">
+          <span>{B.level}</span>
+          <span>
+            {x.battery_pct ?? "–"}%, {batteryFlow(x)}
+          </span>
+        </div>
+      </Row>
+      {power.charge_supported && state.supported && (
+        <Toggle
+          label={B.limit}
+          help={!s.charge_limit && power.charge_limited ? B.limitAlready : B.limitHelp}
+          on={s.charge_limit}
+          set={(v) => act(api.setSetting("charge_limit", v, state.source.shown))}
+        />
+      )}
+      {state.can.charge_full && (
+        <Toggle label={B.full} help={B.fullHelp} on={s.charge_full} set={(v) => act(api.setSetting("charge_full", v, state.source.shown))} />
+      )}
+      <Toggle label={B.alert} help={B.alertHelp} on={s.alert_enabled} set={(v) => act(api.setSetting("alert_enabled", v, state.source.shown))} />
+      {s.alert_enabled && (
+        <Slide label={B.alertTemp} value={s.alert_temp} min={70} max={95} save={(v) => act(api.setSetting("alert_temp", v, state.source.shown))} />
+      )}
+    </>
+  );
+}
+
+export function HistorySection({ state, history, act }: { state: State; history: HistoryPoint[]; act: Act }) {
+  const { stats: st, settings: s, fan } = state;
+  return (
+    <>
+      <Row>
+        <div className="sl-card">
+          <div className="sl-metric-label" style={{ marginBottom: 6 }}>{T.chart.title}</div>
+          <HistoryChart points={history} alertTemp={s.alert_temp} guardTemp={fan.guard_temp} />
+          <div className="sl-kv" style={{ marginTop: 10 }}>
+            <span>{T.stats.time}</span>
+            <span>{mmss(st.seconds)}</span>
+            <span>{T.stats.tempMax}</span>
+            <span>{deg(st.temp_max)}</span>
+            <span>{T.stats.tempAvg}</span>
+            <span>{deg(st.temp_avg)}</span>
+            <span>{T.stats.hot}</span>
+            <span>{mmss(st.above_85_s)}</span>
+            {st.rpm_max != null && (
+              <>
+                <span>{T.stats.rpm}</span>
+                <span>{st.rpm_max.toLocaleString("en-US")} RPM</span>
+              </>
+            )}
+            <span>{T.stats.watts}</span>
+            <span>{watts(st.watts_max)}</span>
+          </div>
+        </div>
+      </Row>
+      <Row>
+        <ButtonItem layout="below" onClick={() => act(api.resetStats())}>
+          {T.stats.reset}
+        </ButtonItem>
+      </Row>
+    </>
+  );
+}
+
+export function HelpSection({ state, act }: { state: State; act: Act }) {
+  const H = T.help;
+  const [note, setNote] = useState<string | null>(null);
+  const { diag, can } = state;
+  const bios = H.bios(state);
+  const recorded = H.recorderText(state.chip_states.loud, state.chip_states.quiet);
+  const say = (p: Promise<string | null>) => act(p.then(setNote, () => setNote(H.reportFailed)));
+  return (
+    <>
+      {diag.result && !diag.running && (
+        <Row>
+          <VerdictBox v={diagnosisVerdict(diag.result)} />
+          <div className="sl-note" style={{ padding: "6px 0" }}>
+            {diagnosisLines(diag.result).map((l) => (
+              <div key={l}>{l}</div>
+            ))}
+          </div>
+        </Row>
+      )}
+      {state.handheld.id === "go1" && (
+        <Row>
+          <ButtonItem
+            layout="below"
+            description={diag.running ? H.progress(diag.stage, diag.done) : H.checkHelp}
+            disabled={!state.ec_ok}
+            onClick={() =>
+              diag.running ? act(api.stopDiagnosis()) : say(api.startDiagnosis().then((r) => H.checkStart[r] ?? null))
+            }
+          >
+            {diag.running ? H.checkStop : H.check}
+          </ButtonItem>
+        </Row>
+      )}
+      <Row>
+        <ButtonItem layout="below" description={H.reportHelp(state)} onClick={() => say(api.saveReport().then(H.reportSaved))}>
+          {H.report}
+        </ButtonItem>
+      </Row>
+      {note && <Note>{note}</Note>}
+      {!state.handheld.tested && (
+        <Row>
+          <ButtonItem layout="below" description={T.newcomer.tellHelp(state)} onClick={openTell}>
+            {T.newcomer.tell}
+          </ButtonItem>
+        </Row>
+      )}
+      {bios && <Note warn={bios.warn}>{bios.text}</Note>}
+      {can.lights && (
+        <Row>
+          <div className="sl-card" style={{ marginTop: 8 }}>
+            <div className="sl-metric-label" style={{ marginBottom: 6 }}>{H.lightTitle}</div>
+            {H.lights.map(([color, text]) => (
+              <div key={text} className="sl-note">
+                <span className="sl-dot" style={{ background: color }} />
+                {text}
+              </div>
+            ))}
+            {state.mode_change && (
+              <div className="sl-note" style={{ marginTop: 6 }}>
+                {H.modeChanged(state.mode_change.was, state.mode_change.by_plugin, state.mode_change.ago)}
+              </div>
+            )}
+            {state.steamos_mode === "custom" && (
+              <div className="sl-note" style={{ marginTop: 6 }}>{H.steamosMode}</div>
+            )}
+          </div>
+        </Row>
+      )}
+      {recorded && <Note>{recorded}</Note>}
+    </>
+  );
+}
+
+export function AdvancedSection({ state, act }: { state: State; act: Act }) {
+  const { settings: s, fan, info, control, source, can } = state;
+  const A = T.advanced;
+  const H = T.help;
+  const rails = T.power.rails.filter(([file]) => file in state.power.rails);
+  return (
+    <>
+      <Note>{A.intro}</Note>
+      <KidGroup state={state} act={act} />
+      <Group title={A.groups.backup}>
+        <Row>
+          <ButtonItem
+            layout="below"
+            description={T.backup.openHelp}
+            onClick={() => openBackups(state, () => void act(Promise.resolve()))}
+          >
+            {T.backup.open}
+          </ButtonItem>
+        </Row>
+      </Group>
+      {source.split && (
+        <Group title={A.groups.source}>
+          <Row>
+            <ButtonItem layout="below" description={A.followHelp(sourceName(state, source.shown))} onClick={() => act(api.followOther(source.shown))}>
+              {A.follow(sourceName(state, source.shown === "battery" ? "charger" : "battery"))}
+            </ButtonItem>
+          </Row>
+        </Group>
+      )}
+      {control !== "off" && (
+        <Group title={A.groups.games}>
+          <Toggle label={A.perGame} help={A.perGameHelp} on={s.per_game} set={(v) => act(api.setSetting("per_game", v, state.source.shown))} />
+          {state.power.has_game_profile && (
+            <Row>
+              <ButtonItem layout="below" onClick={() => act(api.resetGameProfile(source.shown))}>
+                {A.resetGame(T.power.game(state.game.name))}
+              </ButtonItem>
+            </Row>
+          )}
+        </Group>
+      )}
+      {control !== "off" && can.own && <HeatGroup state={state} act={act} />}
+      {(can.gpu || can.cpu) &&
+        state.supported &&
+        (control === "separate" || !can.power ? <AdvancedPower state={state} act={act} /> : <Note>{A.pickSeparately(state)}</Note>)}
+      {state.full_speed != null && (
+        <Group title={A.groups.fan}>
+          <Toggle label={H.override} help={H.overrideHelp} on={state.full_speed} set={(v) => act(api.setFullSpeed(v))} />
+          <Toggle
+            label={H.keepOff}
+            help={H.keepOffHelp}
+            on={s.keep_override_off}
+            disabled={!state.supported}
+            set={(v) => act(api.setSetting("keep_override_off", v, state.source.shown))}
+          />
+          {state.override_contested && <Note warn>{H.keepOffLost}</Note>}
+        </Group>
+      )}
+      <Group title={A.groups.info}>
+        <Row>
+          <div className="sl-card sl-kv" style={{ marginTop: 8 }}>
+            <span>{H.info.model}</span>
+            <span>{state.handheld.code ?? info.model ?? "–"}</span>
+            <span>{H.info.bios}</span>
+            <span>{info.bios ?? "–"}</span>
+            {can.modes && (
+              <>
+                <span>{H.info.mode}</span>
+                <span>{H.modeNow(state)}</span>
+              </>
+            )}
+            {rails.length > 0 && (
+              <>
+                <span>{T.power.real(state, rails.map(([, name]) => name))}</span>
+                <span>{rails.map(([file]) => state.power.rails[file] ?? "?").join(" / ")} W</span>
+              </>
+            )}
+            {can.fan && (
+              <>
+                <span>{H.info.lost}</span>
+                <span>{fan.reasserts}</span>
+              </>
+            )}
+          </div>
+        </Row>
+        {state.chip_temps && (
+          <Note>
+            {H.info.chip}: {Object.entries(state.chip_temps).map(([k, v]) => `${k} ${v ?? "?"}`).join(", ")}
+          </Note>
+        )}
+        <Note>
+          {H.info.os}: {info.os ?? "–"}
+          <br />
+          {H.info.kernel}: {info.kernel}
+        </Note>
+      </Group>
+    </>
+  );
+}

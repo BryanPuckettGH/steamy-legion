@@ -3,8 +3,9 @@
 import os
 
 from steamy import hw
-from steamy.power import RAILS, WMI
 
+WMI = "/sys/class/firmware-attributes/lenovo-wmi-other-0/attributes"
+MOST = {"ppt_pl1_spl": 30, "ppt_pl2_sppt": 35, "ppt_pl3_fppt": 41}
 FIRMWARE = [5, 5, 5, 10, 30, 55, 70, 85, 100, 115]
 
 
@@ -114,7 +115,7 @@ def legion_go(root, mode="balanced", product="83E1"):
     put(root, "/sys/class/platform-profile/platform-profile-0/name", "lenovo-wmi-gamezone")
     put(root, "/sys/class/platform-profile/platform-profile-0/profile", mode)
     put(root, "/sys/class/platform-profile/platform-profile-0/choices", "low-power balanced performance custom")
-    for rail, hi in zip(RAILS, (41, 35, 30)):
+    for rail, hi in MOST.items():
         for k, v in (("current", 20), ("min", 5), ("max", hi)):
             put(root, f"{WMI}/{rail}/{k}_value", v)
     gpu = "/sys/class/drm/card0/device"

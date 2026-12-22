@@ -52,12 +52,23 @@ def test_current_profile_changes_nothing_but_the_mode(go):
 
 def test_gpu_and_cpu_round_trip(go):
     s, p = go
-    p.apply(dict(p.current_profile(), gpuMode="BATTERY", cpuMode="manual", smt=False,
+    p.apply(dict(p.current_profile(), gpuMode="BATTERY", cpuMode="manual",
                  cpuBoost=False, powerGovernor="performance"), only("gpu", "cpu"))
-    assert s.read(GPU) == "low" and s.read(GOV) == "performance" and not p.cpu_state()["smt"]
+    assert s.read(GPU) == "low" and s.read(GOV) == "performance"
     p.restore("gpu"), p.restore("cpu")
     assert s.read(GPU) == "auto" and s.read(GOV) == "powersave"
-    assert p.cpu_state()["smt"] and p.cpu_state()["cpuBoost"] and p.originals == {}
+    assert p.cpu_state()["cpuBoost"] and p.originals == {}
+
+
+def test_threads_that_an_older_version_switched_off_come_back(go):
+    s, p = go
+    smt = "/sys/devices/system/cpu/smt/control"
+    s.write(smt, "off")
+    p.apply(dict(p.current_profile(), cpuMode="max", smt=True), only("cpu"))
+    assert s.read(smt) == "off"       # somebody else's choice stays
+    p.originals["cpu"]["smt"] = True  # as 2.7 wrote it down, and then crashed
+    p.apply(dict(p.current_profile(), cpuMode="max", smt=False), only("cpu"))
+    assert s.read(smt) == "on"
 
 
 def test_originals_survive_a_crash_but_not_a_reboot(go, tmp_path):
@@ -83,7 +94,7 @@ def test_missing_kernel_driver_is_a_failure_not_a_crash(tmp_path):
     s = legion_go(tmp_path / "root")
     s.glob = lambda pattern: []
     p = Power(s, str(tmp_path / "o.json"), delay=0)
-    assert p.set_tdp(10) is False and p.set_gpu({}) is False and s.writes == []
+    assert p.set_tdp(10) is False and p.set_gpu({}) and s.writes == []
 
 
 def test_heat_cap():
@@ -99,7 +110,7 @@ def test_heat_cap():
     assert cap == 22
     for t in range(1007, 9000):
         cap = h.tick(t, 93, 88, 300, 25)
-    assert cap == HeatCap.FLOOR_W
+    assert cap == h.floor
 
 
 def test_settings_start_off_and_reject_junk():
@@ -129,7 +140,7 @@ def test_easy_processor_choices(go):
     before = p.cpu_state()
     assert p.apply(dict(base, cpuMode="max"), only("cpu")) and p.cpu_state()["powerGovernor"] == "performance"
     assert p.apply(dict(base, cpuMode="battery"), only("cpu"))
-    assert p.cpu_state() == {"smt": True, "cpuBoost": False, "powerGovernor": "powersave", "epp": "power"}
+    assert p.cpu_state() == {"cpuBoost": False, "powerGovernor": "powersave", "epp": "power"}
     assert p.matches(dict(base, cpuMode="battery"), only("cpu"))
     assert p.apply(dict(base, cpuMode="auto"), only("cpu")) and p.cpu_state() == before
     assert p.apply(dict(base, gpuMode="MAX"), only("gpu")) and s.read(GPU) == "high"

@@ -1,0 +1,30 @@
+name: Something is wrong
+description: The fan, the power or the app does not do what it should.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Which handheld?
+      placeholder: Legion Go
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: The report (helps a lot)
+      description: >
+        In the app open Help and press "Save a report" right after it happened. In Desktop Mode, drag the
+        file from the desktop in here. It has no serial number, no names and no games in it, but have a
+        look before you send it: everybody can read it here.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Steamy Legion
+      description: At the bottom of the app, next to "About this app".

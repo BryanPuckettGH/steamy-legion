@@ -1,0 +1,45 @@
+# Handhelds
+
+Steamy Legion was made on an original Legion Go. It now recognizes other handhelds too, and shows only the controls that work there.
+
+**Only the Legion Go was ever tried for real.** For the others, everything comes from the Linux drivers, from SteamOS's own settings program and from what owners and other makers measured, and it was tested on pretend versions of them. If you own one, [tell us how it went](https://github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml). It takes two minutes, and this table gets better.
+
+## Fan and power
+
+| Handheld | Model | Indie / Mid-size / AAA / Full | Your own watts | Fan | Tried for real |
+|---|---|---|---|---|---|
+| **Legion Go** | 83E1 | 8 / 15 / 20 / 30 W | 5 to 41 | All of it, checked against the measured speed | **Yes** |
+| Legion Go 2 | 83N0, 83N1 | about 8 / 16 / 20 / 35 W | yes | Lenovo's own. Its speed cannot be read yet | Not yet |
+| Legion Go S | 83L3, 83N6, 83Q2, 83Q3 | about 10 / 15 / 25 / 40 W | yes | Lenovo's own. Its speed cannot be read yet | Not yet |
+| ROG Ally | RC71L | about 10 / 15 / 25 W | yes | ASUS's own, or cooler | Not yet |
+| ROG Ally X | RC72LA | about 13 / 17 / 25 W | yes | ASUS's own, or cooler | Not yet |
+| ROG Xbox Ally X | RC73XA | about 13 / 17 / 25 / 35 W | yes | ASUS's own, or cooler | Not yet |
+| ROG Xbox Ally X20 | RC74XA | about 13 / 18 / 25 W | no, one owner saw it ignore them | ASUS's own, or cooler | Not yet |
+| ROG Xbox Ally | RC73YA | 6 / 15 / 20 W | 4 to 20 | ASUS's own, or cooler | Not yet |
+| Steam Deck LCD | Jupiter | 6 / 10 / 15 W | 3 to 15 | Valve's own, with a warning when it stands still | Not yet |
+| Steam Deck OLED | Galileo | 6 / 10 / 15 W | 3 to 15 | Valve's own, with a warning when it stands still | Not yet |
+| MSI Claw A1M, 7 AI+, 8 AI+, A8, 8 EX AI+ | MS-1T41, MS-1T42, MS-1T52, MS-1T8K, MS-1T91 | MSI's three modes. MSI does not say how many watts | no, the device ignores them | MSI's own, or cooler | Not yet |
+| Zotac Zone | G0A1W, G1A1W | 8 / 15 / 22 / 28 W | yes | Zotac's own | Not yet |
+
+"About" means that the maker's mode decides. Those numbers come from owners who measured them, or from the maker. In your own app you see what your handheld says, where it can tell.
+
+**What else works on all of them:** other settings on battery and plugged in, choices per game, the almost empty battery, the heat warning, temperature history, graphics and processor, Kid Mode, backups. The charge limit works where Linux has one.
+
+## Temperatures and battery only
+
+These are recognized, but Linux has no way to set their watts: GPD Win 3, Win 4, Win 5, Win Mini and Win Max 2, AYANEO, AOKZOE, ONEXPLAYER and OneXFly, AYN Loki. You get the temperatures, the warnings, the charge limit where there is one, and the graphics and processor settings.
+
+On a handheld that is not in these lists, Steamy Legion changes nothing at all. It shows the temperatures and can save a report.
+
+## What to expect
+
+- **Quieter is not a promise.** Only on the original Legion Go does Steamy Legion decide how slowly the fan turns. On a ROG Ally or an MSI Claw, Automatic is usually the quietest, and the other choices are there to keep it cooler. If your own speeds turn out louder than Automatic, the app tells you.
+- **Legion Go S with your own watts.** The fan is louder then: one owner measured 3,390 RPM with own watts and 3,100 RPM in Lenovo's Balanced mode, both at about 21 W. The choices by game use Lenovo's modes.
+- **Low battery.** At about 20% a Legion Go 2 or Legion Go S holds the watts itself. The app says so and waits.
+- **Steam Deck.** While games download with the screen off, SteamOS keeps the watts very low and the fan slow. Steamy Legion writes nothing then.
+- **Steam's own slider.** Leave the TDP limit in Steam's performance menu off while Steamy Legion sets the power. Two apps that set the same thing disagree.
+- **ROG Ally that stops charging at 80%.** SteamOS writes a 0 when Steam's charge limit is off, and an Ally takes that as about 80%. When the app sees it, a switch appears under Battery and alerts: Always charge to 100%.
+
+## How a handheld gets a "Yes"
+
+One owner tries it and sends the report from **Help**. The report says which model it is, which controls exist, what was asked and what was measured. No serial number, no names and no games are in it. Then the numbers above are checked, and the note in the app goes away for everyone with that model.

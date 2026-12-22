@@ -4,8 +4,8 @@
   "flags": ["root"],
   "api_version": 1,
   "publish": {
-    "tags": ["legion go", "fan", "tdp", "root"],
-    "description": "Fan and power control for the original Lenovo Legion Go that checks the real fan speed and tells you the truth.",
+    "tags": ["fan", "tdp", "legion go", "rog ally", "steam deck", "msi claw", "root"],
+    "description": "Fan and power for handhelds, in plain words. Made on the Legion Go, and it checks the real fan speed.",
     "image": ""
   }
 }

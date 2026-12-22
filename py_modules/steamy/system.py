@@ -6,14 +6,31 @@ import platform
 import subprocess
 import time
 
+from .anyreport import sensor_name
+
 # name -> what it also tries to control
 RIVALS = {
     "SimpleDeckyTDP": "power",
+    "PowerControl": "fan and power",
     "Legion Center": "fan and power",
     "Legion of Fans": "fan and power",
     "LeGo Decky Toolbox": "fan and power",
     "Panel de Control": "fan and power",
     "Legate": "fan and power",
+    "Legion Go 2 Companion": "fan and power",
+    "Legion Go S Fan": "the fan",
+    "Ally Center": "fan and power",
+    "AllyFanControl": "the fan",
+    "Claw EX Control": "fan and power",
+    "MSI Claw A8 Center": "fan and power",
+    "A8Power": "power",
+    "Ally Companion": "the fan",
+    "Armoury Tweaks": "the fan",
+    "X20 Control Center": "power",
+    "Legion Go S Control": "fan and power",
+    "Legion Decky": "fan and power",
+    "ORIGAMI": "fan and power",
+    "Fantastic": "the fan",
 }
 
 
@@ -71,12 +88,12 @@ def device_info(s):
     }
 
 
-def steamos_default_mode(s):
+def steamos_default_mode(s, product):
     """The mode SteamOS itself prefers for this model, from its own device files.
     Valve's file for 83E1 says "custom", which is why the light goes purple."""
     for path in s.glob("/usr/share/steamos-manager/devices/*.toml") + s.glob("/usr/share/steamos-manager/*.toml"):
         text = s.read(path) or ""
-        if '"83E1"' in text:
+        if product and f'"{product}"' in text:
             for line in text.splitlines():
                 if line.strip().startswith("suggested_default"):
                     return line.split("=", 1)[1].strip().strip('"')
@@ -86,19 +103,12 @@ def steamos_default_mode(s):
 def all_temps(s):
     out = {}
     for f in s.glob("/sys/class/hwmon/hwmon*/temp*_input"):
-        chip = s.read(os.path.dirname(f) + "/name")
+        chip = sensor_name(s.read(os.path.dirname(f) + "/name"))
         label = s.read(f.replace("_input", "_label")) or os.path.basename(f)[:-6]
         out[f"{chip} {label}"] = s.num(f, 1000)
     for z in s.glob("/sys/class/thermal/thermal_zone*"):
         out[f"zone {s.read(z + '/type')}"] = s.num(z + "/temp", 1000)
     return out
-
-
-def kernel_fans(s):
-    """Fan files of the kernel's own drivers. Since 7.0 Lenovo's driver can hold a
-    target speed (fan1_target, 0 = automatic), which would be one more thing to rule out."""
-    return {f"{s.read(os.path.dirname(f) + '/name')} {os.path.basename(f)}": s.read(f)
-            for f in s.glob("/sys/class/hwmon/hwmon*/fan*_*") + s.glob("/sys/class/hwmon/hwmon*/pwm*")}
 
 
 def helpers(s):
@@ -112,7 +122,7 @@ def journal():
     """What the kernel and SteamOS said about power and fans since boot. Only
     matching lines are kept, so nothing unrelated ends up in the report."""
     out = []
-    for args in (["-k", "-g", "lenovo|gamezone|platform.profile|thermal|fan|embedded controller|PM: suspend"],
+    for args in (["-k", "-g", "lenovo|gamezone|asus|msi.wmi|steamdeck|platform.profile|thermal|fan|embedded controller|PM: suspend"],
                  ["_COMM=steamos-manager", "-g", "profile|tdp|fan|error"]):
         try:
             r = subprocess.run(["journalctl", "-b", "--no-pager", "-q", "--no-hostname", "-n", "200", *args],
@@ -191,12 +201,58 @@ class History:
         return rows[-limit:]
 
 
+def downloads(home):
+    """How many downloads keep a Steam Deck in SteamOS's download mode: 0 also where there is
+    no such mode, None when there is no answer. Only the signed-in user may ask."""
+    name = "com.steampowered.SteamOSManager1"
+    try:
+        who = os.stat(home)
+        r = subprocess.run(["busctl", "--user", "call", name, "/" + name.replace(".", "/"), f"{name}.LowPowerMode1",
+                            "ListDownloadModeHandles"], capture_output=True, text=True, timeout=3,
+                           user=who.st_uid, group=who.st_gid, extra_groups=[],
+                           env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "XDG_RUNTIME_DIR": f"/run/user/{who.st_uid}"})
+        if r.returncode:
+            return 0 if "nknown" in r.stderr or "not provided" in r.stderr else None
+        return int(r.stdout.split()[1])
+    except (IndexError, ValueError, OSError, subprocess.SubprocessError):
+        return None
+
+
+def restart_service(name):
+    try:
+        return subprocess.run(["systemctl", "restart", name], capture_output=True, timeout=20,
+                              env={"PATH": "/usr/bin:/bin"}).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def save_report(home, *parts):
+    """Writes the report to the desktop, and gives it to the person who uses the device."""
+    folder = os.path.join(home, "Desktop")
+    folder = folder if os.path.isdir(folder) else home
+    base = os.path.join(folder, time.strftime("steamy-legion-report-%Y%m%d-%H%M%S"))
+    text = report(*parts)
+    for n in ("", *(f"-{i}" for i in range(2, 100))):      # two in the same second
+        path = f"{base}{n}.txt"
+        try:
+            with open(path, "x") as f:
+                f.write(text)
+            break
+        except FileExistsError:
+            continue
+    owner = os.stat(home)
+    os.chown(path, owner.st_uid, owner.st_gid)
+    return path
+
+
 def report(data, events, history, extra=()):
     out = ["Steamy Legion report", time.strftime("%Y-%m-%d %H:%M:%S"), ""]
     for title, section in data.items():
         out.append(f"== {title}")
         if isinstance(section, dict):
             out += [f"{k}: {v}" for k, v in section.items()]
+        elif isinstance(section, list):
+            out += section
         else:
             out.append(str(section))
         out.append("")

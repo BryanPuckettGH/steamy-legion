@@ -9,7 +9,6 @@ export type Profile = {
   minGpuFrequency: number;
   maxGpuFrequency: number;
   cpuMode: string;
-  smt: boolean;
   cpuBoost: boolean;
   powerGovernor: string | null;
   epp: string | null;
@@ -26,8 +25,8 @@ export type Settings = {
   gpu_enabled: boolean;
   cpu_enabled: boolean;
   charge_limit: boolean;
+  charge_full: boolean;
   per_game: boolean;
-  smt_before_sleep: boolean;
   heat_cap_enabled: boolean;
   keep_override_off: boolean;
   fan_needs_custom: boolean;
@@ -72,6 +71,7 @@ export type Fan = {
   max_attempts: number;
   reasserts: number;
   foreign_table: boolean;
+  auto_quieter: boolean;   // measured, compared with the speeds in use
   choice: string;
   guard_temp: number;
   step_temps: number[];
@@ -84,6 +84,38 @@ export type UpdateFile = { error: string } | { error?: undefined; name: string; 
 export type Source = "battery" | "charger" | "always";
 export type SwitchBy = "same" | "charger" | "level";
 
+/** Which handheld this is, and what the app can do on it. The panel shows nothing else. */
+export type Handheld = {
+  id: string | null;
+  name: string | null;
+  family: string | null;
+  code: string | null;
+  tested: boolean;
+  maker: string;
+  works: boolean | null;   // the owner's own answer
+};
+export type Can = {
+  power: boolean;
+  power_missing: boolean;   // this handheld can do it, this version of Linux cannot
+  own: boolean;
+  watts_missing: boolean;
+  full: boolean;
+  lights: boolean;
+  modes: boolean;
+  asked_only: boolean;
+  exact: boolean;
+  short: Num;
+  fan: "chip" | "curve" | null;
+  fan_missing: boolean;
+  fan_slowest: number;
+  fan_program: boolean;
+  charge_full: boolean;
+  heat_floor: number;
+  gpu: boolean;
+  cpu: boolean;
+};
+export type Preset = "indie" | "middle" | "aaa" | "full";
+
 export type Place = { id: string; name: string };
 export type Backup = { place: string; name: string; saved_at: number; fits: boolean };
 
@@ -91,6 +123,12 @@ export type State = {
   version: string;
   supported: boolean;
   info: { model: string | null; bios: string | null; os: string | null; kernel: string };
+  handheld: Handheld;
+  can: Can;
+  watts: Partial<Record<Preset, Num>>;   // what each choice stands for, null when nobody knows
+  limit: Num;
+  limit_ignored: boolean;
+  fan_stopped: "broken" | "hot" | null;
   ec_ok: boolean;
   ec_error: string | null;
   settings: Settings;
@@ -110,7 +148,7 @@ export type State = {
   mode: string | null;
   fan: Fan;
   power: {
-    status: "ok" | "contested" | "failed";
+    status: "ok" | "contested" | "failed" | "low_battery" | "yielded";
     ready: boolean;
     key: string;
     profile: Profile;
@@ -119,10 +157,10 @@ export type State = {
     tdp_range: [number, number];
     gpu_range: [number, number];
     full: Record<string, Num>;
-    cpu: { governors: string[]; epps: string[]; smt_supported: boolean; boost_supported: boolean };
+    cpu: { governors: string[]; epps: string[]; boost_supported: boolean };
     cap: Num;
     charge_supported: boolean;
-    charge_type: string | null;
+    charge_limited: boolean;
   };
   game: { appid: Num; name: string | null };
   stats: { seconds: number; temp_max: Num; temp_avg: Num; above_85_s: number; rpm_max: Num; watts_max: Num };
@@ -152,6 +190,8 @@ export const api = {
   setSetting: callable<[name: keyof Settings, value: unknown, source: Source], boolean>("set_setting"),
   setFanPreset: callable<[name: string, source: Source], boolean>("set_fan_preset"),
   setSteps: callable<[steps: number[], source: Source], boolean>("set_steps"),
+  tellWorks: callable<[works: boolean | null], boolean>("tell_works"),
+  restartFanProgram: callable<[], boolean>("restart_fan_program"),
   retryFan: callable<[], boolean>("retry_fan"),
   setGameMode: callable<[name: string, source: Source], boolean>("set_game_mode"),
   setControl: callable<[how: string, source: Source], boolean>("set_control"),

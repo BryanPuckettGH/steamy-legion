@@ -58,7 +58,7 @@ const CSS = `
 .sl-credit-card { display: flex; align-items: center; justify-content: center; gap: 12px; text-align: left; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; }
 
 /* A pop-up must fit the screen of a handheld: long ones scroll inside. */
-.sl-scroll { max-height: 62vh; overflow-y: auto; padding: 3px; }
+.sl-scroll { max-height: max(150px, min(62vh, calc(100vh - 230px))); overflow-y: auto; padding: 3px; }
 .sl-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
 .sl-pick { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; font-size: 14px; font-weight: 600; }
 .sl-pick small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.35; color: ${TEXT_DIM}; }
@@ -79,8 +79,14 @@ const CSS = `
 .sl-dots span { width: 26px; height: 30px; display: flex; align-items: center; justify-content: center; border-bottom: 3px solid rgba(255,255,255,.3); font-size: 22px; font-weight: 700; }
 .sl-dots span.on { border-color: var(--accent); background: var(--accent-soft); border-radius: 6px 6px 0 0; }
 .sl-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 300px; margin: 0 auto 10px; }
-.sl-pad .sl-press { padding: 11px 6px; font-size: 18px; display: flex; align-items: center; justify-content: center; }
+.sl-pad .sl-press { padding: 11px 6px; font-size: 18px; }
 .sl-code { text-align: center; font-size: 18px; font-weight: 700; margin: 18px 0; color: var(--accent); }
+
+/* The code for GitHub, next to what to do with it. */
+.sl-tell { display: flex; align-items: center; gap: 18px; font-size: 14px; line-height: 1.4; }
+.sl-tell > div { flex: 1; min-width: 0; }
+.sl-tell small { display: block; margin-top: 8px; font-size: 12px; color: ${TEXT_DIM}; overflow-wrap: anywhere; }
+.sl-qr { flex: none; width: min(190px, 40vh); border-radius: 10px; background: #fff; }
 
 .sl-sister { display: block; font-size: 12px; font-weight: 400; color: ${TEXT_DIM}; }
 .sl-about-top { display: flex; align-items: center; gap: 16px; }
@@ -98,11 +104,11 @@ const CSS = `
 .sl-point.on { background: var(--accent-soft); border-color: var(--accent); }
 .sl-point.gpfocus { outline: 2px solid #fff; }
 .sl-point.locked { opacity: .55; }
-.sl-buttons { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
-.sl-press { flex: 1; padding: 9px 6px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: 600; background: rgba(255,255,255,.1); }
+.sl-buttons { display: flex; align-items: stretch; gap: 8px; margin: 10px 0; }
+.sl-press { flex: 1; display: flex; align-items: center; justify-content: center; padding: 9px 6px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: 600; background: rgba(255,255,255,.1); }
 .sl-press.on { background: var(--accent); color: #0b1a24; }
 .sl-press.gpfocus, .sl-press:hover { outline: 2px solid #fff; }
-.sl-reading { flex: 2; text-align: center; font-size: 14px; font-weight: 600; }
+.sl-reading { flex: 2; align-self: center; text-align: center; font-size: 14px; font-weight: 600; }
 
 .sl-line { height: 1px; background: rgba(255,255,255,.22); margin: 16px 0 10px; }
 

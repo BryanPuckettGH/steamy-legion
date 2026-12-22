@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { FaBolt, FaFan, FaGithub, FaLifeRing } from "react-icons/fa";
 import { GlowyLogo, SteamyLogo } from "./logo";
 import { CoffeeCard } from "./coffee";
+import type { State } from "./api";
 import { T } from "./strings";
 import { Styles } from "./styles";
 import { useSister } from "./update";
@@ -37,7 +38,7 @@ export function SisterCard({ installed, before }: { installed: boolean | null; b
 }
 
 /** Steam hands `closeModal` to whatever is shown in a pop-up; `close` is ours, in case it does not. */
-function AboutModal({ version, sister, closeModal, close }: { version: string; sister: boolean | null; closeModal?: () => void; close: () => void }) {
+function AboutModal({ state, closeModal, close }: { state: State; closeModal?: () => void; close: () => void }) {
   const leave = closeModal ?? close;
   const visit = () => {
     leave();
@@ -51,12 +52,12 @@ function AboutModal({ version, sister, closeModal, close }: { version: string; s
           <SteamyLogo size={84} />
           <div>
             <div className="sl-about-name">{T.name}</div>
-            <span className="sl-chip">{A.version(version)}</span>
+            <span className="sl-chip">{A.version(state.version)}</span> <span className="sl-chip">{A.device(state)}</span>
             <div className="sl-note" style={{ marginTop: 6 }}>{A.what}</div>
           </div>
         </div>
         <div className="sl-about-list">
-          {A.points.map(([title, text], i) => (
+          {A.points(state).map(([title, text], i) => (
             <div key={title} className="sl-about-point">
               <span>{ICONS[i]}</span>
               <div>
@@ -67,7 +68,7 @@ function AboutModal({ version, sister, closeModal, close }: { version: string; s
           ))}
         </div>
         <div className="sl-metric-label">{A.sister}</div>
-        <SisterCard installed={sister} before={leave} />
+        <SisterCard installed={state.sister} before={leave} />
         <CoffeeCard wide before={leave} />
         <Focusable className="sl-credit sl-credit-card" onActivate={visit} onClick={visit}>
           <FaGithub size={22} />
@@ -82,8 +83,8 @@ function AboutModal({ version, sister, closeModal, close }: { version: string; s
   );
 }
 
-export function openAbout(version: string, sister: boolean | null) {
-  const modal: { Close: () => void } = showModal(<AboutModal version={version} sister={sister} close={() => modal.Close()} />, window, {
+export function openAbout(state: State) {
+  const modal: { Close: () => void } = showModal(<AboutModal state={state} close={() => modal.Close()} />, window, {
     strTitle: A.title,
   });
 }

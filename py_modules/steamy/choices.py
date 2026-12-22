@@ -53,10 +53,11 @@ def situation(before, s, plugged, percent):
 class Choices:
     """`game` is the running game's key, or None. `in_force` gives the values the
     device uses now: a new profile starts from those, so switching something on
-    changes nothing by itself."""
+    changes nothing by itself. `fan_follows`: "together" also sets the fan. Without
+    it, the maker's mode that comes with a choice decides about the fan."""
 
-    def __init__(self, data, game=None, in_force=dict):
-        self.data, self.game, self.in_force = data, game, in_force
+    def __init__(self, data, game=None, in_force=dict, fan_follows=True):
+        self.data, self.game, self.in_force, self.fan_follows = data, game, in_force, fan_follows
 
     def __getitem__(self, name):
         return self.data[name]
@@ -95,9 +96,12 @@ class Choices:
             return self.power()
         return None if self["fan_enabled"] else "off"
 
+    def drives_fan(self):
+        return self["fan_enabled"] and (self.fan_follows or self.control() != "together")
+
     def parts(self):
         """What Steamy Legion controls with these choices."""
-        parts = {"fan"} if self["fan_enabled"] else set()
+        parts = {"fan"} if self.drives_fan() else set()
         if self["power_owner"] == "app":
             parts.add("tdp")
         if self.control() != "together":   # there, one choice decides everything
@@ -106,7 +110,7 @@ class Choices:
 
     def fan_part(self):
         """Everything here that decides what is asked of the fan."""
-        return self["fan_enabled"], self.fan(), self["steps"], self.power()
+        return self.drives_fan(), self.fan(), self["steps"], self.power()
 
     # ------------------------------------------------------------ changing
     # Each returns False when the value makes no sense, and nothing is saved then.
@@ -120,6 +124,8 @@ class Choices:
             self["profiles"].setdefault("default", self.in_force())
         if name == "sync_fan" and not value:
             self.data["preset"] = self.fan()   # start from the speed in force
+            if not self.fan_follows and self.control() == "together":
+                self.data["fan_enabled"] = False
         self.data[name] = value
         return True
 
@@ -140,7 +146,7 @@ class Choices:
             return self.set("power_owner", "steamos")
         if how == "together" or self.control() == "off":
             self.set("power_owner", "app")
-            self.set("fan_enabled", True)
+            self.set("fan_enabled", self.fan_follows or how == "together")
         if self["sync_fan"] != (how == "together"):
             self.set("sync_fan", how == "together")
         return True
@@ -204,7 +210,7 @@ class Choices:
         p = self.own_profile()
         if field == "cpuMode" and value == "manual":
             now = self.in_force()
-            p.update({k: now[k] for k in ("smt", "cpuBoost", "powerGovernor", "epp") if k in now})
+            p.update({k: now[k] for k in ("cpuBoost", "powerGovernor", "epp") if k in now})
         p[field] = value
         if field == "minGpuFrequency":
             p["maxGpuFrequency"] = max(p["maxGpuFrequency"], value)

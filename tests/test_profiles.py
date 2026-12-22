@@ -3,16 +3,10 @@
 import asyncio
 import json
 
-import pytest
 from fakes import put
-from test_plugin import MODE, World, real_sleep
+from world import MODE, real_sleep
 
 AC = "/sys/class/power_supply/ACAD/online"
-
-
-@pytest.fixture
-def world(tmp_path, monkeypatch):
-    return lambda **kw: World(tmp_path, monkeypatch, **kw)
 
 
 BAT = "/sys/class/power_supply/BATT/capacity"

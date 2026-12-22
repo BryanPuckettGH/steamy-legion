@@ -5,16 +5,11 @@ import types
 
 import pytest
 from fakes import put
-from test_plugin import MODE, World
+from world import MODE
 
 import main
 from steamy import kidmode
 from steamy.kidmode import FREE_TRIES, KidMode, OPEN_S
-
-
-@pytest.fixture
-def world(tmp_path, monkeypatch):
-    return lambda **kw: World(tmp_path, monkeypatch, **kw)
 
 
 @pytest.fixture

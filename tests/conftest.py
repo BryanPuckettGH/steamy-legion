@@ -3,6 +3,8 @@ import os
 import sys
 import types
 
+import pytest
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "py_modules"), os.path.join(HERE, "..")]
 
@@ -20,3 +22,19 @@ async def _emit(*args):
 
 decky.emit = _emit
 sys.modules["decky"] = decky
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """Makes pretend devices with the app on them."""
+    from world import World
+    made = []
+
+    def make(**kw):
+        made.append(World(tmp_path, monkeypatch, **kw))
+        return made[-1]
+    make.expected = []
+    yield make
+    # The loops of the app catch everything, so a mistake in them would go unnoticed.
+    errors = [kw["error"] for w in made if hasattr(w, "plugin") for _, code, kw in w.plugin.log.read(4000) if code == "error"]
+    assert [e for e in errors if not e.startswith(tuple(make.expected))] == []

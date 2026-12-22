@@ -1,4 +1,4 @@
-"""Steamy Legion: honest fan and power control for the original Legion Go (83E1).
+"""Steamy Legion: honest fan and power control for handhelds, made on the original Legion Go.
 
 This file is the glue between Decky, the panel and py_modules/steamy. The fan
 loop and the power loop are separate tasks, so slow TDP writes never delay the fan.
@@ -11,23 +11,29 @@ import copy
 import functools
 import os
 import subprocess
+import threading
 import time
 from collections import deque
 
 import decky
-from steamy import hw, settings as cfg, system, update
+from steamy import anyreport, devices, goodbye, handhelds, hw, settings as cfg, system, update
 from steamy.backups import Backups
 from steamy.choices import EMPTY, SAVING, SOURCES, SWITCHES, Choices, situation
+from steamy.curvefan import SLOWEST, CurveFan
 from steamy.diagnose import LOUD_RPM, START_C, Diagnosis, dump, static_findings
 from steamy.fan import CUSTOM, GUARD_C, PRESETS, STEP_TEMPS, FanController, interp
 from steamy.kidmode import KidMode
-from steamy.power import CPU_MODES, GPU_MODES, PARTS, POWER, HeatCap, Power
+from steamy.power import CPU_MODES, GPU_MODES, PARTS, HeatCap, Power, nearest
 from steamy.saver import EXTRAS, Saver
+
+goodbye.patch()       # before anything else, so that _unload gets its turn whenever Decky stops us
 
 SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 SETTINGS_ROOT = os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR)
 RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
 CHECK_EVERY_S = 5
+CHECK_SELDOM_S = 60   # where the watts can fall back by themselves in the middle of a game
+LOOK_S, LOOK_OPEN_S = 30, 2     # how often the watts are read, and how often while the panel is open
 UPDATING_S = 300      # Decky uninstalls the old version while it installs a new one
 LOCKED_CHECK_S = 60   # in Kid Mode it never gives up for good, only slows down
 TUG_LIMIT = 6         # corrections within a minute before we stop insisting
@@ -41,6 +47,11 @@ SWITCH_S = 3          # a plug that wiggles does not switch back and forth
 OVERRIDE_RETRY_S = 10    # pause between two attempts to switch the override off
 OVERRIDE_TRIES = 6       # within ten minutes, then something else wants it on
 STOPPED_HOT_C = 80    # a standing fan is fine on a cool device, never at this temperature
+LOUDER_RPM = 800      # this much can be heard
+OVER_S = 45           # this long clearly above the limit is no short burst any more
+CALM_S = 4            # after a charger change or a wake-up some devices refuse new watts for a moment
+DOWNLOADS_S = 10     # while SteamOS holds the watts for downloads, ask this often whether it is over
+REPEAT_S = (1, 3, 6)  # and Lenovo's puts its own watts in again a little later, while the files still show ours
 
 
 def override_mark():
@@ -76,22 +87,35 @@ class Plugin:
         self._loud_since = None
         self.woke_at = None
         self.wakes = deque(maxlen=3)  # (clock time, rows) for the last wake-ups
-        self.before_sleep = {}
+        self.before_sleep = {}        # the chip's memory, from the last half minute before it
+        self._asleep = boottime() - time.monotonic()      # all the time it slept so far
         self.mode_change = None       # what last changed the power mode, for the panel
         self._stopped_since = None
+        self.fan_stopped = None       # "broken" (the fan says so itself) or "hot", while it stands still
+        self._auto_rpm = {}           # the slowest the maker's own fan turned: temperature // 5 -> RPM
+        self._louder_since = None
+        self.auto_quieter = False     # than the speeds somebody chose
+        self._over_since = None
+        self.limit_ignored = False    # the watts were accepted, but the chip uses more
+        self.seen_watts = {}          # (mode, plugged in): what the device itself said, where it can
         self.update = {"latest": None, "at": None}   # newest version on GitHub
         self.states = system.ChipStates(os.path.join(RUNTIME, "chip-states.json"))
         self.sys = hw.Sys(log=decky.logger.error)
         self.settings = cfg.load(SETTINGS)
         self.info = system.device_info(self.sys)
-        self.steamos_mode = system.steamos_default_mode(self.sys)
-        self.supported = self.info["model"] == hw.SUPPORTED_PRODUCT
+        self.steamos_mode = system.steamos_default_mode(self.sys, self.info["model"])
+        self.device = devices.detect(self.sys.read)
+        self.hand = hand = handhelds.find(self.device)
+        self.supported = self.device["id"] is not None      # otherwise nothing is ever written
         # On any other model the memory window means something else: never touch it.
-        self.ec = hw.EC(log=decky.logger.error) if self.supported else None
+        self.ec = hw.EC(log=decky.logger.error) if self.info["model"] == hw.SUPPORTED_PRODUCT else None
         self.ec_ok = bool(self.ec and self.ec.available())
-        self.fan = FanController(self.ec, os.path.join(RUNTIME, "fan-in-use.json"), self._event)
-        self.power = Power(self.sys, os.path.join(RUNTIME, "originals.json"), decky.logger.error)
-        self.heat = HeatCap(self._event)
+        in_use = os.path.join(RUNTIME, "fan-in-use.json")
+        self.fan = (CurveFan(self.sys, hand.fan_hwmon, hand.fan_points, in_use, self._event) if hand.fan == "curve"
+                    else FanController(self.ec, in_use, self._event))
+        self.fan_ok = self._find_fan()
+        self.power = Power(self.sys, os.path.join(RUNTIME, "originals.json"), decky.logger.error, hand=hand)
+        self.heat = HeatCap(self._event, hand.presets["middle"].watts[0] if hand.takes_watts else 15)
         self.kid = KidMode(SETTINGS_ROOT, boottime)
         self.updating_at = None
         self.backups = Backups("Steamy Legion", self.info["model"], decky.DECKY_USER_HOME)
@@ -115,14 +139,24 @@ class Plugin:
         self.applied_tdp = None
         self._applied = None
         self._force = True
-        self._mode = None
+        self._mode, self._mode_since = None, 0
+        self._calm_at = 0             # no new watts before this moment
+        # Parts to put back as soon as that is allowed. On a Deck _unload may have left some.
+        self._give_back = set(PARTS) if hand.download_watts else set()
+        self._downloads, self._downloads_at = False, -1e9     # see _downloading
+        self._repeat = []             # when to write them once more, whatever the files say
+        self._held = False            # the battery is low, and the maker holds the watts
+        self._looked_at = self._asked_at = -1e9
+        self.power.main_loop = threading.get_ident()
+        self._mode_writes = 0
         self._ac = None
         self._switch_since = None
         self._hot_since, self._last_alert = None, -1e9
         self._event("started", version=getattr(decky, "DECKY_PLUGIN_VERSION", "?"), uptime=round(boottime()),
                     mode=self.power.mode(), awake=self.ec.system_state() if self.ec_ok else None, **self.info)
-        if self.ec_ok:
+        if self.fan_ok:
             self.fan.startup()
+        if self.ec_ok:
             Diagnosis.cleanup(self.ec, override_mark(), self._event)
         loop = asyncio.get_running_loop()
         self.tasks = [loop.create_task(self._fan_loop()), loop.create_task(self._power_loop())]
@@ -132,14 +166,16 @@ class Plugin:
         self.stopping = True
         for t in getattr(self, "tasks", []):
             t.cancel()
+        await asyncio.sleep(0.05)     # Decky's word that this is an uninstall may still be on its way
         if not hasattr(self, "power"):
             return
         await self._stop_diagnosis()
-        if self.ec_ok:
+        if self.fan_ok:
             self.fan.release()
         self.power.closed = True   # aborts a TDP write that is still in progress
-        for part in PARTS:
-            self.power.restore(part)
+        if not await self._downloading():     # otherwise the next start does it
+            for part in PARTS:
+                self.power.restore(part)
         self.saver.sync(())
         # At shutdown the charge limit must stay on, or the battery would charge
         # to 100 % while the device is off.
@@ -184,13 +220,13 @@ class Plugin:
         return sets[source] or sets[SOURCES[source == SOURCES[0]]] or EMPTY
 
     def _choices(self, data):
-        return Choices(data, self._game_key(), self.power.current_profile)
+        return Choices(data, self._game_key(), self.power.current_profile, self.hand.fan_follows)
 
     @property
     def now(self):
         """The choices in use."""
         if self.saving:
-            return Choices(SAVING, None, self.power.current_profile)
+            return Choices(SAVING, None, self.power.current_profile, self.hand.fan_follows)
         return self._choices(self._data(self._which(None)))
 
     def _which(self, source):
@@ -226,37 +262,73 @@ class Plugin:
         after = self.now
         self._force = True
         gone = before.parts() - after.parts()
-        if self.ec_ok:
+        if self.fan_ok:
             if after.data == before.data or before.fan_part() != after.fan_part():   # picked again, or changed
                 self.fan.reset(time.monotonic())
             if "fan" in gone:
                 self.fan.release()
-        for part in gone - {"fan"}:
-            await asyncio.to_thread(self.power.restore, part)
+        self._give_back |= gone - {"fan"}
+        await self._put_back()
+
+    async def _put_back(self):
+        """Returns the parts we no longer control to what they were."""
+        self._give_back -= self.now.parts()
+        if self._give_back and not await self._downloading():
+            for part in tuple(self._give_back):
+                self._give_back.discard(part)
+                await asyncio.to_thread(self.power.restore, part)
+
+    async def _downloading(self):
+        """Steam Deck: while games download with the screen off, SteamOS holds few watts,
+        stops Valve's fan program and lets the fan turn slowly. Decks froze when another
+        app set more watts then. With the panel open the screen is on, so it is not that."""
+        now = time.monotonic()
+        if not self.hand.download_watts or now - self._asked_at < 5:
+            return False
+        if not self._downloads or now - self._downloads_at >= DOWNLOADS_S:
+            on = await asyncio.to_thread(self._ask_downloads)
+            if on != self._downloads:
+                self._event("downloads_hold", on=on)
+            self._downloads, self._downloads_at = on, now
+        return self._downloads
+
+    def _ask_downloads(self):
+        low = self.hand.download_watts
+        if self.power.steady() != low:
+            return False
+        count = system.downloads(decky.DECKY_USER_HOME)
+        return self.power.asked != low if count is None else count > 0
 
     def _power_target(self, prof):
-        """Adds what the power choice stands for: a Lenovo mode, or watts in Custom."""
-        choice = self.now.power()
-        mode, watts, _ = POWER[choice]
+        """Adds what the power choice stands for: a mode of the device, or watts."""
+        choice = self._row(self.now)
+        preset = self.hand.presets.get(choice)
         if choice == "full":
-            prof["tdp"] = self.power.tdp_range()[1]
-        elif mode and self.settings["fan_needs_custom"]:
-            prof["tdp"] = watts
-        elif mode:
-            prof["mode"] = mode
+            prof["tdp"] = self.power.top()
+        elif preset and (not preset.modes or self.settings["fan_needs_custom"] and self.power.takes_watts()):
+            prof["tdp"] = preset.watts[0]
+        elif preset:
+            prof["mode"] = self.power.pick(preset.modes)
+            if preset.write:
+                prof["watts"] = preset.watts
 
     def _enabled(self, part):
-        return self.supported and not self.stopping and part in self.now.parts()
+        return (self.supported and not self.stopping and part in self.now.parts()
+                and (part != "tdp" or bool(self.hand.presets)))
+
+    def _find_fan(self):
+        return self.ec_ok if self.hand.fan == "chip" else self.hand.fan == "curve" and self.fan.available()
 
     # ------------------------------------------------------------ fan loop
     def _want(self, now, temp, watts):
         choices = self.now
-        if not (self.ec_ok and choices["fan_enabled"]):
+        if not (self.fan_ok and choices.drives_fan()):
             return None
-        if temp is None:
-            return 100
         choice = choices.fan()
-        return interp(choices["steps"] if choice == CUSTOM else PRESETS[choice], temp)
+        steps = choices["steps"] if choice == CUSTOM else PRESETS[choice]
+        if self.fan.whole_curve:
+            return steps
+        return 100 if temp is None else interp(steps, temp)
 
     async def _fan_loop(self):
         errors, last_scan = 0, -1e9
@@ -264,7 +336,7 @@ class Plugin:
             try:
                 now = time.monotonic()
                 self.sensors = s = hw.read_sensors(self.sys)
-                self.rpm = self.ec.rpm() if self.ec_ok else None
+                self.rpm = self.ec.rpm() if self.ec_ok else None if self.ec else hw.fan_rpm(self.sys)
                 full = self.ec.full_speed() if self.ec_ok else None
                 if full != self.full_speed:
                     self.full_speed = full
@@ -276,19 +348,32 @@ class Plugin:
                 self._watch_noise(now, temp, s)
                 self._watch_wake(now, temp)
                 await self._watch_stopped(now, temp)
-                if self.ec_ok and not self._diagnosing():
-                    gave_up = self.fan.gave_up
+                if self.fan_ok and not self._diagnosing():
+                    gave_up, driving = self.fan.gave_up, self.fan.driving
+                    if self.fan.whole_curve and self._mode_writes != self.power.mode_writes:
+                        self._mode_writes = self.power.mode_writes
+                        self.fan.mode_written()
                     self.fan.tick(now, self._want(now, temp, s["apu_w"]), temp, self.rpm)
+                    if self.fan.whole_curve and driving and not self.fan.driving:
+                        self._force = True      # giving the fan back also resets the watts there
                     if self.fan.gave_up == "mismatch" and not gave_up and self._use_custom_instead(now):
                         pass
                     elif self.fan.gave_up and not gave_up:
                         await decky.emit("fan_gave_up", self.fan.gave_up)
+                self._compare_fans(now, temp)
                 self.history.append((now, temp, self.rpm, self.fan.requested, s["apu_w"]))
                 self._update_stats(temp, s["apu_w"])
                 await self._alert(now, temp)
+                self._watch_limit(now, s["apu_w"])
                 if now - last_scan >= 30:
                     last_scan = now
+                    if not self.fan_ok and self._find_fan():     # its driver was loaded late
+                        self.fan_ok = True
+                        self.fan.startup()
                     self.conflicts = system.conflicts(self.sys, decky.DECKY_HOME)
+                    # Steam no longer says when it goes to sleep, so keep one from shortly before.
+                    if self.ec_ok and boottime() - now - self._asleep < 1:
+                        self.before_sleep = self.ec.snapshot()
                     if self.os_mode is None:
                         self.os_mode = await asyncio.to_thread(hw.controller_os_mode, self.sys)
                 errors = 0
@@ -298,7 +383,7 @@ class Plugin:
                 errors += 1
                 decky.logger.exception("fan loop error")
                 self._event("error", where="fan", error=f"{type(e).__name__}: {e}")
-                if self.ec_ok:
+                if self.fan_ok:
                     self.fan.release()
                     if errors >= MAX_LOOP_ERRORS and not self.fan.gave_up:
                         self.fan.give_up("error")
@@ -309,7 +394,8 @@ class Plugin:
         one, keep the quiet fan and Lenovo's watts for the chosen mode, and give up
         only the color of the light."""
         s = self.settings
-        if self.now["power_owner"] != "app" or s["fan_needs_custom"] or self.full_speed or self._mode == "custom":
+        if self.hand.fan != "chip" or self.now["power_owner"] != "app" or s["fan_needs_custom"] or (
+                self.full_speed or self._mode == "custom" or not self.power.takes_watts()):
             return False
         s["fan_needs_custom"] = True
         self._save()
@@ -337,9 +423,9 @@ class Plugin:
             self.fan.reset(now)   # the fan needs time to slow down
 
     def _note_mode(self, now):
-        mode = self.power.mode()
+        mode = None if self.power.busy else self.power.mode()
         if not mode:
-            return      # read in the middle of a change: the next look sees the result
+            return      # in the middle of a change: the next look sees the result
         if mode != self._mode:
             if self._mode is not None:
                 ours = mode == self.power.mode_we_set
@@ -349,15 +435,16 @@ class Plugin:
                             rpm=self.rpm)
                 if not ours:
                     self._follow_button(now, self._mode, mode)
-            self._mode = mode
+            self._mode, self._mode_since = mode, now
 
     def _follow_button(self, now, was, mode):
         """The Legion button + Y, and Steam's performance menu, step through Lenovo's
         modes. While power is ours, take that as picking the matching choice."""
         if not self._enabled("tdp") or self._diagnosing() or now < self.quiet_until:
             return
-        choice = next((c for c, (m, _, _) in POWER.items() if m == mode), None)
-        if mode == "custom" and was == "performance":
+        fits = [c for c, p in self.hand.presets.items() if mode in p.modes and mode != "custom"]
+        choice = fits[0] if len(fits) == 1 else None
+        if self.hand.cycles and mode == "custom" and was == "performance":
             choice = "full"      # the firmware's fourth step
         if self.settings["fan_needs_custom"] and was == "custom" and mode == "low-power":
             steps = ("indie", "middle", "aaa", "full")   # we are always in Custom, so count along
@@ -386,6 +473,7 @@ class Plugin:
         if self.source is not None and plugged != self._ac:
             self._event("charger", connected=plugged, battery=percent)
             self.quiet_until = max(self.quiet_until, now + GAME_SETTLED_S)   # SteamOS may react too
+            self._something_happened(now)
         self._ac = plugged
         if self._diagnosing():
             return
@@ -401,6 +489,15 @@ class Plugin:
             return
         self._switch_since = None
         self._switch(source, saving, percent)
+
+    def _something_happened(self, now):
+        """The charger or a wake-up. Many devices then change their watts by themselves,
+        and do not say so."""
+        self._looked_at = -1e9            # the limits may be others now
+        if self.hand.presets and not self.hand.cycles:
+            self._force = True
+            self._calm_at = now + CALM_S
+        self._repeat = [max(self._calm_at, now) + s for s in REPEAT_S]
 
     def _switch(self, source, saving, percent=None, before=None):
         before, first = before or self.now, self.source is None
@@ -435,6 +532,10 @@ class Plugin:
         if now - self._loud_since < 10:
             return
         self.loud, self._loud_since = loud, None
+        if not self.ec_ok:
+            self._event("fan_loud" if loud else "fan_quiet", rpm=self.rpm, temp=temp, mode=self._mode,
+                        plugged_in=s["ac_online"], battery=s["battery_pct"])
+            return
         self._event("fan_loud" if loud else "fan_quiet", rpm=self.rpm, temp=temp, mode=self._mode,
                     override=self.full_speed, table_on=self.ec.switch(), plugged_in=s["ac_online"],
                     battery=s["battery_pct"], uptime=round(boottime()),
@@ -452,15 +553,52 @@ class Plugin:
                                   self.ec.system_state(), self._mode, *self.ec.chip_temps().values()))
 
     async def _watch_stopped(self, now, temp):
-        if self.rpm != 0 or temp is None or temp < STOPPED_HOT_C:
-            self._stopped_since = None
+        """A fan that stands still although it is hot, or that says itself that it is stuck."""
+        why = None
+        if self.rpm == 0:
+            why = "broken" if hw.fan_fault(self.sys) else "hot" if temp is not None and temp >= STOPPED_HOT_C else None
+        if why is None:
+            if self.fan_stopped:
+                self._event("fan_runs_again", rpm=self.rpm)
+                await decky.emit("fan_runs_again")
+            self.fan_stopped = self._stopped_since = None
             return
         if self._stopped_since is None:
             self._stopped_since = now
         elif now - self._stopped_since >= 10:
-            self._event("fan_stopped_hot", temp=temp, driving=self.fan.driving)
+            self.fan_stopped = why
+            self._event("fan_stopped_hot", temp=temp, why=why, driving=self.fan.driving)
             self._stopped_since = now + 120   # warn again in two minutes if it lasts
-            await decky.emit("fan_stopped_hot", temp)
+            await decky.emit("fan_stopped_hot", temp, why)
+
+    def _compare_fans(self, now, temp):
+        """With chosen speeds the fans of an Xbox Ally X were measured never to go below
+        about half, while ASUS's automatic stops them. Who wants it quiet should know."""
+        louder = False
+        if self.fan.whole_curve and self.rpm is not None and temp is not None and temp < 60:
+            before = self._auto_rpm.get(temp // 5)
+            if not self.fan.driving:
+                self._auto_rpm[temp // 5] = self.rpm if before is None else min(before, self.rpm)
+            else:
+                louder = before is not None and self.rpm > before + LOUDER_RPM
+        self._louder_since = (self._louder_since or now) if louder else None
+        self.auto_quieter = louder and now - self._louder_since >= 60
+
+    def _watch_limit(self, now, watts):
+        """On a handheld nobody tried, a file that takes the watts proves nothing yet."""
+        limit = self._limit()
+        limit = limit and max(limit, self.power.rails().get("ppt_pl2_sppt") or 0)     # some allow that for long
+        if self.device["tested"] or not limit or watts is None or not self._enabled("tdp"):
+            self._over_since, self.limit_ignored = None, False
+        elif watts <= limit * 1.25 + 2:
+            self._over_since = None
+            if watts > limit * 0.6:
+                self.limit_ignored = False
+        else:
+            self._over_since = self._over_since or now
+            if now - self._over_since >= OVER_S and not self.limit_ignored:
+                self.limit_ignored = True
+                self._event("limit_ignored", watts=watts, limit=limit)
 
     async def _alert(self, now, temp):
         if not self.settings["alert_enabled"] or temp is None or temp < self.settings["alert_temp"]:
@@ -488,25 +626,29 @@ class Plugin:
 
     # ------------------------------------------------------------ power loop
     async def _power_loop(self):
-        clock = (time.monotonic(), boottime())
         last_check = last_charge = -1e9
         while True:
             try:
                 await asyncio.sleep(1)
-                now, boot = time.monotonic(), boottime()
-                slept = (boot - clock[1]) - (now - clock[0])
-                clock = (now, boot)
-                if slept > 3:
-                    self._woke_up(now)
+                now = time.monotonic()
+                asleep = boottime() - now
+                if self.supported:
+                    await self._look(now)
+                if asleep - self._asleep > 3:
+                    await self._woke_up(now)
+                self._asleep = asleep
                 if not self.supported or self._diagnosing():
                     continue
                 if self.source is None:
                     continue      # the first look at the charger comes first
                 for extra, ok in (await asyncio.to_thread(self.saver.sync, self._extras())).items():
                     self._event("battery_saver", extra=extra, on=extra in self.saver.changed, ok=ok)
-                if self.settings["charge_limit"] and now - last_charge >= 60:
+                if now - last_charge >= 60:
                     last_charge = now
-                    self.power.limit_charge()
+                    await asyncio.to_thread(self._hold_charge)
+                if now < self._calm_at:
+                    continue
+                await self._put_back()
                 if not any(self._enabled(p) for p in PARTS):
                     self._applied = self.applied_tdp = None
                     continue
@@ -523,24 +665,40 @@ class Plugin:
                     prof["tdp"] = prof["tdp"] if cap is None else min(prof["tdp"], cap)
                 else:
                     self.heat.clear()
-                if self._enabled("tdp") and not self.power.ready():
+                if self._enabled("tdp") and not self.power.ready("mode" not in prof):
                     self.power_status = "failed"
                     if not (self._enabled("gpu") or self._enabled("cpu")):
                         continue
-                if self._force or self._applied != (key, prof):
+                held = self._battery_holds(now)
+                if (self._force or self._repeat or self._applied != (key, prof)) and await self._downloading():
+                    self._force = True      # as soon as it is over
+                    continue
+                again = bool(self._repeat) and now >= self._repeat[0] and not held
+                while self._repeat and now >= self._repeat[0]:
+                    self._repeat.pop(0)
+                if again and "mode" not in prof and self._enabled("tdp"):
+                    await self._apply(prof, again=True)
+                elif self._force or self._applied != (key, prof):
                     self._force = False
                     self._applied = (key, dict(prof))
                     last_check = now
                     self.corrections.clear()
                     self.insist = True
                     await self._apply(prof)
-                elif now - last_check >= (CHECK_EVERY_S if self.insist else LOCKED_CHECK_S) and (
-                        self.insist or self.kid.locked()):
+                elif not held and now - last_check >= self._pause() and (self.insist or self.kid.locked()):
                     last_check = now
-                    if not await asyncio.to_thread(self.power.matches, prof, self._enabled):
+                    if await asyncio.to_thread(self.power.matches, prof, self._enabled):
+                        if self.power_status == "yielded":
+                            self.power_status = "ok"      # SteamOS put it back
+                    elif not self.hand.insist and now >= self.quiet_until and self.power_status in ("ok", "yielded"):
+                        if self.power_status == "ok":
+                            self._event("power_changed_elsewhere", watts=self.power.steady())
+                        self.power_status = "yielded"
+                    else:
                         while self.corrections and now - self.corrections[0] > 60:
                             self.corrections.popleft()
-                        self.corrections.append(now)
+                        if self.hand.cycles or now >= self.quiet_until:
+                            self.corrections.append(now)      # before that, a refused try is normal elsewhere
                         self._event("power_changed_elsewhere", mode=self.power.mode())
                         if len(self.corrections) >= TUG_LIMIT:
                             self.insist = False   # stop, do not fight
@@ -555,17 +713,46 @@ class Plugin:
                 decky.logger.exception("power loop error")
                 self._event("error", where="power", error=f"{type(e).__name__}: {e}")
 
-    async def _apply(self, prof):
-        ok = await asyncio.to_thread(self.power.apply, prof, self._enabled)
-        self.power_status = "ok" if ok else "failed"
+    def _pause(self):
+        """Seconds between two looks at whether everything is still as asked."""
+        if not self.insist:
+            return LOCKED_CHECK_S
+        return CHECK_SELDOM_S if self.hand.takes_once else CHECK_EVERY_S
+
+    async def _look(self, now):
+        """Reads the watts, which can take seconds, away from this loop's own thread."""
+        if now - self._looked_at < (LOOK_OPEN_S if now - self._asked_at < 5 else LOOK_S):
+            return
+        self._looked_at, plugged = now, self._ac
+        mode = await asyncio.to_thread(self.power.look)
+        if mode and mode == self._mode and now - self._mode_since >= 5 and self.power.steady() and not self._held:
+            self.seen_watts[mode, plugged] = self.power.steady()
+
+    def _battery_holds(self, now):
+        """At a low battery some Lenovos keep their own watts and drop ours. Never fight that."""
+        percent, limit = self.sensors.get("battery_pct"), self.hand.low_battery
+        held = percent is not None and percent <= limit
+        if held != self._held:
+            self._held, self._force = held, True
+            if not held:
+                self._something_happened(now)     # the files may show our watts already, although it dropped them
+            self._event("low_battery_limit", on=held)
+        return held
+
+    async def _apply(self, prof, again=False):
+        held = self._battery_holds(time.monotonic())
+        ok = await asyncio.to_thread(self.power.apply, prof, self._enabled, again, 1 if held else 3)
+        self.power_status = "ok" if ok else "low_battery" if held else "failed"
+        self._looked_at = -1e9
         mode = prof.get("mode")
         self.applied_tdp = prof["tdp"] if self._enabled("tdp") and not mode else None
         self._event("power_applied", ok=ok, tdp=self.applied_tdp, mode=mode)
 
-    def _woke_up(self, now):
+    async def _woke_up(self, now):
         if self.woke_at is not None and now - self.woke_at < 5:
             return   # Steam and our own clock both noticed the same wake-up
         self.woke_at = now
+        await self._stop_diagnosis()      # its measurements are worth nothing now
         self.quiet_until = now + SETTLED_S
         self.os_mode = None
         self._event("woke_up", rpm=self.rpm, was_loud=self.loud)
@@ -573,12 +760,69 @@ class Plugin:
         if self.ec_ok and self.before_sleep:
             self.wakes[-1][1].append("changed in the chip: " + (
                 "; ".join(hw.snapshot_diff(self.before_sleep, self.ec.snapshot())) or "nothing"))
-        if self.ec_ok and not self._diagnosing():
+        if self.fan_ok:
             self.fan.reset(now)
         self._force = True
+        self._something_happened(now)
 
     # ------------------------------------------------------------ called by the panel
+    def _watts_of(self, choice):
+        """What the panel writes next to a choice. A device that can tell knows best."""
+        if not self.power.works():
+            return None
+        preset, plugged = self.hand.presets.get(choice), bool(self._ac)
+        seen = [self.seen_watts.get((m, plugged)) for m in preset.modes] if preset and not preset.write else []
+        if not self.device["tested"] and any(seen):
+            return next(w for w in seen if w)
+        return self.power.watts(choice, plugged)
+
+    def _row(self, choices):
+        """The choice to mark: the closest one, where this handheld lacks what was picked."""
+        choice = choices.game_mode()
+        if choice == "own" and self._lacks(choice):
+            choice = nearest(choices.profile()[1]["tdp"])
+        return "aaa" if choice == "full" and self._lacks(choice) else choice
+
+    def _lacks(self, choice):
+        """Not every handheld takes watts, and few have something above AAA."""
+        return choice == "own" and not self.power.takes_watts() or choice == "full" and not self._has_full()
+
+    def _limit(self):
+        """The steady watts in force, or None where nobody can know them."""
+        steady = self.power.steady()
+        if steady is None and self.applied_tdp and self.power_status == "ok":
+            steady = self.power.rail_targets(self.applied_tdp).get("ppt_pl1_spl")
+        return steady
+
+    def _has_full(self):
+        """Something above AAA. On a Steam Deck only if its owner has raised the limit."""
+        return self.power.takes_watts() and (
+            self.hand.full or bool(self.hand.caps) and self.power.top() > self.hand.caps[1])
+
+    def _abilities(self):
+        """What this handheld has. The panel shows nothing else."""
+        hand, cpu = self.hand, self.power.cpu_options()
+        return {
+            "power": self.power.works(), "own": self.power.takes_watts(), "full": self._has_full(), "lights": hand.lights,
+            # This handheld can do it, but this version of Linux lacks the files.
+            "power_missing": bool(hand.presets) and not self.power.works(),
+            "watts_missing": hand.takes_watts and not self.power.takes_watts(),
+            "modes": hand.profile is not None,
+            # The watts files only repeat what was asked for, so they are not shown as facts.
+            "asked_only": hand.asked_only,
+            # Whether the watts next to the choices are certain: set by us, or tried on a real one.
+            "exact": self.device["tested"] or bool(hand.presets) and all(p.write for p in hand.presets.values()),
+            "short": self.power.rail_targets(1).get("ppt_pl2_sppt"),     # short bursts never go below this
+            "fan": hand.fan if self.fan_ok else None, "fan_missing": bool(hand.fan) and not self.fan_ok,
+            "fan_slowest": SLOWEST if hand.fan == "curve" else 0,
+            "fan_program": self.device["family"] == "deck",
+            "charge_full": hand.charge_zero and (self.power.charge_type() == "0" or self.settings["charge_full"]),
+            "heat_floor": self.heat.floor, "gpu": self.power.gpu_level() is not None,
+            "cpu": bool(cpu["governors"] or cpu["boost_supported"]),
+        }
+
     async def get_state(self, source=None):
+        self._asked_at = time.monotonic()
         source = self._which(source)
         shown = self._choices(self._data(source))
         key, prof = shown.profile()
@@ -588,6 +832,10 @@ class Plugin:
         return {
             "version": getattr(decky, "DECKY_PLUGIN_VERSION", "?"),
             "supported": self.supported, "info": self.info,
+            "handheld": {**self.device, "maker": self.hand.maker, "works": self.settings["works"]},
+            "can": self._abilities(),
+            "watts": {c: self._watts_of(c) for c in ("indie", "middle", "aaa", "full")} if self.hand.presets else {},
+            "limit": self._limit(), "limit_ignored": self.limit_ignored, "fan_stopped": self.fan_stopped,
             "ec_ok": self.ec_ok, "ec_error": self.ec.error if self.ec else None,
             "settings": {**{k: v for k, v in self.settings.items() if k != "sets"},
                          **{k: v for k, v in shown.data.items() if k != "profiles"},
@@ -606,19 +854,19 @@ class Plugin:
                 "was": self.mode_change["was"], "by_plugin": self.mode_change["by_plugin"],
                 "ago": round(time.monotonic() - self.mode_change["at"])},
             "chip_states": {k: v["when"] for k, v in self.states.data.items()},
-            "fan": {**self.fan.view(), "choice": shown.fan(), "guard_temp": GUARD_C,
+            "fan": {**self.fan.view(), "choice": shown.fan(), "guard_temp": GUARD_C, "auto_quieter": self.auto_quieter,
                     "step_temps": STEP_TEMPS, "presets": PRESETS,
                     "modes": {}},   # only for the page of version 1.6.0, see gpu_modes
             "power": {
                 "status": self.power_status, "ready": self.power.ready(),
                 "key": key, "profile": prof, "has_game_profile": self._game_key() in shown["profiles"],
                 "rails": self.power.rails(), "tdp_range": self.power.tdp_range(),
-                "full": self.power.rail_targets(self.power.tdp_range()[1]),
+                "full": self.power.rail_targets(self.power.top()),
                 "gpu_range": self.power.gpu_range(),
                 "gpu_modes": GPU_MODES,   # right after an update the page of 1.6.0 may still be open, and needs it
                 "cpu": self.power.cpu_options(), "cap": self.heat.cap,
-                "charge_supported": self.power.charge_type() is not None,
-                "charge_type": self.power.charge_type(),
+                "charge_supported": self.hand.charge_limit and self.power.charge_type() is not None,
+                "charge_type": self.power.charge_type(), "charge_limited": self.power.charge_limited(),
             },
             "game": self.game, "stats": st, "conflicts": self.conflicts,
             "chip_temps": self.ec.chip_temps() if self.ec_ok else None,
@@ -627,9 +875,10 @@ class Plugin:
             "report_path": self.report_path,
             "diag": {"running": self._diagnosing(), "stage": self.diag.stage if self.diag else None,
                      "done": self.diag.done if self.diag else 0, "result": self.diag.result if self.diag else None},
-            "steamos_mode": self.steamos_mode, "game_mode": shown.game_mode(),
+            "steamos_mode": self.steamos_mode,
+            "game_mode": self._row(shown),
             "control": shown.control(),
-            "legion_button": {"linux": "right", "windows": "left"}.get(self.os_mode),
+            "legion_button": {"linux": "right", "windows": "left"}.get(self.os_mode) if self.device["tested"] else None,
             "import_sources": [],   # only for the page of 1.9
         }
 
@@ -650,10 +899,12 @@ class Plugin:
             value = max(lo, min(hi, int(value)))
         else:
             return False
-        if not self.supported and name in ("keep_override_off", "charge_limit"):
+        if not self.supported and name in ("keep_override_off", "charge_limit", "charge_full"):
             return False
         before = self.now
         s[name] = value
+        if value and name in ("charge_limit", "charge_full"):      # one or the other
+            s["charge_full" if name == "charge_limit" else "charge_limit"] = False
         self._save()
         self._event("setting", name=name, value=value)
         if name == "save_game":
@@ -661,12 +912,19 @@ class Plugin:
         if name in ("switch_level", "save_game", "save_game_level"):
             self._look_again(before)
         self._force = True
-        if name == "charge_limit":
-            if value:
-                self.power.limit_charge()
-            else:
-                await asyncio.to_thread(self.power.restore, "charge")
+        if name in ("charge_limit", "charge_full"):
+            await asyncio.to_thread(self._hold_charge)
         return True
+
+    def _hold_charge(self):
+        """Every minute as well, because a restart or SteamOS can change it."""
+        s = self.settings
+        if self.supported and s["charge_limit"]:
+            self.power.limit_charge()
+            return
+        self.power.restore("charge")
+        if self.supported and s["charge_full"]:
+            self.power.charge_fully()
 
     @setting
     async def follow_other(self, source=None):
@@ -729,10 +987,14 @@ class Plugin:
 
     @setting
     async def set_game_mode(self, name: str, source=None):
+        if self._lacks(name):
+            return False
         return await self._edit(source, {"choice": name}, lambda c: c.set_game_mode(name))
 
     @setting
     async def set_power(self, name: str, source=None):
+        if self._lacks(name):
+            return False
         return await self._edit(source, {"power": name}, lambda c: c.set_power(name))
 
     @setting
@@ -750,6 +1012,21 @@ class Plugin:
     async def retry_fan(self):
         self.fan.reset(time.monotonic())
         self._event("retry")
+        return True
+
+    async def restart_fan_program(self):
+        """Steam Deck: starts Valve's own fan program again. Its settings stay as they are."""
+        if self.device["family"] != "deck":
+            return False
+        ok = await asyncio.to_thread(system.restart_service, "jupiter-fan-control")
+        self._event("fan_program_restarted", ok=ok)
+        return ok
+
+    async def tell_works(self, works):
+        """The owner's own answer on a handheld nobody tried before. It goes into the report."""
+        self.settings["works"] = works if isinstance(works, bool) else None
+        self._save()
+        self._event("works", answer=self.settings["works"], fan=self.fan.status, rpm=self.rpm)
         return True
 
     # ------------------------------------------------------------ full diagnosis
@@ -806,7 +1083,7 @@ class Plugin:
         return True
 
     async def set_full_speed(self, on: bool):
-        if not self.supported or self.full_speed is None or (on and self.kid.locked()):
+        if not self.ec_ok or self.full_speed is None or (on and self.kid.locked()):
             return False      # switching a roaring fan off is always allowed
         await self._stop_diagnosis()
         if on and self.settings["keep_override_off"]:
@@ -828,7 +1105,7 @@ class Plugin:
         elif field.endswith("GpuFrequency"):
             lo, hi = self.power.gpu_range()
             value = max(lo, min(hi, int(value)))
-        elif field in ("smt", "cpuBoost"):
+        elif field == "cpuBoost":
             value = bool(value)
         elif value not in {"gpuMode": GPU_MODES, "cpuMode": CPU_MODES, "powerGovernor": self.power.cpu_options()["governors"],
                            "epp": self.power.cpu_options()["epps"]}[field]:
@@ -858,14 +1135,12 @@ class Plugin:
         self._event("suspend", rpm=self.rpm, mode=self._mode)
         self.before_sleep = self.ec.snapshot() if self.ec_ok else {}
         await self._stop_diagnosis()
-        if self.ec_ok:
+        if self.fan_ok:
             self.fan.suspend(time.monotonic())
-        if self._enabled("cpu") and self.settings["smt_before_sleep"]:
-            self.power.set_smt(True)   # waking up with SMT off can misbehave
         return True
 
     async def on_resume(self):
-        self._woke_up(time.monotonic())
+        await self._woke_up(time.monotonic())
         return True
 
     # ------------------------------------------------------------ Kid Mode
@@ -912,7 +1187,7 @@ class Plugin:
         if found is None:
             return False
         await self._stop_diagnosis()
-        before, charge = self.now, self.settings["charge_limit"]
+        before = self.now
         # Whether the fan needs Custom mode was found out on the other device, if it was another one.
         self.settings = {**cfg.clean(found), "fan_needs_custom": False}
         self.saving_stopped = False
@@ -921,10 +1196,7 @@ class Plugin:
         if self.source is not None:
             percent = self.sensors.get("battery_pct")
             self._switch(*situation((None, False), self.settings, bool(self._ac), percent), percent, before)
-        if charge and not self.settings["charge_limit"]:
-            await asyncio.to_thread(self.power.restore, "charge")
-        elif self.settings["charge_limit"] and self.supported:
-            self.power.limit_charge()
+        await asyncio.to_thread(self._hold_charge)
         return True
 
     @setting
@@ -972,25 +1244,31 @@ class Plugin:
         return r
 
     async def save_report(self):
+        """Works on every model, also an unknown one. Nothing is written to the device."""
         now = time.monotonic()
+        ec = self.ec if self.ec_ok else None
+        choices = {f"choices, {k}": {n: v for n, v in s.items() if n != "profiles"} if s else "follows the other"
+                   for k, s in self.settings["sets"].items()}
         data = {
-            "device": self.info,
+            "device": {**self.info, "app version": getattr(decky, "DECKY_PLUGIN_VERSION", "?"),
+                       "recognized as": self.device["name"] if self.supported else "not recognized",
+                       "tried on a real one before": self.device["tested"],
+                       "the owner says it works": self.settings["works"]},
+            "what the app offers here": self._abilities(),
             "now": {**self.sensors, "fan_rpm": self.rpm, "power_mode": self.power.mode()},
-            "fan": {**self.fan.view(), "choice": self.now.fan(),
-                    "switch": self.ec.switch() if self.ec_ok else None,
-                    "table": self.ec.table() if self.ec_ok else None,
-                    "full_speed_override": self.ec.full_speed() if self.ec_ok else None,
-                    "chip_temps": self.ec.chip_temps() if self.ec_ok else None,
-                    "chip_state": self.ec.chip_state() if self.ec_ok else None,
-                    "chip_thinks_system_is": self.ec.system_state() if self.ec_ok else None},
-            "kernel fan files": system.kernel_fans(self.sys) or "none found",
+            "what this handheld has": await asyncio.to_thread(anyreport.collect, self.sys.read, self.sys.glob),
+            "fan": {**self.fan.view(), "choice": self.now.fan(), "stands still": self.fan_stopped,
+                    "switch": ec and ec.switch(), "table": ec and ec.table(),
+                    "full_speed_override": ec and ec.full_speed(), "chip_temps": ec and ec.chip_temps(),
+                    "chip_state": ec and ec.chip_state(), "chip_thinks_system_is": ec and ec.system_state()},
             "power": {"status": self.power_status, "rails": self.power.rails(), "gpu": self.power.gpu_level(),
                       "charge": self.power.charge_type(), **self.power.cpu_state()},
+            "steady watts seen in each mode": {f"{mode}{', plugged in' if ac else ''}": w
+                                               for (mode, ac), w in self.seen_watts.items()} or "none",
             "settings": {k: v for k, v in self.settings.items() if k != "sets"},
             "choices in use": "save my game" if self.saving else self.source,
             "changed by the battery saver": self.saver.changed or "nothing",
-            **{f"choices, {k}": {n: v for n, v in s.items() if n != "profiles"} if s else "follows the other"
-               for k, s in self.settings["sets"].items()},
+            **choices,
             "temperatures": system.all_temps(self.sys),
             "background programs": ", ".join(system.helpers(self.sys)) or "none found",
             "controller shortcuts": self.os_mode or "not found",
@@ -998,32 +1276,34 @@ class Plugin:
             "other tools": ", ".join(c["name"] for c in self.conflicts) or "none found",
         }
         rows = [(round(now - t), *rest) for t, *rest in self.history]
-        extra = []
-        if self.diag:
-            extra.append(("diagnosis", dump(self.diag.result).splitlines()))
-            names = "second, stage, rpm, temp, table on, override, system, mode, " + ", ".join(hw.CHIP_TEMPS)
-            extra.append(("diagnosis log", [names] + [", ".join(map(str, row)) for row in self.diag.log]))
-            first = self.diag.snaps.get("firmware", {})
-            extra.append(("diagnosis: chip bytes that changed, compared with firmware in control", [
-                f"{stage}: " + ("; ".join(hw.snapshot_diff(first, snap)) or "nothing")
-                for stage, snap in self.diag.snaps.items() if stage != "firmware"]))
-        for when, rows_ in self.wakes:
-            extra.append((f"woke up {when}: second, rpm, temp, table on, override, system, mode, "
-                          + ", ".join(hw.CHIP_TEMPS),
-                          [r if isinstance(r, str) else ", ".join(map(str, r)) for r in rows_]))
-        if self.ec_ok:
-            extra.append(("chip memory, loud against quiet", self.states.lines(hw.snapshot_diff)))
-            snap = self.ec.snapshot()
-            extra.append(("chip memory now", [f"{off:#x}: " + " ".join(f"{snap[off + i]:3}" for i in range(16))
-                                              for off in snap if off % 16 == 0]))
-        extra.append(("system log", await asyncio.to_thread(system.journal)))
-        home = decky.DECKY_USER_HOME
-        folder = os.path.join(home, "Desktop")
-        folder = folder if os.path.isdir(folder) else home
-        path = os.path.join(folder, time.strftime("steamy-legion-report-%Y%m%d-%H%M%S.txt"))
-        with open(path, "x") as f:
-            f.write(system.report(data, self.log.read(), rows, extra))
-        owner = os.stat(home)
-        os.chown(path, owner.st_uid, owner.st_gid)
+        extra = self._diagnosis_report() + self._chip_report() if ec or self.diag else []
+        extra.append(("system log", [anyreport.masked(line) for line in await asyncio.to_thread(system.journal)]))
+        # Which games somebody plays is nobody's business.
+        events = [(t, code, {"running": bool(kw.get("appid"))} if code == "game" else kw)
+                  for t, code, kw in self.log.read()]
+        path = await asyncio.to_thread(system.save_report, decky.DECKY_USER_HOME, data, events, rows, extra)
         self.report_path = path
         return path
+
+    def _diagnosis_report(self):
+        if not self.diag:
+            return []
+        names = "second, stage, rpm, temp, table on, override, system, mode, " + ", ".join(hw.CHIP_TEMPS)
+        first = self.diag.snaps.get("firmware", {})
+        return [
+            ("diagnosis", dump(self.diag.result).splitlines()),
+            ("diagnosis log", [names] + [", ".join(map(str, row)) for row in self.diag.log]),
+            ("diagnosis: chip bytes that changed, compared with firmware in control", [
+                f"{stage}: " + ("; ".join(hw.snapshot_diff(first, snap)) or "nothing")
+                for stage, snap in self.diag.snaps.items() if stage != "firmware"]),
+        ]
+
+    def _chip_report(self):
+        out = [(f"woke up {when}: second, rpm, temp, table on, override, system, mode, " + ", ".join(hw.CHIP_TEMPS),
+                [r if isinstance(r, str) else ", ".join(map(str, r)) for r in rows]) for when, rows in self.wakes]
+        if self.ec_ok:
+            out.append(("chip memory, loud against quiet", self.states.lines(hw.snapshot_diff)))
+            snap = self.ec.snapshot()
+            out.append(("chip memory now", [f"{off:#x}: " + " ".join(f"{snap[off + i]:3}" for i in range(16))
+                                            for off in snap if off % 16 == 0]))
+        return out

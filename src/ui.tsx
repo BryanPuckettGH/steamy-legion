@@ -4,8 +4,15 @@ import { Focusable, PanelSectionRow, SliderField, ToggleField } from "@decky/ui"
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FaCheck, FaChevronDown, FaChevronRight, FaFan } from "react-icons/fa";
 import { HOT, OK, WARM } from "./charts";
-import type { Verdict } from "./strings";
+import type { State } from "./api";
+import { T, type Verdict } from "./strings";
 import { ACCENT, TEXT_DIM } from "./styles";
+
+export const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v)}°`);
+export const watts = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)}\u00a0W`);
+
+export const batteryFlow = ({ battery_w: w }: State["sensors"]) =>
+  !w ? T.battery.idle : w > 0 ? T.battery.charging(w) : T.battery.using(w);
 
 export type Act = (p: Promise<unknown>) => Promise<void>;
 

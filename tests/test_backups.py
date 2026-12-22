@@ -5,14 +5,8 @@ import json
 import os
 
 import pytest
-from test_plugin import World
 
 from steamy.backups import Backups, clean_name
-
-
-@pytest.fixture
-def world(tmp_path, monkeypatch):
-    return lambda **kw: World(tmp_path, monkeypatch, **kw)
 
 
 @pytest.fixture
@@ -106,7 +100,7 @@ def test_a_changed_backup_cannot_do_harm(world, tmp_path):
         bad = {"tdp": 15, "minGpuFrequency": 1, "maxGpuFrequency": 2, "gpuMode": "BALANCE", "cpuMode": "manual"}
         d["settings"]["sets"] = {"battery": {
             "fan_enabled": True, "preset": "custom", "sync_fan": False, "steps": [0, 0, 0, 0, 0, 0], "profiles": {
-                "1": dict(bad, tdp=999), "2": dict(bad, powerGovernor="../../x\n"), "3": dict(bad, smt="no"),
+                "1": dict(bad, tdp=999), "2": dict(bad, powerGovernor="../../x\n"), "3": dict(bad, cpuBoost="no"),
                 "4": dict(bad, gpuMode="BOOM"), "5": dict(bad, tdp=True), "default": bad, "6": 7}}}
         f.write_text(json.dumps(d))
         assert await p.restore_backup("device", "x")

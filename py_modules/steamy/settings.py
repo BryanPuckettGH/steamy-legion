@@ -12,8 +12,8 @@ DEFAULTS = {
     "keep_override_off": False,
     "fan_needs_custom": False,  # found out by the plugin: see _use_custom_instead
     "charge_limit": False,
+    "charge_full": False,       # the opposite, see Power.charge_fully. Never both
     "per_game": True,
-    "smt_before_sleep": True,   # only acts while the processor is controlled
     "heat_cap_enabled": False,
     "heat_cap_temp": 88,
     "heat_cap_minutes": 5,
@@ -26,6 +26,7 @@ DEFAULTS = {
     "save_dim": False,
     "save_wifi": False,
     "save_bluetooth": False,
+    "works": None,              # the owner's answer on a handheld nobody tried before
     # Choices per situation. None: nothing was ever changed there, so "battery" and
     # "charger" follow each other.
     "sets": {source: None for source in SOURCES + ("always",)},
@@ -35,7 +36,7 @@ RANGES = {"heat_cap_temp": (75, 90), "heat_cap_minutes": (3, 15), "alert_temp": 
           "switch_level": (20, 80), "save_game_level": (5, 20)}
 SET_NAMES = tuple(k for k in EMPTY if k not in ("preset", "steps", "power", "profiles"))
 PROFILE_KEYS = ("tdp", "gpuMode", "minGpuFrequency", "maxGpuFrequency", "cpuMode",
-                "smt", "cpuBoost", "powerGovernor", "epp")
+                "cpuBoost", "powerGovernor", "epp")
 
 # Versions before 1.7.0 had more fan names and tied power to them.
 OLD_FANS = {"silent": "quiet", "cool": "loud", "max": "loud", "auto": "balanced"}
@@ -81,7 +82,7 @@ def _clean_profile(raw):
         return None
     if not all(word(raw.get(k)) for k in ("powerGovernor", "epp")):
         return None
-    if not all(isinstance(raw.get(k), (bool, type(None))) for k in ("smt", "cpuBoost")):
+    if not isinstance(raw.get("cpuBoost"), (bool, type(None))):
         return None
     out = {k: raw[k] for k in PROFILE_KEYS if k in raw}
     out["fan"] = raw.get("fan") if raw.get("fan") in FAN_CHOICES else None
@@ -131,9 +132,11 @@ def clean(raw):
     for k in BOOLS:
         if isinstance(raw.get(k), bool):
             s[k] = raw[k]
+    s["works"] = raw.get("works") if isinstance(raw.get("works"), bool) else None
     for k, (lo, hi) in RANGES.items():
         if isinstance(raw.get(k), (int, float)):
             s[k] = max(lo, min(hi, int(raw[k])))
+    s["charge_full"] = s["charge_full"] and not s["charge_limit"]
     if raw.get("switch_by") in SWITCHES:
         s["switch_by"] = raw["switch_by"]
     sets = raw.get("sets")
