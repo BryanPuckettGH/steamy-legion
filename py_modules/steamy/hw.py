@@ -27,7 +27,7 @@ FULL_SPEED = 0x38A  # bit 0
 CHIP_TEMPS = {"CDTS": 0x310, "GDTS": 0x311, "CRTS": 0x312, "CHTS": 0x313, "CPTS": 0x314,
               "STTS": 0x317, "CTTS": 0x319, "AMTS": 0x31B, "UTTS": 0x31D}
 # Raw state worth having in a report: the chip's own idea of the power mode
-# (LSSM: 0 Quiet, 1 Balanced, 2 Performance, 3 Custom) and the fan bytes nearby.
+# (GZ44: 0 Quiet, 1 Balanced, 2 Performance, 3 Custom) and the fan bytes nearby.
 CHIP_STATE = {"LSSM": 0x309, "GZ44": 0x30A, "SCUM": 0x30B, "CTDP": 0x30C, "SFNT": 0x30E, "STFS": 0x316,
               "CTFS": 0x318, "ATFS": 0x31A, "UTFS": 0x31C, "SFCO": 0x380, "EILS": 0x381, "FFSS": 0x38A,
               "CPUT": 0x3E8, "CFTP": 0x3E9, "CSTP": 0x3EA, "THPY": 0x3EB}
@@ -39,7 +39,7 @@ SYSTEM_STATE = 0x353
 SNAPSHOT = [*range(0x300, 0x320), *range(0x350, 0x360), *range(0x380, 0x3A0), *range(0x3E0, 0x3F0),
             *range(0x900, 0xA00)]
 # These change all the time, so a difference in them means nothing.
-RESTLESS = {RPM, RPM + 1, *CHIP_TEMPS.values()}
+RESTLESS = {RPM, RPM + 1, *CHIP_TEMPS.values(), *(CHIP_STATE[k] for k in ("STFS", "CTFS", "ATFS", "UTFS"))}
 
 
 class Sys:

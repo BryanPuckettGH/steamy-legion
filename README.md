@@ -6,7 +6,7 @@ A [Decky Loader](https://decky.xyz/) plugin for the **original Lenovo Legion Go 
 
 *Screenshots come from a simulated Legion Go, not a real one.*
 
-> **Status: no version has fixed a real Legion Go yet.** Version 1.0.0 ran on one and correctly reported a fan that ignores it. Version 1.2.0 has only run on a simulated one so far. The checklist in [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md) is what makes it "done".
+> **Status:** on the first real Legion Go it found the cause of a roaring fan, Lenovo's full speed override stuck on, and brought it from 7,400 to about 1,500 RPM. Whether that lasts after sleep and restarts is still being checked. See [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md).
 
 ## Install
 
@@ -55,7 +55,7 @@ It is always on and only reads. It writes down when the fan starts and stops roa
 
 - **Proves it.** After every request it compares the real RPM with what it asked for, and says so either way.
 - **Tries, then stops.** If the fan ignores it: rewrite the table, then release and retake the fan twice. After that the firmware gets the fan back and you are told what to do next.
-- **One owner for power.** Choose SteamOS (default) or this plugin. In SteamOS mode it never writes the TDP or power mode.
+- **One owner for power.** SteamOS (default, the plugin never writes the TDP or power mode), your fan speed choice (Quiet, Balanced or Performance mode with the matching light), or your own TDP.
 - **Keeps the full speed override off**, if you ask it to, in case it returns after a restart or sleep.
 - **Per-game profiles** for fan, TDP, GPU and CPU.
 - **Cleans up.** Turning a control off, disabling the plugin or uninstalling it puts back what was there before, and a crash is cleaned up at the next start.

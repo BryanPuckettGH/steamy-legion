@@ -18,7 +18,7 @@ export function PowerSection({ state, act }: { state: State; act: Act }) {
   const set = (name: keyof Settings) => (v: unknown) => act(api.setSetting(name, v));
   const setP = (field: keyof Profile) => (v: unknown) => act(api.setProfileValue(field, v));
   const [gmin, gmax] = power.gpu_range;
-  const controlling = plugin || s.gpu_enabled || s.cpu_enabled;
+  const controlling = s.power_owner !== "steamos" || s.gpu_enabled || s.cpu_enabled;
   const options = (values: string[], labels: Record<string, string> = {}) =>
     values.map((v) => ({ data: v, label: labels[v] ?? v }));
 
@@ -28,14 +28,14 @@ export function PowerSection({ state, act }: { state: State; act: Act }) {
         <DropdownItem
           label={P.owner}
           layout="below"
-          description={plugin ? P.pluginHelp : P.steamosHelp}
-          rgOptions={options(["steamos", "plugin"], { steamos: P.steamos, plugin: P.plugin })}
+          description={P.ownerHelp[s.power_owner]}
+          rgOptions={options(["steamos", "linked", "plugin"], P.owners)}
           selectedOption={s.power_owner}
           disabled={!state.supported}
           onChange={(o) => set("power_owner")(o.data)}
         />
       </Row>
-      {plugin && !power.ready && <Note warn>{P.notReady}</Note>}
+      {s.power_owner !== "steamos" && !power.ready && <Note warn>{P.notReady}</Note>}
       {controlling && power.status === "contested" && <Note warn>{P.contested}</Note>}
       {controlling && power.ready && power.status === "failed" && <Note warn>{P.failed}</Note>}
       {power.cap != null && <Note warn>{P.capped(power.cap)}</Note>}

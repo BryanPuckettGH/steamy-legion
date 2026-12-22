@@ -492,3 +492,39 @@ def test_silent_stops_the_fan_when_cool_and_not_when_warm(world):
         await w.run(60)
         assert w.ec.rpm() > 3500 and p.fan.status == "ok"
     asyncio.run(go())
+
+
+def test_one_choice_sets_fan_power_and_light(world):
+    async def go():
+        w = world(mode="custom", rpm=3200)
+        p = await w.start()
+        await w.run(3)
+        await p.set_setting("fan_enabled", True)
+        await p.set_setting("power_owner", "linked")
+        for choice, mode in (("quiet", "low-power"), ("balanced", "balanced"), ("max", "performance")):
+            await p.set_fan_preset(choice)
+            w.ec._switch = 0          # the real firmware drops the table on every mode change
+            await w.run(45)
+            assert p.power.mode() == mode and w.ec.switch() == 1
+            assert p.fan.status == "ok" and p.power_status == "ok"
+        put(w.root, MODE, "custom")   # SteamOS after a restart
+        await w.run(8)
+        assert p.power.mode() == "performance"
+        await p.set_setting("power_owner", "steamos")
+        assert p.power.mode() == "custom"
+    asyncio.run(go())
+
+
+def test_linked_power_does_not_fight_steam_forever(world):
+    async def go():
+        w = world(mode="custom")
+        p = await w.start()
+        await p.set_setting("power_owner", "linked")
+        for _ in range(60):
+            await w.run(1)
+            put(w.root, MODE, "custom")
+        assert p.power_status == "contested"
+        n = len(w.sys.writes)
+        await w.run(30)
+        assert len(w.sys.writes) == n
+    asyncio.run(go())

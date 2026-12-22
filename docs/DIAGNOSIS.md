@@ -10,13 +10,35 @@ Fill this in as results arrive. A saved report has most of the answers.
 | SteamOS | 3.9.10 (20261217.1) | |
 | Board temperature at idle | 39°C | |
 | Fan check, while loud / at idle | Ignored: 7,284 before, 7,289 pass 1, 7,304 pass 2 | |
-| Full speed override | | |
-| Full diagnosis (from 1.2.0) | | |
+| Full speed override | **On at the start, stuck** | |
+| Full diagnosis (1.3.0) | `override_was_stuck`: 7,404 RPM, then 3,405 once cleared | |
 | Fan in the BIOS | Quiet | |
 | Performance (red) mode | Not tried by hand, the diagnosis covers it | |
 | History | Was packed with dust, probably loud in Windows too | |
 | Windows, Full Fan Speed on or off | | |
 | Windows, 30 minutes with it off | | |
+
+## Found: the full speed override was stuck on (loud unit, December 21, 2026, 19:34)
+
+Theory B was right. With version 1.3.0:
+
+| Step | RPM |
+|---|---|
+| Firmware in control, override on | 7,404 |
+| Override switched off | 3,405 after 35 seconds, still slowing down |
+| Speed table asking for 3,000 | 2,988 |
+| Firmware in control in Quiet, Balanced, Performance | 3,214, 3,220, 3,223 |
+| Plugin asking for 21% (1,575) | 1,522 |
+
+What else it settles:
+
+- The addresses for the override and the table are right on N3CN40WW. BIOS and fan chip firmware versions match (1.40).
+- A sleep from 19:14 to 19:27 did not clear the override, and it was still on after several restarts and BIOS visits. What set it is unknown. On Windows, Legion Space's Full Fan Speed is the known way.
+- Lenovo's own idle speed is about 3,200 RPM in every mode at 45°C, so the plugin's Quiet is quieter than the firmware.
+- SteamOS's own file on the device prefers Custom. That is why the light turns purple after every start.
+- The sleep and awake flags were normal, so the idea about them below is not needed to explain the noise.
+
+Still open: does it stay off after sleep and after a restart, and does the table also work in Quiet, Balanced and Performance mode. So far the table was only measured in Custom.
 
 ## Reading of the first report (loud unit, December 21, 2026)
 

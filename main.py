@@ -16,7 +16,7 @@ import decky
 from steamy import hw, settings as cfg, system, update
 from steamy.diagnose import LOUD_RPM, START_C, Diagnosis, dump, static_findings
 from steamy.fan import AUTO, CUSTOM, GUARD_C, PRESETS, STEP_TEMPS, AutoCurve, FanController, interp, sanitize_steps
-from steamy.power import GPU_MODES, PARTS, HeatCap, Power
+from steamy.power import GPU_MODES, MODE_FOR, PARTS, HeatCap, Power
 
 SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 SETTINGS_ROOT = os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR)
@@ -159,7 +159,7 @@ class Plugin:
         if not self.supported or self.stopping:
             return False
         if part == "tdp":
-            return self.settings["power_owner"] == "plugin"
+            return self.settings["power_owner"] != "steamos"
         return self.settings[f"{part}_enabled"]
 
     # ------------------------------------------------------------ fan loop
@@ -334,7 +334,10 @@ class Plugin:
                     continue
                 key, prof = self._profile()
                 prof = dict(prof)
-                if self._enabled("tdp") and self.settings["heat_cap_enabled"]:
+                linked = self.settings["power_owner"] == "linked"
+                if linked:
+                    prof["mode"] = MODE_FOR[self._fan_choice()]
+                if self._enabled("tdp") and not linked and self.settings["heat_cap_enabled"]:
                     cap = self.heat.tick(now, self.sensors.get("control_temp"), self.settings["heat_cap_temp"],
                                          self.settings["heat_cap_minutes"] * 60, prof["tdp"])
                     prof["tdp"] = prof["tdp"] if cap is None else min(prof["tdp"], cap)
@@ -374,8 +377,9 @@ class Plugin:
     async def _apply(self, prof):
         ok = await asyncio.to_thread(self.power.apply, prof, self._enabled)
         self.power_status = "ok" if ok else "failed"
-        self.applied_tdp = prof["tdp"] if self._enabled("tdp") else None
-        self._event("power_applied", ok=ok, tdp=self.applied_tdp)
+        mode = prof.get("mode")
+        self.applied_tdp = prof["tdp"] if self._enabled("tdp") and not mode else None
+        self._event("power_applied", ok=ok, tdp=self.applied_tdp, mode=mode)
 
     def _woke_up(self, now):
         if self.woke_at is not None and now - self.woke_at < 5:
@@ -407,7 +411,7 @@ class Plugin:
                 "ago": round(time.monotonic() - self.mode_change["at"])},
             "chip_states": {k: v["when"] for k, v in self.states.data.items()},
             "fan": {**self.fan.view(), "choice": self._fan_choice(), "guard_temp": GUARD_C,
-                    "step_temps": STEP_TEMPS, "presets": PRESETS},
+                    "step_temps": STEP_TEMPS, "presets": PRESETS, "modes": MODE_FOR},
             "power": {
                 "status": self.power_status, "ready": self.power.ready(),
                 "key": key, "profile": prof, "has_game_profile": game in self.settings["profiles"],
@@ -440,7 +444,7 @@ class Plugin:
         elif name in cfg.RANGES:
             lo, hi = cfg.RANGES[name]
             value = max(lo, min(hi, int(value)))
-        elif name != "power_owner" or value not in ("steamos", "plugin"):
+        elif name != "power_owner" or value not in cfg.POWER_OWNERS:
             return False
         if self._diagnosing() and name in ("fan_enabled", "power_owner"):
             await self._stop_diagnosis()

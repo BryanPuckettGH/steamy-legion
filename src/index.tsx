@@ -45,7 +45,9 @@ function FanControls({ state, act }: { state: State; act: Act }) {
         <DropdownItem
           label={T.fan.preset}
           layout="below"
-          description={T.fan.presetHelp[s.preset]}
+          description={`${T.fan.presetHelp[s.preset]}. ${
+            !s.fan_enabled ? T.fan.notInControl : fan.requested != null && fan.choice === s.preset ? T.fan.asks(fan.requested) : ""
+          }`}
           rgOptions={presetOptions}
           selectedOption={s.preset}
           onChange={(o) => act(api.setFanPreset(o.data, false))}
@@ -62,6 +64,13 @@ function FanControls({ state, act }: { state: State; act: Act }) {
           />
         </Row>
       )}
+      <Toggle
+        label={T.fan.link}
+        help={s.power_owner === "linked" ? T.fan.linkOn(T.help.modeNow(state.mode)) : T.fan.linkOff}
+        on={s.power_owner === "linked"}
+        disabled={!state.supported}
+        set={(v) => act(api.setSetting("power_owner", v ? "linked" : "steamos"))}
+      />
       <Section id="curve" icon={<FaFan />} title={T.fan.curve} hint={fan.requested != null ? `${fan.requested}%` : undefined}>
         <Row>
           <div className="sl-card">
@@ -305,7 +314,7 @@ function Content() {
 
         <FanControls state={state} act={act} />
 
-        <Section id="power" icon={<FaBolt />} title={T.power.title} hint={s.power_owner === "plugin" ? profileName(state) : T.power.steamos}>
+        <Section id="power" icon={<FaBolt />} title={T.power.title} hint={s.power_owner === "plugin" ? profileName(state) : T.power.owners[s.power_owner]}>
           <PowerSection state={state} act={act} />
         </Section>
         <Section id="battery" icon={<FaBatteryThreeQuarters />} title={T.battery.title} hint={x.battery_pct != null ? `${x.battery_pct}%` : undefined}>

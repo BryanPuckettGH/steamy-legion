@@ -106,11 +106,12 @@ def journal():
     matching lines are kept, so nothing unrelated ends up in the report."""
     out = []
     for args in (["-k", "-g", "lenovo|gamezone|platform.profile|thermal|fan|embedded controller|PM: suspend"],
-                 ["_COMM=steamos-manager", "-g", "profile|tdp|fan|error|warn"]):
+                 ["_COMM=steamos-manager", "-g", "profile|tdp|fan|error"]):
         try:
-            r = subprocess.run(["journalctl", "-b", "--no-pager", "-q", "--no-hostname", "-n", "60", *args],
+            r = subprocess.run(["journalctl", "-b", "--no-pager", "-q", "--no-hostname", "-n", "200", *args],
                                capture_output=True, text=True, timeout=10, env={"PATH": "/usr/bin:/bin"})
-            out += r.stdout.splitlines()
+            # Steam tries to set a GPU clock this driver refuses, dozens of times per boot.
+            out += [line[:240] for line in r.stdout.splitlines() if "SetManualGpuClock" not in line]
         except (OSError, subprocess.TimeoutExpired) as e:
             out.append(f"journal not readable: {type(e).__name__}")
     return out

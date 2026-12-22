@@ -23,6 +23,9 @@ BOOST = f"{CPU}/cpufreq/boost"
 CHARGE = "/sys/class/power_supply/BATT/charge_types"
 TDP_MIN_W = 5
 PARTS = ("tdp", "gpu", "cpu")
+# Lenovo's own mode for each fan choice, so one choice sets fan, watts and light.
+MODE_FOR = {"silent": "low-power", "quiet": "low-power", "balanced": "balanced", "auto": "balanced",
+            "custom": "balanced", "cool": "performance", "max": "performance"}
 
 
 class Power:
@@ -70,10 +73,12 @@ class Power:
     # ------------------------------------------------------------ apply / check / restore
     def apply(self, profile, enabled):
         """`enabled(part)` is asked under the lock, right before each write, so a
-        switch the user just turned off always wins."""
+        switch the user just turned off always wins. A profile with a "mode" uses
+        that Lenovo mode and its watts, any other one uses Custom with its own TDP."""
         ok = True
         with self.lock:
-            for part, fn in (("tdp", lambda: self.set_tdp(profile["tdp"])),
+            for part, fn in (("tdp", lambda: self.set_mode(profile["mode"]) if profile.get("mode")
+                              else self.set_tdp(profile["tdp"])),
                              ("gpu", lambda: self.set_gpu(profile)),
                              ("cpu", lambda: self.set_cpu(profile))):
                 if not self.closed and enabled(part):
@@ -82,7 +87,8 @@ class Power:
 
     def matches(self, profile, enabled):
         with self.lock:
-            return ((not enabled("tdp") or self.tdp_matches(profile["tdp"]))
+            return ((not enabled("tdp") or (self.mode() == profile["mode"] if profile.get("mode")
+                                            else self.tdp_matches(profile["tdp"])))
                     and (not enabled("gpu") or self.gpu_matches(profile))
                     and (not enabled("cpu") or self.cpu_matches(profile)))
 
@@ -169,6 +175,14 @@ class Power:
 
     def tdp_matches(self, tdp):
         return self.mode() == "custom" and self.rails() == self.rail_targets(tdp)
+
+    def set_mode(self, mode):
+        if mode not in self.modes():
+            return False
+        self._remember("tdp", {"mode": self.mode(), "rails": self.rails()})
+        self._mode_write(mode)      # the firmware loads the watts that belong to it
+        time.sleep(self.delay)
+        return self.mode() == mode
 
     def set_tdp(self, tdp, retries=3):
         if not self.ready():

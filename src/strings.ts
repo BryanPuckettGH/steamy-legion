@@ -65,6 +65,11 @@ export const T = {
       auto: "Speeds up when it heats up fast, slows down gently",
       custom: "Your own curve, set below",
     } as Record<string, string>,
+    link: "Fan speed also sets power and light",
+    linkOff: "Off: the fan speed you pick changes only the fan. Power and light stay with whoever is chosen under Power.",
+    linkOn: (mode: string) => `Now: ${mode}. If the light jumps back to purple, turn off the TDP limit in Steam's performance menu.`,
+    asks: (level: number) => `Right now that is ${level}%, about ${n(level * 75)} RPM.`,
+    notInControl: "This does nothing to the fan until you turn on Control the fan.",
     curve: "Fan curve",
     locked: "Safety: locked at 100%",
     retry: "Try again",
@@ -73,12 +78,14 @@ export const T = {
   power: {
     title: "Power",
     owner: "Who controls power?",
-    steamos: "SteamOS",
-    plugin: "This plugin",
-    steamosHelp: "This plugin never touches the TDP or the power mode. Use the normal Steam performance menu.",
-    pluginHelp: "TDP comes from here. The power light stays purple, which is expected.",
+    owners: { steamos: "SteamOS", linked: "The fan speed I pick", plugin: "My own TDP" } as Record<string, string>,
+    ownerHelp: {
+      steamos: "This plugin never touches the TDP or the power mode. Use the normal Steam performance menu.",
+      linked: "Silent and Quiet use Lenovo's Quiet mode (blue). Balanced, Auto and Custom use Balanced (white). Cool and Max use Performance (red).",
+      plugin: "You set the watts here. Lenovo only allows that in Custom mode, so the light stays purple.",
+    } as Record<string, string>,
     notReady: "The Lenovo power driver is not available, so TDP cannot be set.",
-    contested: "Something keeps changing the power settings back, so this plugin stopped insisting. Change any power setting here to try again.",
+    contested: "Something keeps changing the power settings back, so this plugin stopped insisting. Most often it is the TDP limit in Steam's performance menu: turn that off, then change any power setting here to try again.",
     failed: "The last power change did not stick. The values shown below are what the device really uses.",
     inUse: "Profile in use",
     default: "Default",
@@ -180,7 +187,7 @@ export const T = {
         : loud
           ? "It has caught the fan roaring, and is waiting for a quiet moment to compare with. It also follows the fan for 3 minutes after every wake-up. Nothing to do here."
           : "Always on. It writes down when the fan starts or stops roaring, and what the fan chip was told at that moment.",
-    steamosMode: "SteamOS itself prefers Custom on this model. That is why the light turns purple after you pick another mode in the BIOS. It is not a fault.",
+    steamosMode: "SteamOS itself prefers Custom on this model. That is why the light turns purple after you pick another mode in the BIOS. It is not a fault. Fan speed also sets power and light changes it back.",
     info: { bios: "BIOS", os: "System", kernel: "Kernel", mode: "Power mode", chip: "Fan chip sensors (Lenovo's names)", lost: "Times the fan was taken back" },
   },
 
@@ -222,7 +229,7 @@ export const T = {
 /** Some firmware is reported to follow a custom fan table only in Custom mode. */
 const modeHint = (mode: string | null) =>
   mode && mode !== "custom"
-    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). Set a TDP limit in Steam's performance menu, or let this plugin control power, then try again.`
+    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, choose My own TDP under Power, then try again.`
     : "";
 
 /** The one sentence at the top. It is green only when the measured RPM agrees. */

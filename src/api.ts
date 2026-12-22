@@ -19,7 +19,7 @@ export type Settings = {
   fan_enabled: boolean;
   preset: string;
   steps: number[];
-  power_owner: "steamos" | "plugin";
+  power_owner: "steamos" | "linked" | "plugin";
   gpu_enabled: boolean;
   cpu_enabled: boolean;
   charge_limit: boolean;
@@ -67,6 +67,7 @@ export type Fan = {
   guard_temp: number;
   step_temps: number[];
   presets: Record<string, number[]>;
+  modes: Record<string, string>;
 };
 
 export type UpdateCheck = { latest: string | null; available: boolean; error: string | null };

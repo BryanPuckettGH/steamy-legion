@@ -13,7 +13,7 @@ DEFAULTS = {
     "keep_override_off": False,
     "preset": "quiet",
     "steps": PRESETS["quiet"],
-    "power_owner": "steamos",   # or "plugin"
+    "power_owner": "steamos",   # or "linked" (follows the fan choice) or "plugin" (own TDP)
     "gpu_enabled": False,
     "cpu_enabled": False,
     "charge_limit": False,
@@ -29,6 +29,7 @@ DEFAULTS = {
 }
 BOOLS = {k for k, v in DEFAULTS.items() if isinstance(v, bool)}
 RANGES = {"heat_cap_temp": (75, 90), "heat_cap_minutes": (3, 15), "alert_temp": (70, 95)}
+POWER_OWNERS = ("steamos", "linked", "plugin")
 PROFILE_KEYS = ("tdp", "gpuMode", "minGpuFrequency", "maxGpuFrequency", "fixedGpuFrequency",
                 "smt", "cpuBoost", "powerGovernor", "epp", "fan")
 FAN_CHOICES = tuple(PRESETS) + (AUTO, CUSTOM)
@@ -48,7 +49,7 @@ def clean(raw):
     for k, (lo, hi) in RANGES.items():
         if isinstance(raw.get(k), (int, float)):
             s[k] = max(lo, min(hi, int(raw[k])))
-    if raw.get("power_owner") in ("steamos", "plugin"):
+    if raw.get("power_owner") in POWER_OWNERS:
         s["power_owner"] = raw["power_owner"]
     if raw.get("preset") in FAN_CHOICES:
         s["preset"] = raw["preset"]
