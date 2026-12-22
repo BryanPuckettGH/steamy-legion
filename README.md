@@ -92,6 +92,7 @@ Only the settings that belong to the answer are shown. Picked while a game runs,
 - **Names conflicts** with other fan and power tools.
 - **Kid Mode**, under Advanced: a four digit PIN in front of every setting. It cannot stop someone from removing the app or using Desktop Mode. Forgot the PIN? Uninstall the app in Decky's settings and install it again.
 - **Save and restore settings**, under Advanced: as named files on the desktop, an SD card or a USB drive. They also work on another Legion Go of the same model.
+- **Goes together with [Glowy Legion](https://github.com/BryanPuckettGH/glowy-legion)** for the stick lights, back buttons and startup movies. Each app can install and open the other, and one Kid Mode PIN covers both.
 - **Optional:** charge limit, heat warning, lowering the watts when it stays hot.
 
 ## Safety

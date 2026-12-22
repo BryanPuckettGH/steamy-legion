@@ -5,18 +5,19 @@ import { T } from "./strings";
 import { version as BUILT } from "../package.json";
 import { Note, Row } from "./ui";
 
-const UPDATE = 2; // Decky's number for "update" in its install window
+const INSTALL = 0; // Decky's numbers for its install window
+const UPDATE = 2;
 
 /** Decky's own installer, the one behind its store. It asks for confirmation, swaps
  * the files and restarts only this plugin. It is not an official plugin API. */
 type DeckyBackend = { call: (route: string, ...args: unknown[]) => Promise<unknown> };
 
-async function install(): Promise<string | null> {
-  const file = await api.downloadUpdate();
+async function install(sister = false): Promise<string | null> {
+  const file = await (sister ? api.downloadSister() : api.downloadUpdate());
   if (file.error !== undefined) return T.update.errors[file.error] ?? T.update.failed;
   const decky = (window as unknown as { DeckyBackend?: DeckyBackend }).DeckyBackend;
   if (!decky?.call) return T.update.failed;
-  await decky.call("utilities/install_plugin", `file://${file.path}`, T.name, file.version, file.hash, UPDATE);
+  await decky.call("utilities/install_plugin", `file://${file.path}`, file.name, file.version, file.hash, sister ? INSTALL : UPDATE);
   return null;
 }
 
@@ -27,6 +28,48 @@ type DeckyState = {
   closeActivePlugin: () => void;
 };
 
+const deckyState = () => (window as unknown as { DeckyPluginLoader?: { deckyState?: DeckyState } }).DeckyPluginLoader?.deckyState;
+
+/** Shows the other app's page in Decky. False: it is not running. */
+function openSister(): boolean {
+  try {
+    const state = deckyState();
+    if (!state?.publicState().plugins.some((p) => p.name === T.sister.name)) return false;
+    state.setActivePlugin(T.sister.name);
+    return true;
+  } catch (e) {
+    console.warn("Steamy Legion: could not open the other app", e);
+    return false;
+  }
+}
+
+/** "Get it" or "Open" for the other app. `before` makes room for what opens. */
+export function useSister(installed: boolean | null, before?: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const S = T.sister;
+  const press = async () => {
+    if (busy || installed === false) return;
+    if (installed) {
+      before?.();
+      if (!openSister()) setNote(S.notOpen);
+      return;
+    }
+    setBusy(true);
+    setNote(null);
+    try {
+      const problem = await install(true);
+      if (problem) setNote(problem);
+      else before?.();      // Decky's own window takes over
+    } catch (e) {
+      console.error("Steamy Legion: install failed", e);
+      setNote(T.update.failed);
+    }
+    setBusy(false);
+  };
+  return { press: () => void press(), note, label: busy ? S.busy : installed === null ? S.get : installed ? S.open : S.off };
+}
+
 /** Decky keeps showing the old page after an update, even when the menu is closed and
  * opened again. The new version calls this when it loads: if the old page is open, it is
  * closed first, which also clears an error it may show, and the new one is opened. */
@@ -35,7 +78,7 @@ export function replaceOldPage(done: (replaced: boolean) => void, tries = 20) {
   const timer = setInterval(() => {
     let replaced = false;
     try {
-      const state = (window as unknown as { DeckyPluginLoader?: { deckyState?: DeckyState } }).DeckyPluginLoader?.deckyState;
+      const state = deckyState();
       const { activePlugin, plugins } = state?.publicState() ?? { activePlugin: null, plugins: [] };
       const mine = plugins.find((p) => p.name === T.name);
       const old = activePlugin?.name === T.name;
@@ -140,7 +183,7 @@ export function useUpdate() {
     ui: (
       <>
         <Row>
-          <ButtonItem layout="below" disabled={busy} onClick={() => void (available ? run(install) : look())}>
+          <ButtonItem layout="below" disabled={busy} onClick={() => void (available ? run(() => install()) : look())}>
             {busy ? T.update.busy : available ? T.update.install(check?.latest ?? "") : T.update.check}
           </ButtonItem>
         </Row>

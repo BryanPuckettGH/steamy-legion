@@ -78,7 +78,7 @@ export type Fan = {
 };
 
 export type UpdateCheck = { latest: string | null; available: boolean; error: string | null };
-export type UpdateFile = { error: string } | { error?: undefined; path: string; version: string; hash: string };
+export type UpdateFile = { error: string } | { error?: undefined; name: string; path: string; version: string; hash: string };
 
 /** Choices are kept for each of these. */
 export type Source = "battery" | "charger" | "always";
@@ -139,6 +139,7 @@ export type State = {
   legion_button: "left" | "right" | null;
   chip_states: { loud?: string; quiet?: string };
   source: { in_use: Source; shown: Source; follows: boolean; split: boolean; live: boolean; by: SwitchBy };
+  sister: boolean | null;
   kid: { on: boolean; locked: boolean; open_s: number; wait_s: number; forgot: boolean };
   saving: { on: boolean; stopped: boolean; waiting: string[] };
 };
@@ -158,6 +159,7 @@ export const api = {
   setEngine: callable<[part: "gpu" | "cpu", value: string, source: Source], boolean>("set_engine"),
   checkUpdate: callable<[now: boolean], UpdateCheck>("check_update"),
   downloadUpdate: callable<[], UpdateFile>("download_update"),
+  downloadSister: callable<[], UpdateFile>("download_sister"),
   startDiagnosis: callable<[], string>("start_diagnosis"),
   stopDiagnosis: callable<[], boolean>("stop_diagnosis"),
   setFullSpeed: callable<[on: boolean], boolean>("set_full_speed"),

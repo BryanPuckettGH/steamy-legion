@@ -1,6 +1,6 @@
 {
   "name": "steamy-legion",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Honest fan and power control for the original Lenovo Legion Go (83E1) on Decky Loader",
   "type": "module",
   "scripts": {

@@ -82,6 +82,7 @@ const CSS = `
 .sl-pad .sl-press { padding: 11px 6px; font-size: 18px; display: flex; align-items: center; justify-content: center; }
 .sl-code { text-align: center; font-size: 18px; font-weight: 700; margin: 18px 0; color: var(--accent); }
 
+.sl-sister { display: block; font-size: 12px; font-weight: 400; color: ${TEXT_DIM}; }
 .sl-about-top { display: flex; align-items: center; gap: 16px; }
 .sl-about-name { font-size: 24px; font-weight: 700; line-height: 1.2; margin-bottom: 4px; }
 .sl-about-list { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 14px; }

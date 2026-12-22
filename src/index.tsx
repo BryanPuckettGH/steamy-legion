@@ -16,7 +16,7 @@ import {
   FaStethoscope,
 } from "react-icons/fa";
 import { version as BUILT } from "../package.json";
-import { openAbout, openWeb } from "./about";
+import { openAbout, openWeb, SisterCard } from "./about";
 import { api, type HistoryPoint, type Source, type State } from "./api";
 import { openBackups } from "./backup";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
@@ -447,7 +447,7 @@ function Content() {
   const { sensors: x, settings: s, stats: st, fan } = state;
   const M = T.metrics;
   const locked = state.kid.locked ? "sl-locked" : undefined;
-  const about = () => openAbout(state.version);
+  const about = () => openAbout(state.version, state.sister);
   const visit = () => openWeb(T.credit.link);
   return (
     <div className="sl">
@@ -553,6 +553,9 @@ function Content() {
           </div>
         </Section>
         {!update.available && update.ui}
+        <Row>
+          <SisterCard installed={state.sister} />
+        </Row>
         <Row>
           <Focusable className="sl-sec-head sl-sec" onActivate={about} onClick={about}>
             <span className="sl-sec-title">

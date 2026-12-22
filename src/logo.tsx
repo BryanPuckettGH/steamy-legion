@@ -29,3 +29,37 @@ export function SteamyLogo({ size = 72 }: { size?: number }) {
     </svg>
   );
 }
+
+/** The Glowy Legion logo: a glowing stick ring with a small curl of steam, the
+ * sign that it belongs together with Steamy Legion. */
+export function GlowyLogo({ size = 72 }: { size?: number }) {
+  const id = useId().replace(/\W/g, "");
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" style={{ display: "block", flex: "none" }}>
+      <defs>
+        <linearGradient id={`${id}t`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#33244a" />
+          <stop offset="1" stopColor="#110b18" />
+        </linearGradient>
+        <linearGradient id={`${id}r`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#a78bfa" />
+          <stop offset="1" stopColor="#f472b6" />
+        </linearGradient>
+        <linearGradient id={`${id}s`} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stopColor="#d28adf" />
+          <stop offset="1" stopColor="#fbeaff" />
+        </linearGradient>
+        <radialGradient id={`${id}g`}>
+          <stop offset=".45" stopColor="#c084fc" stopOpacity=".55" />
+          <stop offset="1" stopColor="#c084fc" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect x="1" y="1" width="62" height="62" rx="15" fill={`url(#${id}t)`} stroke="#c58af0" strokeOpacity=".5" strokeWidth="1.5" />
+      <circle cx="32" cy="38" r="25" fill={`url(#${id}g)`} />
+      <path d="M32 16.5 C28 13 35 11 32 7" fill="none" stroke={`url(#${id}s)`} strokeWidth="3" strokeLinecap="round" />
+      <circle cx="32" cy="38" r="16.5" fill="#110b18" stroke={`url(#${id}r)`} strokeWidth="4" />
+      <circle cx="32" cy="38" r="8.6" fill="#33244a" stroke="#fbeaff" strokeWidth="1.8" />
+      <path d="M28.6 35.6 A4.4 4.4 0 0 1 33 33.6" fill="none" stroke="#fbeaff" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}

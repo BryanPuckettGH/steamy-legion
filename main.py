@@ -597,6 +597,8 @@ class Plugin:
                        "follows": source in SOURCES and sets[source] is None and any(sets[k] for k in SOURCES),
                        "split": source in SOURCES and all(sets[k] for k in SOURCES)},
             "kid": self.kid.view(),
+            # The sister app: None when it is not installed, else whether it is on.
+            "sister": system.plugins(decky.DECKY_HOME).get(update.SISTER),
             "saving": {"on": self.saving, "stopped": self.saving_stopped,
                        "waiting": self.saver.waiting(self._extras())},
             "sensors": self.sensors, "rpm": self.rpm, "mode": self._mode,
@@ -953,6 +955,18 @@ class Plugin:
             return {"error": str(e)}
         self._event("update_downloaded", version=r["version"])
         self.updating_at = time.monotonic()
+        return r
+
+    async def download_sister(self):
+        """The same for Glowy Legion, for the first time."""
+        if self.kid.locked():
+            return {"error": "locked"}
+        try:
+            r = await asyncio.to_thread(update.download, RUNTIME, None, None, update.SISTER)
+        except update.UpdateError as e:
+            self._event("sister_failed", why=str(e))
+            return {"error": str(e)}
+        self._event("sister_downloaded", version=r["version"])
         return r
 
     async def save_report(self):

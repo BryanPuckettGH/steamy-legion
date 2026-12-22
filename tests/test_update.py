@@ -61,3 +61,29 @@ def test_the_shipped_zip_matches_the_source():
     with zipfile.ZipFile(io.BytesIO(ZIP)) as z:
         for f in ("main.py", "plugin.json", "package.json", *map(str, pathlib.Path("py_modules/steamy").glob("*.py"))):
             assert z.read(f"Steamy Legion/{f}") == (ROOT / f).read_bytes(), f
+
+
+def test_the_sister_app_is_checked_the_same_way(tmp_path):
+    def app(name):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for f in ("main.py", "dist/index.js", "py_modules/glowy/engine.py"):
+                z.writestr(f"{name}/{f}", "x")
+            z.writestr(f"{name}/plugin.json", json.dumps({"name": name}))
+            z.writestr(f"{name}/package.json", '{"version": "1.0.0"}')
+        return {"package.json": b'{"version": "1.0.0"}', "download/GlowyLegion.zip": out.getvalue()}
+    r = update.download(str(tmp_path), None, app(update.SISTER).__getitem__, update.SISTER)
+    assert (r["name"], r["version"]) == ("Glowy Legion", "1.0.0") and r["path"].endswith("sister.zip")
+    with pytest.raises(update.UpdateError, match="bad_file"):
+        update.download(str(tmp_path), None, app("Something Else").__getitem__, update.SISTER)
+
+
+def test_whether_the_sister_app_is_there(tmp_path):
+    from steamy import system
+    assert system.plugins(str(tmp_path)) == {}
+    (tmp_path / "plugins/x").mkdir(parents=True)
+    (tmp_path / "plugins/x/plugin.json").write_text('{"name": "Glowy Legion"}')
+    assert system.plugins(str(tmp_path)) == {update.SISTER: True}
+    (tmp_path / "settings").mkdir()
+    (tmp_path / "settings/loader.json").write_text('{"disabled_plugins": ["Glowy Legion"]}')
+    assert system.plugins(str(tmp_path)) == {update.SISTER: False}

@@ -38,6 +38,15 @@ export const T = {
     `${name} is also installed and can control ${controls}. Turn it off in Decky's plugin list so the two do not fight.`,
   foreignTable:
     "Another tool had already taken over the fan. It has been left alone. Picking a choice below replaces it.",
+  sister: {
+    name: "Glowy Legion",
+    what: "Stick lights, buttons and startup movies",
+    get: "Get it",
+    open: "Open",
+    off: "Off in Decky",
+    busy: "Downloading",
+    notOpen: "It is still starting. Try again in a moment.",
+  },
   credit: { by: "Created by Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-legion" },
   metrics: { cpu: "CPU", gpu: "GPU", fan: "Fan", power: "Power", board: "Board", ssd: "SSD", limit: "limit", asked: "asked" },
 
@@ -88,11 +97,12 @@ export const T = {
       ["The right power for the game", "One tap sets the watts, the fan and the light. It can switch by itself with the charger or the battery."],
       ["Help when it matters", "It finds out why a fan is loud, and helps you save your game when the battery is almost empty."],
     ] as [string, string][],
+    sister: "Made to go together",
     thanks: "Free and open source, BSD 3-Clause license. Built on ideas and code from Legion of Fans by marcodifatta and SimpleDeckyTDP by Aarron Lee. Not made by Lenovo or Valve.",
   },
   kid: {
     title: "Kid Mode",
-    about: "Locks every setting in this app with a PIN. Playing works as always, and the fan stays just as safe.",
+    about: "Locks every setting in this app, and in Glowy Legion if you have it, with one PIN. Playing works as always, and the fan stays just as safe.",
     cannot: "It cannot stop someone from removing the app in Decky or using Desktop Mode. Removing the app also clears the PIN.",
     on: "Kid Mode is on",
     onHelp: "Enter the PIN to change settings",
@@ -361,6 +371,7 @@ export const T = {
       not_found: "The update was not found on GitHub. Is the repository still public?",
       too_soon: "The new version is still being published. Try again in 5 minutes.",
       bad_file: "The downloaded file was damaged, so nothing was changed. Try again later.",
+      locked: "Kid Mode is on. Enter the PIN at the top first.",
       up_to_date: "You have the newest version.",
     } as Record<string, string>,
   },

@@ -21,23 +21,30 @@ def _norm(name):
     return "".join(c for c in name.lower() if c.isalnum())
 
 
-def conflicts(s, decky_home):
-    """Installed and not disabled in Decky, plus Handheld Daemon if it is running."""
+def plugins(decky_home):
+    """{name: whether it is on} for every plugin in Decky."""
     try:
         with open(os.path.join(decky_home, "settings", "loader.json")) as f:
             disabled = {_norm(n) for n in json.load(f).get("disabled_plugins", [])}
     except (OSError, ValueError, AttributeError, TypeError):
         disabled = set()
-    known = {_norm(k): (k, v) for k, v in RIVALS.items()}
-    out = []
-    plugins = os.path.join(decky_home, "plugins")
-    for folder in sorted(os.listdir(plugins)) if os.path.isdir(plugins) else []:
+    root, out = os.path.join(decky_home, "plugins"), {}
+    for folder in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         try:
-            with open(os.path.join(plugins, folder, "plugin.json"), encoding="utf-8") as f:
-                name = json.load(f)["name"]
+            with open(os.path.join(root, folder, "plugin.json"), encoding="utf-8") as f:
+                name = str(json.load(f)["name"])
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        if _norm(name) in known and _norm(name) not in disabled:
+        out[name] = _norm(name) not in disabled
+    return out
+
+
+def conflicts(s, decky_home):
+    """Installed and not disabled in Decky, plus Handheld Daemon if it is running."""
+    known = {_norm(k): (k, v) for k, v in RIVALS.items()}
+    out = []
+    for name, on in plugins(decky_home).items():
+        if on and _norm(name) in known:
             label, what = known[_norm(name)]
             out.append({"name": label, "controls": what})
     for p in s.glob("/proc/[0-9]*/comm"):
