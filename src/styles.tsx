@@ -69,6 +69,19 @@ const CSS = `
 .sl-pick.on .sl-pick-icon { color: var(--accent); }
 .sl-pick.gpfocus, .sl-pick:hover { outline: 2px solid #fff; }
 
+/* Kid Mode. Locked controls only look locked here: the backend refuses the change. */
+.sl-kid { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; padding: 11px 13px; border-radius: 10px; font-size: 15px; font-weight: 700; background: rgba(255,200,87,.14); border: 1px solid rgba(255,200,87,.6); color: #ffd98a; }
+.sl-kid small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; color: rgba(255,255,255,.78); }
+.sl-kid.open { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.sl-kid.gpfocus, .sl-kid:hover { outline: 2px solid #fff; }
+.sl-locked { opacity: .42; filter: grayscale(1); }
+.sl-dots { display: flex; justify-content: center; gap: 10px; margin: 14px 0; }
+.sl-dots span { width: 26px; height: 30px; display: flex; align-items: center; justify-content: center; border-bottom: 3px solid rgba(255,255,255,.3); font-size: 22px; font-weight: 700; }
+.sl-dots span.on { border-color: var(--accent); background: var(--accent-soft); border-radius: 6px 6px 0 0; }
+.sl-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 300px; margin: 0 auto 10px; }
+.sl-pad .sl-press { padding: 11px 6px; font-size: 18px; display: flex; align-items: center; justify-content: center; }
+.sl-code { text-align: center; font-size: 18px; font-weight: 700; margin: 18px 0; color: var(--accent); }
+
 .sl-about-top { display: flex; align-items: center; gap: 16px; }
 .sl-about-name { font-size: 24px; font-weight: 700; line-height: 1.2; margin-bottom: 4px; }
 .sl-about-list { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 14px; }

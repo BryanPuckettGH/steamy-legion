@@ -24,6 +24,8 @@ class World:
         clock = types.SimpleNamespace(monotonic=lambda: self.now, time=time.time, strftime=time.strftime)
         monkeypatch.setattr(main, "time", clock)
         monkeypatch.setattr(main, "boottime", lambda: self.now)
+        (tmp_path / "run").mkdir(exist_ok=True)
+        monkeypatch.setitem(main.KidMode.__init__.__globals__, "RUN", str(tmp_path / "run"))
         monkeypatch.setattr(main.decky, "DECKY_USER_HOME", str(tmp_path))
         monkeypatch.setattr(main.system, "journal", lambda: ["a line"])
         monkeypatch.setattr(main.Plugin, "_shutting_down", staticmethod(lambda: False))

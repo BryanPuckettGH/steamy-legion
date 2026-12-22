@@ -84,6 +84,9 @@ export type UpdateFile = { error: string } | { error?: undefined; path: string; 
 export type Source = "battery" | "charger" | "always";
 export type SwitchBy = "same" | "charger" | "level";
 
+export type Place = { id: string; name: string };
+export type Backup = { place: string; name: string; saved_at: number; fits: boolean };
+
 export type State = {
   version: string;
   supported: boolean;
@@ -136,6 +139,7 @@ export type State = {
   legion_button: "left" | "right" | null;
   chip_states: { loud?: string; quiet?: string };
   source: { in_use: Source; shown: Source; follows: boolean; split: boolean; live: boolean; by: SwitchBy };
+  kid: { on: boolean; locked: boolean; open_s: number; wait_s: number; forgot: boolean };
   saving: { on: boolean; stopped: boolean; waiting: string[] };
 };
 
@@ -163,6 +167,14 @@ export const api = {
   resetStats: callable<[], boolean>("reset_stats"),
   setSwitch: callable<[by: SwitchBy], boolean>("set_switch"),
   stopSaving: callable<[], boolean>("stop_saving"),
+  kidSetup: callable<[pin: string], boolean>("kid_setup"),
+  kidUnlock: callable<[secret: string], { how: "open" | "wrong" | "wait"; wait_s: number; forgot: boolean }>("kid_unlock"),
+  kidLock: callable<[], boolean>("kid_lock"),
+  kidOff: callable<[], boolean>("kid_off"),
+  getBackups: callable<[], { places: Place[]; backups: Backup[] }>("get_backups"),
+  saveBackup: callable<[place: string, name: string], string | null>("save_backup"),
+  restoreBackup: callable<[place: string, name: string], boolean>("restore_backup"),
+  deleteBackup: callable<[place: string, name: string], boolean>("delete_backup"),
   followOther: callable<[source: Source], boolean>("follow_other"),
   saveReport: callable<[], string>("save_report"),
   onSuspend: callable<[], boolean>("on_suspend"),

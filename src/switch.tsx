@@ -1,27 +1,14 @@
 import { ConfirmModal, Focusable, showModal } from "@decky/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { FaBatteryHalf, FaBluetoothB, FaCheck, FaEquals, FaLifeRing, FaPlug, FaSun, FaWifi } from "react-icons/fa";
+import { FaBatteryHalf, FaBluetoothB, FaEquals, FaLifeRing, FaPlug, FaSun, FaWifi } from "react-icons/fa";
 import { api, type Settings, type State } from "./api";
 import { T } from "./strings";
 import { Styles } from "./styles";
-import { Press } from "./ui";
+import { Card, Press } from "./ui";
 
 const S = T.switching;
 const ICONS = { same: <FaEquals />, charger: <FaPlug />, level: <FaBatteryHalf /> };
 const EXTRAS: [keyof Settings, ReactNode][] = [["save_dim", <FaSun />], ["save_wifi", <FaWifi />], ["save_bluetooth", <FaBluetoothB />]];
-
-function Card(props: { on: boolean; icon: ReactNode; title: string; text: string; pick: () => void }) {
-  return (
-    <Focusable className={`sl-pick${props.on ? " on" : ""}`} onActivate={props.pick} onClick={props.pick}>
-      <span className="sl-pick-icon">{props.icon}</span>
-      <span className="sl-pick-text">
-        {props.title}
-        <small>{props.text}</small>
-      </span>
-      <span className="sl-pick-check">{props.on && <FaCheck size={12} />}</span>
-    </Focusable>
-  );
-}
 
 function Percent(props: { text: string; value: number; min: number; max: number; save: (v: number) => void }) {
   const go = (by: number) => props.save(Math.max(props.min, Math.min(props.max, props.value + by)));

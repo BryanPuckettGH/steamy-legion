@@ -2,7 +2,7 @@
 // Fans, Copyright (c) 2026 marcodifatta, BSD-3-Clause.
 import { Focusable, PanelSectionRow, SliderField, ToggleField } from "@decky/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { FaChevronDown, FaChevronRight, FaFan } from "react-icons/fa";
+import { FaCheck, FaChevronDown, FaChevronRight, FaFan } from "react-icons/fa";
 import { HOT, OK, WARM } from "./charts";
 import type { Verdict } from "./strings";
 import { ACCENT, TEXT_DIM } from "./styles";
@@ -176,3 +176,17 @@ export const Press = ({ on, onPress, children }: { on?: boolean; onPress: () => 
     {children}
   </Focusable>
 );
+
+/** One of several choices in a pop-up. */
+export function Card(props: { on: boolean; icon: ReactNode; title: string; text: string; pick: () => void }) {
+  return (
+    <Focusable className={`sl-pick${props.on ? " on" : ""}`} onActivate={props.pick} onClick={props.pick}>
+      <span className="sl-pick-icon">{props.icon}</span>
+      <span className="sl-pick-text">
+        {props.title}
+        <small>{props.text}</small>
+      </span>
+      <span className="sl-pick-check">{props.on && <FaCheck size={12} />}</span>
+    </Focusable>
+  );
+}

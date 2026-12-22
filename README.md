@@ -90,6 +90,8 @@ Only the settings that belong to the answer are shown. Picked while a game runs,
 - **Choices per game, and for battery and charger** for power, fan, graphics and processor.
 - **Cleans up.** Turning a control off, disabling the plugin or uninstalling it puts back what was there before, and a crash is cleaned up at the next start.
 - **Names conflicts** with other fan and power tools.
+- **Kid Mode**, under Advanced: a four digit PIN in front of every setting. It cannot stop someone from removing the app or using Desktop Mode. Forgot the PIN? Uninstall the app in Decky's settings and install it again.
+- **Save and restore settings**, under Advanced: as named files on the desktop, an SD card or a USB drive. They also work on another Legion Go of the same model.
 - **Optional:** charge limit, heat warning, lowering the watts when it stays hot.
 
 ## Safety

@@ -18,8 +18,10 @@ import {
 import { version as BUILT } from "../package.json";
 import { openAbout, openWeb } from "./about";
 import { api, type HistoryPoint, type Source, type State } from "./api";
+import { openBackups } from "./backup";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
 import { openCurve } from "./curve";
+import { KidBanner, KidGroup, openKid } from "./kid";
 import { SteamyLogo } from "./logo";
 import { AdvancedPower, engineChanged, HeatGroup } from "./power";
 import { diagnosisLines, diagnosisVerdict, fanVerdict, sourceAbout, sourceName, T } from "./strings";
@@ -38,7 +40,11 @@ function SourceChoice({ state, show, act }: { state: State; show: (source: Sourc
   const { in_use, shown, by } = state.source;
   const { saving } = state;
   const icons = by === "level" ? [<FaBatteryQuarter />, <FaBatteryFull />] : [<FaBatteryThreeQuarters />, <FaPlug />];
-  const change = () => openSwitch(state, () => void act(Promise.resolve()));
+  const change = () => {
+    const done = () => void act(Promise.resolve());
+    if (state.kid.locked) openKid("unlock", state, done);
+    else openSwitch(state, done);
+  };
   return (
     <>
       {saving.on && (
@@ -116,7 +122,7 @@ function MainChoice({ state, act }: { state: State; act: Act }) {
       {app && power.status === "contested" && <Note warn>{M.contested}</Note>}
       {source.live && power.cap != null && <Note warn>{T.power.capped(power.cap)}</Note>}
       {app && s.fan_needs_custom && <Note>{M.needsCustom}</Note>}
-      {app && state.legion_button && <Note>{M.button(state.legion_button)}</Note>}
+      {app && !state.kid.locked && state.legion_button && <Note>{M.button(state.legion_button)}</Note>}
     </>
   );
 }
@@ -160,11 +166,14 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
   const powers = P.choices(power.full.ppt_pl1_spl);
   const fans = ["quiet", "balanced", "loud", "custom", "device"];
   const [opened, setOpened] = useState(0);
-  const edit = () =>
-    openCurve(state, () => {
+  const edit = () => {
+    const done = () => {
       setOpened((n) => n + 1);   // cancelled: the list shows the choice in use again
       void act(Promise.resolve());
-    });
+    };
+    if (state.kid.locked) openKid("unlock", state, done);
+    else openCurve(state, done);
+  };
   return (
     <>
       <Row>
@@ -256,6 +265,18 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
           {state.override_contested && <Note warn>{H.keepOffLost}</Note>}
         </Group>
       )}
+      <Group title={A.groups.backup}>
+        <Row>
+          <ButtonItem
+            layout="below"
+            description={T.backup.openHelp}
+            onClick={() => openBackups(state.kid.locked, () => void act(Promise.resolve()))}
+          >
+            {T.backup.open}
+          </ButtonItem>
+        </Row>
+      </Group>
+      <KidGroup state={state} act={act} />
       <Group title={A.groups.info}>
         <Row>
           <div className="sl-card sl-kv" style={{ marginTop: 8 }}>
@@ -405,7 +426,8 @@ function Content() {
   };
   const act: Act = async (p) => {
     try {
-      await p;
+      // Locked by Kid Mode: the backend said no, so ask for the PIN.
+      if ((await p) === false && state?.kid.locked) openKid("unlock", state, () => void refresh());
     } catch (e) {
       console.error("Steamy Legion: action failed", e);
     }
@@ -424,12 +446,14 @@ function Content() {
   }
   const { sensors: x, settings: s, stats: st, fan } = state;
   const M = T.metrics;
+  const locked = state.kid.locked ? "sl-locked" : undefined;
   const about = () => openAbout(state.version);
   const visit = () => openWeb(T.credit.link);
   return (
     <div className="sl">
       <Styles />
       <PanelSection>
+        <KidBanner state={state} act={act} />
         {update.available && update.ui}
         {!state.supported && <Note warn>{T.unsupported(state.info.model)}</Note>}
         {state.supported && !state.ec_ok && <Note warn>{T.ecMissing}</Note>}
@@ -470,9 +494,11 @@ function Content() {
             </ButtonItem>
           </Row>
         )}
-        <SourceChoice state={state} show={show} act={act} />
-        {/* The key: a slider that still has to save does so before the other choices are shown. */}
-        <MainChoice key={state.source.shown} state={state} act={act} />
+        <div className={locked}>
+          <SourceChoice state={state} show={show} act={act} />
+          {/* The key: a slider that still has to save does so before the other choices are shown. */}
+          <MainChoice key={state.source.shown} state={state} act={act} />
+        </div>
         {fan.gave_up && state.source.live && s.fan_enabled && (
           <Row>
             <ButtonItem layout="below" onClick={() => act(api.retryFan())}>
@@ -482,7 +508,9 @@ function Content() {
         )}
 
         <Section id="battery" icon={<FaBatteryThreeQuarters />} title={T.battery.title} hint={x.battery_pct != null ? `${x.battery_pct}%` : undefined}>
-          <BatterySection state={state} act={act} />
+          <div className={locked}>
+            <BatterySection state={state} act={act} />
+          </div>
         </Section>
         <Section id="stats" icon={<FaChartArea />} title={T.stats.title}>
           <Row>
@@ -520,7 +548,9 @@ function Content() {
           title={T.advanced.title}
           hint={state.control === "separate" && engineChanged(state) ? T.advanced.changed : undefined}
         >
-          <AdvancedSection key={state.source.shown} state={state} act={act} />
+          <div className={locked}>
+            <AdvancedSection key={state.source.shown} state={state} act={act} />
+          </div>
         </Section>
         {!update.available && update.ui}
         <Row>

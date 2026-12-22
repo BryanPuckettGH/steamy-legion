@@ -6,7 +6,7 @@ import os
 
 from .choices import EMPTY, FAN_CHOICES, POWER_OWNERS, SOURCES, SWITCHES
 from .fan import CUSTOM, sanitize_steps
-from .power import POWER, fan_for
+from .power import CPU_MODES, GPU_MODES, POWER, fan_for
 
 DEFAULTS = {
     "keep_override_off": False,
@@ -68,6 +68,27 @@ def _upgrade(raw):
     return raw
 
 
+def _clean_profile(raw):
+    """None when it is not one. A restored backup may come from anywhere, and these
+    values are written to the device as they are."""
+    def word(v):
+        return v is None or (isinstance(v, str) and v.replace("_", "").isalpha() and v.isascii())
+    whole = all(isinstance(raw.get(k), int) and not isinstance(raw.get(k), bool)
+                for k in ("tdp", "minGpuFrequency", "maxGpuFrequency") if k in raw)
+    if not whole or "tdp" not in raw or not 0 < raw["tdp"] <= 60:
+        return None
+    if raw.get("gpuMode", "BALANCE") not in GPU_MODES or raw.get("cpuMode", "auto") not in CPU_MODES:
+        return None
+    if not all(word(raw.get(k)) for k in ("powerGovernor", "epp")):
+        return None
+    if not all(isinstance(raw.get(k), (bool, type(None))) for k in ("smt", "cpuBoost")):
+        return None
+    out = {k: raw[k] for k in PROFILE_KEYS if k in raw}
+    out["fan"] = raw.get("fan") if raw.get("fan") in FAN_CHOICES else None
+    out["power"] = raw.get("power") if raw.get("power") in POWER else None
+    return out
+
+
 def _clean_set(raw):
     s = copy.deepcopy(EMPTY)
     for k, v in EMPTY.items():
@@ -82,8 +103,8 @@ def _clean_set(raw):
         pass
     profiles = raw.get("profiles")
     if isinstance(profiles, dict):
-        s["profiles"] = {str(k): v for k, v in profiles.items()
-                         if isinstance(v, dict) and isinstance(v.get("tdp"), int)}
+        profiles = {str(k): _clean_profile(v) for k, v in profiles.items() if isinstance(v, dict)}
+        s["profiles"] = {k: v for k, v in profiles.items() if v}
     if s["power"] == "own" and s["sync_fan"]:   # possible in 1.7: own watts are now a separate choice
         s.update(sync_fan=False, preset=fan_for("own", s["profiles"].get("default", {}).get("tdp", 15)))
     return s

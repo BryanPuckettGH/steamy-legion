@@ -8,6 +8,7 @@ Derived in part from Legion of Fans, Copyright (c) 2026 marcodifatta, BSD-3-Clau
 
 import asyncio
 import copy
+import functools
 import os
 import subprocess
 import time
@@ -15,9 +16,11 @@ from collections import deque
 
 import decky
 from steamy import hw, settings as cfg, system, update
+from steamy.backups import Backups
 from steamy.choices import EMPTY, SAVING, SOURCES, SWITCHES, Choices, situation
 from steamy.diagnose import LOUD_RPM, START_C, Diagnosis, dump, static_findings
 from steamy.fan import CUSTOM, GUARD_C, PRESETS, STEP_TEMPS, FanController, interp
+from steamy.kidmode import KidMode
 from steamy.power import CPU_MODES, GPU_MODES, PARTS, POWER, HeatCap, Power
 from steamy.saver import EXTRAS, Saver
 
@@ -25,6 +28,8 @@ SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 SETTINGS_ROOT = os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR)
 RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
 CHECK_EVERY_S = 5
+UPDATING_S = 300      # Decky uninstalls the old version while it installs a new one
+LOCKED_CHECK_S = 60   # in Kid Mode it never gives up for good, only slows down
 TUG_LIMIT = 6         # corrections within a minute before we stop insisting
 MAX_LOOP_ERRORS = 5
 QUIET_RPM = 4500
@@ -46,6 +51,18 @@ def boottime():
     """Unlike monotonic time, this keeps counting during sleep."""
     clk = getattr(time, "CLOCK_BOOTTIME", None)
     return time.monotonic() if clk is None else time.clock_gettime(clk)
+
+
+def setting(call):
+    """For everything the panel can change: refused while Kid Mode is locked. The
+    check is here and not on the screen, where it could be walked around."""
+    @functools.wraps(call)
+    async def guarded(self, *args, **kw):
+        if self.kid.locked():
+            return False
+        self.kid.touch()
+        return await call(self, *args, **kw)
+    return guarded
 
 
 class Plugin:
@@ -75,6 +92,9 @@ class Plugin:
         self.fan = FanController(self.ec, os.path.join(RUNTIME, "fan-in-use.json"), self._event)
         self.power = Power(self.sys, os.path.join(RUNTIME, "originals.json"), decky.logger.error)
         self.heat = HeatCap(self._event)
+        self.kid = KidMode(SETTINGS_ROOT, boottime)
+        self.updating_at = None
+        self.backups = Backups("Steamy Legion", self.info["model"], decky.DECKY_USER_HOME)
         self.saver = Saver(self.sys, os.path.join(RUNTIME, "battery-saver.json"), decky.logger.error)
         self.sensors, self.history = {}, deque(maxlen=300)
         self.rpm = None
@@ -128,6 +148,11 @@ class Plugin:
         decky.logger.info("Stopped; fan and power handed back")
 
     async def _uninstall(self):
+        # Installing the app again is the way out for a forgotten PIN. An update must
+        # not be one, but Decky calls this for an update too.
+        updating = getattr(self, "updating_at", None)
+        if hasattr(self, "kid") and (updating is None or time.monotonic() - updating > UPDATING_S):
+            self.kid.forget()
         await self._unload()
         self.power.restore("charge")
 
@@ -340,6 +365,10 @@ class Plugin:
             choice = steps[(steps.index(now_at) + 1) % 4] if now_at in steps else "indie"
         if choice is None or choice == self.now.power():
             return
+        if self.kid.locked():
+            self._force = True        # the button changes a setting too: undo it
+            self._event("button_locked", mode=mode)
+            return
         if self.saving:
             self._stop_saving()       # pressing the button is asking for more power
         source = self._which(None)
@@ -505,7 +534,8 @@ class Plugin:
                     self.corrections.clear()
                     self.insist = True
                     await self._apply(prof)
-                elif now - last_check >= CHECK_EVERY_S and self.insist:
+                elif now - last_check >= (CHECK_EVERY_S if self.insist else LOCKED_CHECK_S) and (
+                        self.insist or self.kid.locked()):
                     last_check = now
                     if not await asyncio.to_thread(self.power.matches, prof, self._enabled):
                         while self.corrections and now - self.corrections[0] > 60:
@@ -566,6 +596,7 @@ class Plugin:
                        "by": self.settings["switch_by"],
                        "follows": source in SOURCES and sets[source] is None and any(sets[k] for k in SOURCES),
                        "split": source in SOURCES and all(sets[k] for k in SOURCES)},
+            "kid": self.kid.view(),
             "saving": {"on": self.saving, "stopped": self.saving_stopped,
                        "waiting": self.saver.waiting(self._extras())},
             "sensors": self.sensors, "rpm": self.rpm, "mode": self._mode,
@@ -604,6 +635,7 @@ class Plugin:
         now = time.monotonic()
         return [[round(now - t), temp, rpm, req] for t, temp, rpm, req, _ in list(self.history)[::2]]
 
+    @setting
     async def set_setting(self, name: str, value, source=None):
         """Every on/off switch and plain number in the panel."""
         s = self.settings
@@ -634,6 +666,7 @@ class Plugin:
                 await asyncio.to_thread(self.power.restore, "charge")
         return True
 
+    @setting
     async def follow_other(self, source=None):
         """Forget the choices for this source, and use those of the other one again."""
         sets, source = self.settings["sets"], self._which(source)
@@ -648,6 +681,7 @@ class Plugin:
             await self._hand_over(before)
         return True
 
+    @setting
     async def set_switch(self, by: str):
         """What decides which choices are used: always the same, the charger, or the
         battery level."""
@@ -678,6 +712,7 @@ class Plugin:
         if (source, saving) != (self.source, self.saving):
             self._switch(source, saving, percent, before)
 
+    @setting
     async def stop_saving(self):
         """Back to the own choices, although the battery is almost empty."""
         if self.saving:
@@ -685,22 +720,28 @@ class Plugin:
             self._stop_saving()
         return True
 
+    @setting
     async def set_control(self, how: str, source=None):
         """Fan and power "together", "separate", or "off": everything back as it was."""
         return await self._edit(source, {"control": how}, lambda c: c.set_control(how))
 
+    @setting
     async def set_game_mode(self, name: str, source=None):
         return await self._edit(source, {"choice": name}, lambda c: c.set_game_mode(name))
 
+    @setting
     async def set_power(self, name: str, source=None):
         return await self._edit(source, {"power": name}, lambda c: c.set_power(name))
 
+    @setting
     async def set_fan_preset(self, name: str, source=None):
         return await self._edit(source, {"fan": name}, lambda c: c.set_fan(name))
 
+    @setting
     async def set_engine(self, part: str, value: str, source=None):
         return await self._edit(source, {part: value}, lambda c: c.set_engine(part, value))
 
+    @setting
     async def set_steps(self, steps: list, source=None):
         return await self._edit(source, {"steps": steps}, lambda c: c.set_steps(steps))
 
@@ -715,6 +756,8 @@ class Plugin:
 
     async def start_diagnosis(self):
         temp = self.sensors.get("control_temp")
+        if self.kid.locked():
+            return "locked"
         if not self.ec_ok:
             return "unavailable"
         if self._diagnosing():
@@ -761,8 +804,8 @@ class Plugin:
         return True
 
     async def set_full_speed(self, on: bool):
-        if not self.supported or self.full_speed is None:
-            return False
+        if not self.supported or self.full_speed is None or (on and self.kid.locked()):
+            return False      # switching a roaring fan off is always allowed
         await self._stop_diagnosis()
         if on and self.settings["keep_override_off"]:
             self.settings["keep_override_off"] = False   # asking for it wins
@@ -773,6 +816,7 @@ class Plugin:
         self.fan.reset(time.monotonic())
         return ok
 
+    @setting
     async def set_profile_value(self, field: str, value, source=None):
         if field not in cfg.PROFILE_KEYS or not self.supported:
             return False
@@ -789,6 +833,7 @@ class Plugin:
             return False
         return await self._edit(source, {field: value}, lambda c: c.set_value(field, value))
 
+    @setting
     async def reset_game_profile(self, source=None):
         return await self._edit(source, {"game": "forgotten"}, lambda c: c["profiles"].pop(c.game, None) is not None)
 
@@ -821,6 +866,69 @@ class Plugin:
         self._woke_up(time.monotonic())
         return True
 
+    # ------------------------------------------------------------ Kid Mode
+    async def kid_setup(self, pin: str):
+        """A first or a new PIN."""
+        new = not self.kid.on()
+        ok = await asyncio.to_thread(self.kid.setup, pin)
+        self._event("kid_mode", did="failed" if not ok else "on" if new else "new PIN")
+        return ok
+
+    async def kid_unlock(self, secret: str):
+        how = await asyncio.to_thread(self.kid.unlock, secret)
+        if how != "wait":
+            self._event("kid_mode", did=how)
+        return {"how": how, **self.kid.view()}
+
+    async def kid_lock(self):
+        self.kid.lock()
+        return True
+
+    async def kid_off(self):
+        ok = self.kid.off()
+        if ok:
+            self._event("kid_mode", did="off")
+        return ok
+
+    # ------------------------------------------------------------ backups
+    async def get_backups(self):
+        def look():
+            return {"places": [{"id": p["id"], "name": p["name"]} for p in self.backups.places()],
+                    "backups": self.backups.list()}
+        return await asyncio.to_thread(look)
+
+    async def save_backup(self, place: str, name: str):
+        """All settings and choices. The PIN is not one of them."""
+        done = await asyncio.to_thread(self.backups.save, place, name, copy.deepcopy(self.settings),
+                                       getattr(decky, "DECKY_PLUGIN_VERSION", "?"))
+        self._event("backup", saved=done is not None)
+        return done
+
+    @setting
+    async def restore_backup(self, place: str, name: str):
+        found = await asyncio.to_thread(self.backups.load, place, name)
+        if found is None:
+            return False
+        await self._stop_diagnosis()
+        before, charge = self.now, self.settings["charge_limit"]
+        # Whether the fan needs Custom mode was found out on the other device, if it was another one.
+        self.settings = {**cfg.clean(found), "fan_needs_custom": False}
+        self.saving_stopped = False
+        self._save()
+        self._event("backup", restored=True)
+        if self.source is not None:
+            percent = self.sensors.get("battery_pct")
+            self._switch(*situation((None, False), self.settings, bool(self._ac), percent), percent, before)
+        if charge and not self.settings["charge_limit"]:
+            await asyncio.to_thread(self.power.restore, "charge")
+        elif self.settings["charge_limit"] and self.supported:
+            self.power.limit_charge()
+        return True
+
+    @setting
+    async def delete_backup(self, place: str, name: str):
+        return await asyncio.to_thread(self.backups.delete, place, name)
+
     # ------------------------------------------------------------ updates
     async def check_update(self, now: bool = False):
         """The panel asks this when it opens. GitHub itself is asked every six hours,
@@ -844,6 +952,7 @@ class Plugin:
             self._event("update_failed", why=str(e))
             return {"error": str(e)}
         self._event("update_downloaded", version=r["version"])
+        self.updating_at = time.monotonic()
         return r
 
     async def save_report(self):
