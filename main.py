@@ -15,10 +15,11 @@ from collections import deque
 
 import decky
 from steamy import hw, settings as cfg, system, update
-from steamy.choices import EMPTY, SOURCES, Choices
+from steamy.choices import EMPTY, SAVING, SOURCES, SWITCHES, Choices, situation
 from steamy.diagnose import LOUD_RPM, START_C, Diagnosis, dump, static_findings
 from steamy.fan import CUSTOM, GUARD_C, PRESETS, STEP_TEMPS, FanController, interp
 from steamy.power import CPU_MODES, GPU_MODES, PARTS, POWER, HeatCap, Power
+from steamy.saver import EXTRAS, Saver
 
 SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 SETTINGS_ROOT = os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR)
@@ -31,7 +32,7 @@ WAKE_LOG_S = 180      # how long the fan is followed closely after waking up
 UPDATE_EVERY_S = 6 * 3600
 SETTLED_S = 60        # after a start or a wake-up SteamOS still sets modes by itself
 GAME_SETTLED_S = 15   # the same after a game starts or stops, or the charger changes
-CHARGER_S = 3         # a plug that wiggles does not switch back and forth
+SWITCH_S = 3          # a plug that wiggles does not switch back and forth
 OVERRIDE_RETRY_S = 10    # pause between two attempts to switch the override off
 OVERRIDE_TRIES = 6       # within ten minutes, then something else wants it on
 STOPPED_HOT_C = 80    # a standing fan is fine on a cool device, never at this temperature
@@ -74,10 +75,13 @@ class Plugin:
         self.fan = FanController(self.ec, os.path.join(RUNTIME, "fan-in-use.json"), self._event)
         self.power = Power(self.sys, os.path.join(RUNTIME, "originals.json"), decky.logger.error)
         self.heat = HeatCap(self._event)
+        self.saver = Saver(self.sys, os.path.join(RUNTIME, "battery-saver.json"), decky.logger.error)
         self.sensors, self.history = {}, deque(maxlen=300)
         self.rpm = None
         self.game = {"appid": None, "name": None}
-        self.source = None            # which set of choices is in use: "battery" or "charger"
+        self.source = None            # which choices are in use: "battery", "charger" or "always"
+        self.saving = False           # the battery is almost empty: SAVING is in use instead
+        self.saving_stopped = False   # the person asked for the own choices back
         self.quiet_until = time.monotonic() + SETTLED_S   # mode changes before this are not the user's
         self.os_mode = None
         self.stats = self._new_stats()
@@ -93,7 +97,7 @@ class Plugin:
         self._force = True
         self._mode = None
         self._ac = None
-        self._ac_since = None
+        self._switch_since = None
         self._hot_since, self._last_alert = None, -1e9
         self._event("started", version=getattr(decky, "DECKY_PLUGIN_VERSION", "?"), uptime=round(boottime()),
                     mode=self.power.mode(), awake=self.ec.system_state() if self.ec_ok else None, **self.info)
@@ -116,6 +120,7 @@ class Plugin:
         self.power.closed = True   # aborts a TDP write that is still in progress
         for part in PARTS:
             self.power.restore(part)
+        self.saver.sync(())
         # At shutdown the charge limit must stay on, or the battery would charge
         # to 100 % while the device is off.
         if not self._shutting_down():
@@ -147,10 +152,11 @@ class Plugin:
         return str(self.game["appid"]) if self.settings["per_game"] and self.game["appid"] else None
 
     def _data(self, source):
-        """A source that was never changed follows the other one."""
+        """One that was never changed follows the other one."""
         sets = self.settings["sets"]
-        other = SOURCES[source == SOURCES[0]]
-        return sets[source] or sets[other] or EMPTY
+        if source == "always":
+            return sets[source] or EMPTY
+        return sets[source] or sets[SOURCES[source == SOURCES[0]]] or EMPTY
 
     def _choices(self, data):
         return Choices(data, self._game_key(), self.power.current_profile)
@@ -158,14 +164,18 @@ class Plugin:
     @property
     def now(self):
         """The choices in use."""
-        return self._choices(self._data(self.source or "battery"))
+        if self.saving:
+            return Choices(SAVING, None, self.power.current_profile)
+        return self._choices(self._data(self._which(None)))
 
     def _which(self, source):
-        """The panel names the source it shows. Without one it is the one in use."""
+        """The panel names the choices it shows. Without a name: those in use."""
+        if self.settings["switch_by"] == "same":
+            return "always"
         return source if source in SOURCES else self.source or "battery"
 
     async def _edit(self, source, what, change):
-        """Changes the choices for one source. If those are in use, the device follows."""
+        """Changes the choices for one situation. If those are in use, the device follows."""
         if not self.supported:
             return False
         await self._stop_diagnosis()
@@ -183,7 +193,7 @@ class Plugin:
         return True
 
     def _in_use(self, source):
-        return self._data(source) is self._data(self.source or "battery")
+        return not self.saving and self._data(source) is self._data(self._which(None))
 
     async def _hand_over(self, before):
         """After other choices came into use. `before` are the ones until now. Parts we
@@ -237,7 +247,7 @@ class Plugin:
                 temp = s["control_temp"]
                 self._keep_override_off(now, temp)
                 self._note_mode(now)
-                await self._watch_charger(now, s["ac_online"])
+                await self._watch_battery(now, s["ac_online"], s["battery_pct"])
                 self._watch_noise(now, temp, s)
                 self._watch_wake(now, temp)
                 await self._watch_stopped(now, temp)
@@ -330,7 +340,9 @@ class Plugin:
             choice = steps[(steps.index(now_at) + 1) % 4] if now_at in steps else "indie"
         if choice is None or choice == self.now.power():
             return
-        source = self.source or "battery"
+        if self.saving:
+            self._stop_saving()       # pressing the button is asking for more power
+        source = self._which(None)
         data = copy.deepcopy(self._data(source))
         self._choices(data).choose_power(choice)
         self.settings["sets"][source] = data
@@ -340,24 +352,47 @@ class Plugin:
         self._event("followed_button", choice=choice)
         asyncio.get_running_loop().create_task(decky.emit("mode_followed", choice))
 
-    async def _watch_charger(self, now, plugged):
-        """Switches to the other choices when the charger goes in or out."""
-        if self.source is None:      # just started
-            self._ac, self.source = plugged, SOURCES[plugged]
-            self._force = True
+    async def _watch_battery(self, now, plugged, percent):
+        """Switches to other choices with the charger and the battery level."""
+        if self.source is not None and plugged != self._ac:
+            self._event("charger", connected=plugged, battery=percent)
+            self.quiet_until = max(self.quiet_until, now + GAME_SETTLED_S)   # SteamOS may react too
+        self._ac = plugged
+        if self._diagnosing():
             return
-        if plugged == self._ac or self._diagnosing():
-            self._ac_since = None
+        source, saving = situation((self.source, self.saving or self.saving_stopped), self.settings, plugged, percent)
+        if not saving:
+            self.saving_stopped = False
+        saving = saving and not self.saving_stopped
+        if (source, saving) == (self.source, self.saving):
+            self._switch_since = None
             return
-        self._ac_since = self._ac_since or now
-        if now - self._ac_since < CHARGER_S:
+        self._switch_since = self._switch_since or now
+        if self.source is not None and now - self._switch_since < SWITCH_S:
             return
-        before = self.now
-        self._ac, self._ac_since, self.source = plugged, None, SOURCES[plugged]
-        self.quiet_until = max(self.quiet_until, now + GAME_SETTLED_S)   # SteamOS may react too
-        self._event("charger", connected=plugged)
-        # Not awaited: handing back the power is slow, and this is the fan loop.
-        self.tasks[2:] = [asyncio.get_running_loop().create_task(self._hand_over(before))]
+        self._switch_since = None
+        self._switch(source, saving, percent)
+
+    def _switch(self, source, saving, percent=None, before=None):
+        before, first = before or self.now, self.source is None
+        started = saving and not self.saving
+        self._event("choices", now="save my game" if saving else source, battery=percent)
+        self.source, self.saving = source, saving
+        self._force = True
+        # Not awaited: handing back the power is slow, and this can be the fan loop.
+        jobs = [] if first else [self._hand_over(before)]
+        if started:
+            jobs.append(decky.emit("saving_started", percent))
+        loop = asyncio.get_running_loop()
+        self.tasks[2:] = [t for t in self.tasks[2:] if not t.done()] + [loop.create_task(j) for j in jobs]
+
+    def _stop_saving(self):
+        self.saving_stopped = True
+        self._switch(self.source, False)
+
+    def _extras(self):
+        """What is switched off or dimmed while the battery is almost empty."""
+        return [e for e in EXTRAS if self.saving and self.settings[f"save_{e}"]]
 
     def _watch_noise(self, now, temp, s):
         """Writes down every switch between roaring and quiet, with what was going on."""
@@ -436,14 +471,16 @@ class Plugin:
                     self._woke_up(now)
                 if not self.supported or self._diagnosing():
                     continue
+                if self.source is None:
+                    continue      # the first look at the charger comes first
+                for extra, ok in (await asyncio.to_thread(self.saver.sync, self._extras())).items():
+                    self._event("battery_saver", extra=extra, on=extra in self.saver.changed, ok=ok)
                 if self.settings["charge_limit"] and now - last_charge >= 60:
                     last_charge = now
                     self.power.limit_charge()
                 if not any(self._enabled(p) for p in PARTS):
                     self._applied = self.applied_tdp = None
                     continue
-                if self.source is None:
-                    continue      # the first look at the charger comes first
                 key, prof = self.now.profile()
                 prof = dict(prof)
                 if self._enabled("tdp"):
@@ -525,9 +562,12 @@ class Plugin:
             "settings": {**{k: v for k, v in self.settings.items() if k != "sets"},
                          **{k: v for k, v in shown.data.items() if k != "profiles"},
                          "ac_profiles": False},   # only for the page of 1.9
-            "source": {"in_use": self.source or "battery", "shown": source,
-                       "follows": sets[source] is None and any(sets.values()),
-                       "split": all(sets.values()), "live": self._in_use(source)},
+            "source": {"in_use": self._which(None), "shown": source, "live": self._in_use(source),
+                       "by": self.settings["switch_by"],
+                       "follows": source in SOURCES and sets[source] is None and any(sets[k] for k in SOURCES),
+                       "split": source in SOURCES and all(sets[k] for k in SOURCES)},
+            "saving": {"on": self.saving, "stopped": self.saving_stopped,
+                       "waiting": self.saver.waiting(self._extras())},
             "sensors": self.sensors, "rpm": self.rpm, "mode": self._mode,
             "mode_change": None if self.mode_change is None else {
                 "was": self.mode_change["was"], "by_plugin": self.mode_change["by_plugin"],
@@ -578,9 +618,14 @@ class Plugin:
             return False
         if not self.supported and name in ("keep_override_off", "charge_limit"):
             return False
+        before = self.now
         s[name] = value
         self._save()
         self._event("setting", name=name, value=value)
+        if name == "save_game":
+            self.saving_stopped = False
+        if name in ("switch_level", "save_game", "save_game_level"):
+            self._look_again(before)
         self._force = True
         if name == "charge_limit":
             if value:
@@ -592,15 +637,52 @@ class Plugin:
     async def follow_other(self, source=None):
         """Forget the choices for this source, and use those of the other one again."""
         sets, source = self.settings["sets"], self._which(source)
-        if not all(sets.values()):
+        if source not in SOURCES or not all(sets[k] for k in SOURCES):
             return False
         await self._stop_diagnosis()
         before = self.now
         sets[source] = None
         self._save()
         self._event("follows_other", source=source)
-        if self._data(self.source or "battery") is not before.data:
+        if self.now.data is not before.data:
             await self._hand_over(before)
+        return True
+
+    async def set_switch(self, by: str):
+        """What decides which choices are used: always the same, the charger, or the
+        battery level."""
+        if by not in SWITCHES or not self.supported:
+            return False
+        await self._stop_diagnosis()
+        if by == self.settings["switch_by"]:
+            return True
+        before, sets = self.now, self.settings["sets"]
+        used = self._data(self._which(None))
+        if used is not EMPTY and by == "same":              # start from what is used now
+            sets["always"] = copy.deepcopy(used)
+        elif used is not EMPTY and not any(sets[k] for k in SOURCES):
+            sets["battery"] = copy.deepcopy(used)
+        self.settings["switch_by"] = by
+        self._save()
+        self._event("setting", name="switch_by", value=by)
+        self._look_again(before)
+        return True
+
+    def _look_again(self, before):
+        """After a setting changed that decides which choices are used."""
+        if self.source is None or self._diagnosing():
+            return
+        percent = self.sensors.get("battery_pct")
+        source, saving = situation((None, False), self.settings, bool(self._ac), percent)
+        saving = saving and not self.saving_stopped
+        if (source, saving) != (self.source, self.saving):
+            self._switch(source, saving, percent, before)
+
+    async def stop_saving(self):
+        """Back to the own choices, although the battery is almost empty."""
+        if self.saving:
+            self._event("saving_stopped")
+            self._stop_saving()
         return True
 
     async def set_control(self, how: str, source=None):
@@ -780,7 +862,8 @@ class Plugin:
             "power": {"status": self.power_status, "rails": self.power.rails(), "gpu": self.power.gpu_level(),
                       "charge": self.power.charge_type(), **self.power.cpu_state()},
             "settings": {k: v for k, v in self.settings.items() if k != "sets"},
-            "choices in use": self.source,
+            "choices in use": "save my game" if self.saving else self.source,
+            "changed by the battery saver": self.saver.changed or "nothing",
             **{f"choices, {k}": {n: v for n, v in s.items() if n != "profiles"} if s else "follows the other"
                for k, s in self.settings["sets"].items()},
             "temperatures": system.all_temps(self.sys),

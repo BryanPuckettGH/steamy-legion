@@ -104,11 +104,11 @@ def test_heat_cap():
 
 def test_settings_start_off_and_reject_junk():
     d = cfg.clean(None)
-    assert not any(d[k] for k in ("charge_limit", "heat_cap_enabled")) and d["sets"] == {"battery": None, "charger": None}
+    assert not any(d[k] for k in ("charge_limit", "heat_cap_enabled")) and not any(d["sets"].values())
     assert Choices(EMPTY).control() == "off"
     assert cfg.clean({"steps": "x", "preset": "silenziosa", "alert_temp": 500, "profiles": {"a": 1}}) == dict(d, alert_temp=95)
     assert cfg.clean({"sets": {"battery": 5, "charger": {"power": "x", "steps": "x"}, "z": {}}})["sets"] == {
-        "battery": None, "charger": EMPTY}
+        "battery": None, "charger": EMPTY, "always": None}
 
 
 def test_conflicts(go, tmp_path):
@@ -181,3 +181,10 @@ def test_any_mains_supply_counts_as_plugged_in(go):
     put(s.root, f"{base}/usbc/type", "USB")       # a phone on a cable is no charger
     put(s.root, f"{base}/usbc/online", "1")
     assert not hw.plugged_in(s)
+
+
+def test_a_charging_battery_counts_as_plugged_in(go):
+    s, _ = go
+    for status, want in (("Discharging", False), ("Charging", True)):
+        put(s.root, "/sys/class/power_supply/BATT/status", status)
+        assert hw.read_sensors(s)["ac_online"] is want

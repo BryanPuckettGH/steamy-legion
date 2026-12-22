@@ -1,13 +1,16 @@
-"""What was picked for one power source: on battery, or plugged in.
+"""What was picked for one situation: on battery or plugged in, a full or a low
+battery, or simply always.
 
-Only data. Nothing here touches the hardware, so the profile that is not in use can
-be edited in the same way as the one that is.
+Only data. Nothing here touches the hardware, so choices that are not in use can be
+edited in the same way as those that are.
 """
 
 from .fan import CUSTOM, PRESETS, sanitize_steps
 from .power import CPU_MODES, GPU_MODES, POWER, fan_for, nearest
 
+# "battery" also holds the choices for a low battery, and "charger" those for a high one.
 SOURCES = ("battery", "charger")
+SWITCHES = ("same", "charger", "level")   # what decides between them
 POWER_OWNERS = ("steamos", "app")
 FAN_CHOICES = tuple(PRESETS) + (CUSTOM,)
 CONTROLS = ("together", "separate", "off")
@@ -23,6 +26,28 @@ EMPTY = {
     "cpu_enabled": False,
     "profiles": {},             # per game, and "default"
 }
+
+# "Save my game": the lowest of everything, whatever was picked.
+SAVING = {**EMPTY, "fan_enabled": True, "power_owner": "app", "power": "indie"}
+LEVEL_BACK = 3      # percent above the limit before it switches back
+SAVING_BACK = 5
+
+
+def situation(before, s, plugged, percent):
+    """(which choices, saving) for this charger and battery. `before` is the last
+    answer, so that a battery near a limit does not switch back and forth."""
+    was, saving = before
+    if s["switch_by"] == "same":
+        which = "always"
+    elif s["switch_by"] == "charger":
+        which = SOURCES[plugged]
+    elif plugged or percent is None:
+        which = "charger"
+    else:
+        which = "battery" if percent <= s["switch_level"] + (LEVEL_BACK if was == "battery" else 0) else "charger"
+    saving = (s["save_game"] and not plugged and percent is not None
+              and percent <= s["save_game_level"] + (SAVING_BACK if saving else 0))
+    return which, saving
 
 
 class Choices:

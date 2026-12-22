@@ -223,7 +223,7 @@ def read_sensors(s):
         "battery_pct": s.int(f"{bat}/capacity"),
         "battery_status": status,
         "battery_w": bat_w,
-        "ac_online": plugged_in(s),
+        "ac_online": plugged_in(s) or status == "Charging",
     }
     # Never trust a sensor that returns nonsense: that counts as "cannot be read".
     temps = [t for t in (out["cpu_c"], out["gpu_c"]) if t is not None and 0 < t < 130]

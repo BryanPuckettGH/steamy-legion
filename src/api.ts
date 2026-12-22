@@ -34,6 +34,12 @@ export type Settings = {
   heat_cap_minutes: number;
   alert_enabled: boolean;
   alert_temp: number;
+  switch_level: number;
+  save_game: boolean;
+  save_game_level: number;
+  save_dim: boolean;
+  save_wifi: boolean;
+  save_bluetooth: boolean;
 };
 
 export type Finding = { code: string; [k: string]: unknown };
@@ -75,7 +81,8 @@ export type UpdateCheck = { latest: string | null; available: boolean; error: st
 export type UpdateFile = { error: string } | { error?: undefined; path: string; version: string; hash: string };
 
 /** Choices are kept for each of these. */
-export type Source = "battery" | "charger";
+export type Source = "battery" | "charger" | "always";
+export type SwitchBy = "same" | "charger" | "level";
 
 export type State = {
   version: string;
@@ -128,7 +135,8 @@ export type State = {
   control: "together" | "separate" | "off";
   legion_button: "left" | "right" | null;
   chip_states: { loud?: string; quiet?: string };
-  source: { in_use: Source; shown: Source; follows: boolean; split: boolean; live: boolean };
+  source: { in_use: Source; shown: Source; follows: boolean; split: boolean; live: boolean; by: SwitchBy };
+  saving: { on: boolean; stopped: boolean; waiting: string[] };
 };
 
 export type HistoryPoint = [number, Num, Num, Num];
@@ -153,6 +161,8 @@ export const api = {
   resetGameProfile: callable<[source: Source], boolean>("reset_game_profile"),
   setRunningGame: callable<[appid: Num, name: string | null], boolean>("set_running_game"),
   resetStats: callable<[], boolean>("reset_stats"),
+  setSwitch: callable<[by: SwitchBy], boolean>("set_switch"),
+  stopSaving: callable<[], boolean>("stop_saving"),
   followOther: callable<[source: Source], boolean>("follow_other"),
   saveReport: callable<[], string>("save_report"),
   onSuspend: callable<[], boolean>("on_suspend"),

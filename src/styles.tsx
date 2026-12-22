@@ -55,6 +55,27 @@ const CSS = `
 .sl-credit small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: var(--accent); }
 .sl-credit.gpfocus, .sl-credit:hover { outline: 2px solid #fff; }
 
+.sl-credit-card { display: flex; align-items: center; justify-content: center; gap: 12px; text-align: left; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; }
+
+/* A pop-up must fit the screen of a handheld: long ones scroll inside. */
+.sl-scroll { max-height: 62vh; overflow-y: auto; padding: 3px; }
+.sl-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.sl-pick { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; font-size: 14px; font-weight: 600; }
+.sl-pick small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.35; color: ${TEXT_DIM}; }
+.sl-pick-icon { display: inline-flex; color: ${TEXT_DIM}; font-size: 17px; flex: none; }
+.sl-pick-text { flex: 1; min-width: 0; }
+.sl-pick-check { width: 12px; flex: none; }
+.sl-pick.on { background: var(--accent-soft); border-color: var(--accent); }
+.sl-pick.on .sl-pick-icon { color: var(--accent); }
+.sl-pick.gpfocus, .sl-pick:hover { outline: 2px solid #fff; }
+
+.sl-about-top { display: flex; align-items: center; gap: 16px; }
+.sl-about-name { font-size: 24px; font-weight: 700; line-height: 1.2; margin-bottom: 4px; }
+.sl-about-list { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 14px; }
+.sl-about-point { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; font-weight: 600; }
+.sl-about-point > span { display: inline-flex; padding: 8px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 15px; flex: none; }
+.sl-about-point small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; line-height: 1.35; color: ${TEXT_DIM}; }
+
 .sl-group { margin-top: 14px; padding: 4px 2px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); border-bottom: 1px solid var(--accent-soft); }
 
 .sl-points { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0; }

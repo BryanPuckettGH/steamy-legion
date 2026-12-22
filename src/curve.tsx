@@ -1,9 +1,10 @@
 import { ConfirmModal, Focusable, showModal } from "@decky/ui";
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { api, type State } from "./api";
 import { HOT, tempColor } from "./charts";
-import { T } from "./strings";
+import { sourceName, T } from "./strings";
 import { ACCENT, Styles, TEXT_DIM } from "./styles";
+import { Press } from "./ui";
 
 const C = T.curve;
 const STEP = 5;
@@ -120,13 +121,6 @@ function CurveEditor(props: {
   );
 }
 
-/** Drawn by us: Steam's own slider and buttons overlapped each other in this window. */
-const Press = ({ on, onPress, children }: { on?: boolean; onPress: () => void; children: ReactNode }) => (
-  <Focusable className={`sl-press${on ? " on" : ""}`} onActivate={onPress} onClick={onPress}>
-    {children}
-  </Focusable>
-);
-
 /** Steam hands `closeModal` to whatever is shown in a pop-up; `close` is ours, in case it does not. */
 function CurveModal({ first, closeModal, close, done }: { first: State; closeModal?: () => void; close: () => void; done: () => void }) {
   const { source } = first;   // stays the same while this is open, also when the charger goes in
@@ -160,7 +154,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
   const risky = temps.find((t, i) => (t >= 80 && steps[i] < 50) || (t >= 70 && steps[i] < 30));
   return (
     <ConfirmModal
-      strTitle={source.split || !source.live ? C.titleFor(T.source.names[source.shown]) : C.title}
+      strTitle={source.split || !source.live ? C.titleFor(sourceName(first, source.shown)) : C.title}
       strOKButtonText={C.save}
       strCancelButtonText={C.cancel}
       onOK={() => void save()}

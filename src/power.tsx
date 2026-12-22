@@ -1,6 +1,6 @@
 import { DropdownItem } from "@decky/ui";
 import { api, type Profile, type Settings, type State } from "./api";
-import { T } from "./strings";
+import { sourceName, T } from "./strings";
 import { Group, Note, Row, Slide, Toggle, type Act } from "./ui";
 
 const P = T.power;
@@ -27,7 +27,7 @@ export function AdvancedPower({ state, act }: Props) {
   const setP = (field: keyof Profile) => (v: unknown) => act(api.setProfileValue(field, v, source.shown));
   const [lo, hi] = power.gpu_range;
   const { gpu, cpu } = engine(state);
-  const which = source.split ? `, ${T.source.names[source.shown]}` : "";
+  const which = source.split ? `, ${sourceName(state, source.shown)}` : "";
   const off = !state.supported;
   const low = state.game_mode === "indie" || (state.game_mode === "own" && p.tdp < 12);
   const wasted = gpu === "MAX" && low;

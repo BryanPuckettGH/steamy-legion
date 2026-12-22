@@ -169,3 +169,10 @@ export function Slide(props: {
     </Row>
   );
 }
+
+/** Drawn by us: Steam's own slider and buttons overlapped each other in a pop-up. */
+export const Press = ({ on, onPress, children }: { on?: boolean; onPress: () => void; children: ReactNode }) => (
+  <Focusable className={`sl-press${on ? " on" : ""}`} onActivate={onPress} onClick={onPress}>
+    {children}
+  </Focusable>
+);

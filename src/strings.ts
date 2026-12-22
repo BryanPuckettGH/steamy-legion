@@ -1,6 +1,6 @@
 // Every word the user can see lives in this file, so another language only needs
 // another copy of it.
-import type { Diagnosis, Fan, Num, Source, State } from "./api";
+import type { Diagnosis, Fan, Num, Source, State, SwitchBy } from "./api";
 
 const n = (v: Num | undefined) => (v == null ? "?" : v.toLocaleString("en-US"));
 
@@ -27,9 +27,6 @@ const STAGES: Record<string, string> = {
   mode_performance: "Performance mode",
 };
 
-const SOURCE_NAMES: Record<Source, string> = { battery: "On battery", charger: "Plugged in" };
-const otherSource = (s: Source): Source => (s === "battery" ? "charger" : "battery");
-
 export const T = {
   name: "Steamy Legion",
   loading: "Reading your Legion Go…",
@@ -47,14 +44,54 @@ export const T = {
   source: {
     title: "Choices for",
     order: ["battery", "charger"] as Source[],
-    names: SOURCE_NAMES,
     inUse: "In use now",
-    about: ({ in_use, shown, follows, split }: State["source"]) =>
-      follows ? `The same as ${SOURCE_NAMES[otherSource(shown)]} until you change something below.`
-      : shown !== in_use ? `Not in use yet. It starts by itself when you ${in_use === "battery" ? "plug in" : "unplug"} the charger.`
-      : split ? `It switches by itself when you ${in_use === "battery" ? "plug in" : "unplug"} the charger.`
-      : `Used all the time. Tap ${SOURCE_NAMES[otherSource(shown)]} if you want something else there.`,
+    by: { same: "Always the same", charger: "Follows the charger", level: "Follows the battery level" },
+    change: "Change",
+    saving: {
+      text: "The battery is almost empty. Everything is on low, so you can save your game.",
+      detail: "Plug in the charger and your own choices come back by themselves.",
+    },
+    stopSaving: "Go back to my own choices now",
+    stopped: "Your own choices are back, although the battery is almost empty. Save your game soon.",
   },
+
+  switching: {
+    title: "When should it switch?",
+    list: [
+      ["same", "Always the same", "One set of choices, plugged in or not."],
+      ["charger", "With the charger", "One set on battery, another one plugged in."],
+      ["level", "With the battery level", "One set for a full battery, another one when it runs low."],
+    ] as [SwitchBy, string, string][],
+    at: (v: number) => `Switches at ${v}%`,
+    levelNote: (now: Num) => `Plugged in counts as a full battery.${now == null ? "" : ` It is at ${now}% now.`}`,
+    emptyTitle: "When the battery is almost empty",
+    save: "Help me save my game",
+    saveHelp: "Puts everything on low: 8 W and a quiet fan, whatever you picked. You get a message when it starts.",
+    saveAt: (v: number) => `Starts at ${v}%`,
+    extras: "To win a few more minutes, it can also:",
+    extra: {
+      save_dim: ["Dim the screen", "Darker, but you can still read it."],
+      save_wifi: ["Turn off Wi-Fi", "Stops online games, downloads and cloud saves."],
+      save_bluetooth: ["Turn off Bluetooth", "Only if no headphones or controllers use it."],
+    } as Record<string, [string, string]>,
+    back: "All of it goes back by itself when you plug in the charger.",
+    bluetoothUsed: "Bluetooth stays on for now, because something is connected with it.",
+    failed: "That could not be saved. Try again.",
+  },
+
+  about: {
+    title: "About this app",
+    version: (v: string) => `Version ${v}`,
+    what: "Fan and power for the Lenovo Legion Go, in plain words.",
+    points: [
+      ["A fan you can trust", "It measures the real fan speed and tells you when the fan does not listen."],
+      ["The right power for the game", "One tap sets the watts, the fan and the light. It can switch by itself with the charger or the battery."],
+      ["Help when it matters", "It finds out why a fan is loud, and helps you save your game when the battery is almost empty."],
+    ] as [string, string][],
+    thanks: "Free and open source, BSD 3-Clause license. Built on ideas and code from Legion of Fans by marcodifatta and SimpleDeckyTDP by Aarron Lee. Not made by Lenovo or Valve.",
+  },
+  done: "Done",
+  close: "Close",
 
   control: {
     title: "How do you want to control it?",
@@ -161,12 +198,12 @@ export const T = {
     intro: "Nothing here is needed for normal use.",
     pickSeparately: "Graphics and processor run on automatic. To change them, pick Separately at the top first.",
     changed: "Changed",
-    groups: { games: "Games", gpu: "Graphics", cpu: "Processor", source: "On battery and plugged in", heat: "Heat", fan: "Fan override", info: "Technical details" },
+    groups: { games: "Games", gpu: "Graphics", cpu: "Processor", source: "Two sets of choices", heat: "Heat", fan: "Fan override", info: "Technical details" },
     perGame: "Remember choices per game",
     perGameHelp: "What you change while a game runs is saved for that game",
     resetGame: (g: string) => `Forget my choices for ${g}`,
-    follow: (s: Source) => `Use the same as ${SOURCE_NAMES[otherSource(s)]}`,
-    followHelp: (s: Source) => `Forgets the choices you made for ${SOURCE_NAMES[s]}`,
+    follow: (other: string) => `Use the same as "${other}"`,
+    followHelp: (shown: string) => `Forgets what you picked for "${shown}"`,
     gpuMin: (v: number) => `Never slower than ${v} MHz`,
     gpuMax: (v: number) => `Never faster than ${v} MHz`,
     smt: "Use all 16 threads",
@@ -286,6 +323,8 @@ export const T = {
   },
 
   toast: {
+    savingTitle: (percent: number) => `Battery at ${percent}%: save your game`,
+    saving: "Everything is on low to give you more time. Plug in the charger to go back.",
     hot: (t: number) => `Your Legion Go has been at ${Math.round(t)}°C for 10 seconds. Try a choice with fewer watts.`,
     diagnosis: "The diagnosis is finished and a report is saved. Open Steamy Legion to read it.",
     stopped: (t: number) => `The fan is standing still at ${Math.round(t)}°C. Close the game and let it cool down.`,
@@ -293,6 +332,24 @@ export const T = {
     gaveUp: "The firmware has the fan again. Open Steamy Legion to see why.",
   },
 };
+
+/** What the two sets of choices are called depends on what switches between them. */
+export function sourceName({ source, settings }: State, id: Source): string {
+  if (source.by === "level") return id === "battery" ? `${settings.switch_level}% or less` : `Over ${settings.switch_level}%`;
+  return id === "battery" ? "On battery" : "Plugged in";
+}
+
+export function sourceAbout(state: State): string {
+  const { by, in_use, shown, follows, split } = state.source;
+  if (by === "same") return "One set of choices for everything.";
+  const other = sourceName(state, shown === "battery" ? "charger" : "battery");
+  if (follows) return `The same as "${other}" until you change something below.`;
+  const plug = in_use === "battery" ? "plug in" : "unplug";
+  const level = state.settings.switch_level;
+  const when = by === "charger" ? `when you ${plug} the charger` : in_use === "battery" ? `over ${level}%, or when you plug in the charger` : `at ${level}%`;
+  if (shown !== in_use) return `Not in use now. It starts by itself ${when}.`;
+  return split ? `It switches by itself ${when}.` : `Used all the time. Tap "${other}" if you want something else there.`;
+}
 
 /** Some firmware is reported to follow a custom fan table only in Custom mode. */
 const modeHint = (mode: string | null) =>

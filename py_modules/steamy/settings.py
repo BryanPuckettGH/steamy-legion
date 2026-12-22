@@ -4,7 +4,7 @@ import copy
 import json
 import os
 
-from .choices import EMPTY, FAN_CHOICES, POWER_OWNERS, SOURCES
+from .choices import EMPTY, FAN_CHOICES, POWER_OWNERS, SOURCES, SWITCHES
 from .fan import CUSTOM, sanitize_steps
 from .power import POWER, fan_for
 
@@ -19,12 +19,20 @@ DEFAULTS = {
     "heat_cap_minutes": 5,
     "alert_enabled": True,
     "alert_temp": 88,
-    # Choices per power source. None: nothing was ever changed there, so it follows
-    # the other one.
-    "sets": {source: None for source in SOURCES},
+    "switch_by": "charger",     # one of SWITCHES
+    "switch_level": 50,
+    "save_game": False,         # the lowest of everything when the battery is almost empty
+    "save_game_level": 10,
+    "save_dim": False,
+    "save_wifi": False,
+    "save_bluetooth": False,
+    # Choices per situation. None: nothing was ever changed there, so "battery" and
+    # "charger" follow each other.
+    "sets": {source: None for source in SOURCES + ("always",)},
 }
 BOOLS = {k for k, v in DEFAULTS.items() if isinstance(v, bool)}
-RANGES = {"heat_cap_temp": (75, 90), "heat_cap_minutes": (3, 15), "alert_temp": (70, 95)}
+RANGES = {"heat_cap_temp": (75, 90), "heat_cap_minutes": (3, 15), "alert_temp": (70, 95),
+          "switch_level": (20, 80), "save_game_level": (5, 20)}
 SET_NAMES = tuple(k for k in EMPTY if k not in ("preset", "steps", "power", "profiles"))
 PROFILE_KEYS = ("tdp", "gpuMode", "minGpuFrequency", "maxGpuFrequency", "cpuMode",
                 "smt", "cpuBoost", "powerGovernor", "epp")
@@ -105,9 +113,11 @@ def clean(raw):
     for k, (lo, hi) in RANGES.items():
         if isinstance(raw.get(k), (int, float)):
             s[k] = max(lo, min(hi, int(raw[k])))
+    if raw.get("switch_by") in SWITCHES:
+        s["switch_by"] = raw["switch_by"]
     sets = raw.get("sets")
     if isinstance(sets, dict):
-        sets = {k: _clean_set(sets[k]) for k in SOURCES if isinstance(sets.get(k), dict)}
+        sets = {k: _clean_set(sets[k]) for k in s["sets"] if isinstance(sets.get(k), dict)}
     else:
         sets = _split(raw)
     s["sets"].update(sets)

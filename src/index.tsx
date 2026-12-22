@@ -1,14 +1,30 @@
-import { ButtonItem, DropdownItem, Focusable, Navigation, PanelSection, Router, staticClasses } from "@decky/ui";
+import { ButtonItem, DropdownItem, Focusable, PanelSection, Router, staticClasses } from "@decky/ui";
 import { addEventListener, definePlugin, removeEventListener, toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FaBatteryThreeQuarters, FaChartArea, FaCheck, FaFan, FaPlug, FaSlidersH, FaStethoscope } from "react-icons/fa";
+import {
+  FaBatteryFull,
+  FaBatteryQuarter,
+  FaBatteryThreeQuarters,
+  FaChartArea,
+  FaCheck,
+  FaChevronRight,
+  FaExchangeAlt,
+  FaFan,
+  FaLifeRing,
+  FaPlug,
+  FaSlidersH,
+  FaStethoscope,
+} from "react-icons/fa";
 import { version as BUILT } from "../package.json";
+import { openAbout, openWeb } from "./about";
 import { api, type HistoryPoint, type Source, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
 import { openCurve } from "./curve";
+import { SteamyLogo } from "./logo";
 import { AdvancedPower, engineChanged, HeatGroup } from "./power";
-import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
+import { diagnosisLines, diagnosisVerdict, fanVerdict, sourceAbout, sourceName, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
+import { openSwitch } from "./switch";
 import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdate } from "./update";
 import { FanIcon, Group, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
 
@@ -16,27 +32,57 @@ const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round
 const watts = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)} W`);
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-/** Before anything else: which of the two sets of choices is shown and changed below. */
-function SourceChoice({ state, show }: { state: State; show: (source: Source) => void }) {
+/** Before anything else: which choices are shown and changed below, and what switches between them. */
+function SourceChoice({ state, show, act }: { state: State; show: (source: Source) => void; act: Act }) {
   const S = T.source;
-  const { in_use, shown } = state.source;
-  const icons = { battery: <FaBatteryThreeQuarters />, charger: <FaPlug /> };
+  const { in_use, shown, by } = state.source;
+  const { saving } = state;
+  const icons = by === "level" ? [<FaBatteryQuarter />, <FaBatteryFull />] : [<FaBatteryThreeQuarters />, <FaPlug />];
+  const change = () => openSwitch(state, () => void act(Promise.resolve()));
   return (
-    <Row>
-      <div className="sl-metric-label" style={{ paddingTop: 8 }}>{S.title}</div>
-      <Focusable className="sl-tabs sl-two" flow-children="horizontal">
-        {S.order.map((id) => (
-          <Focusable key={id} className={`sl-tab${shown === id ? " on" : ""}`} onActivate={() => show(id)} onClick={() => show(id)}>
-            <span className="sl-tab-name">
-              {icons[id]} {S.names[id]}
-            </span>
-            <small>{id === in_use ? S.inUse : "\u00a0"}</small>
+    <>
+      {saving.on && (
+        <Row>
+          <div style={{ marginTop: 10 }}>
+            <VerdictBox v={{ tone: "wait", ...S.saving }} />
+          </div>
+          <ButtonItem layout="below" onClick={() => act(api.stopSaving())}>
+            {S.stopSaving}
+          </ButtonItem>
+        </Row>
+      )}
+      {saving.stopped && <Note>{S.stopped}</Note>}
+      <Row>
+        <div className="sl-metric-label" style={{ paddingTop: 8 }}>{S.title}</div>
+        {by !== "same" && (
+          <Focusable className="sl-tabs sl-two" flow-children="horizontal">
+            {S.order.map((id, i) => (
+              <Focusable key={id} className={`sl-tab${shown === id ? " on" : ""}`} onActivate={() => show(id)} onClick={() => show(id)}>
+                <span className="sl-tab-name">
+                  {icons[i]} {sourceName(state, id)}
+                </span>
+                <small>{id === in_use && !saving.on ? S.inUse : "\u00a0"}</small>
+              </Focusable>
+            ))}
           </Focusable>
-        ))}
-      </Focusable>
-      <div className="sl-note">{S.about(state.source)}</div>
-      <div className="sl-line" />
-    </Row>
+        )}
+        <div className="sl-note" style={{ margin: "6px 0" }}>{sourceAbout(state)}</div>
+        <Focusable className="sl-sec-head" onActivate={change} onClick={change}>
+          <span className="sl-sec-title" style={{ fontSize: 13 }}>
+            <span style={{ color: ACCENT, display: "inline-flex" }}>
+              <FaExchangeAlt />
+            </span>
+            {S.by[by]}
+          </span>
+          <span className="sl-sec-hint">
+            {state.settings.save_game && <FaLifeRing />}
+            {S.change}
+            <FaChevronRight size={11} />
+          </span>
+        </Focusable>
+        <div className="sl-line" />
+      </Row>
+    </>
   );
 }
 
@@ -177,8 +223,8 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
       {source.split && (
         <Group title={A.groups.source}>
           <Row>
-            <ButtonItem layout="below" description={A.followHelp(source.shown)} onClick={() => act(api.followOther(source.shown))}>
-              {A.follow(source.shown)}
+            <ButtonItem layout="below" description={A.followHelp(sourceName(state, source.shown))} onClick={() => act(api.followOther(source.shown))}>
+              {A.follow(sourceName(state, source.shown === "battery" ? "charger" : "battery"))}
             </ButtonItem>
           </Row>
         </Group>
@@ -332,11 +378,6 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
   );
 }
 
-const openGitHub = () => {
-  Navigation.CloseSideMenus?.();
-  Navigation.NavigateToExternalWeb(`https://${T.credit.link}`);
-};
-
 function Content() {
   const [state, setState] = useState<State | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
@@ -383,6 +424,8 @@ function Content() {
   }
   const { sensors: x, settings: s, stats: st, fan } = state;
   const M = T.metrics;
+  const about = () => openAbout(state.version);
+  const visit = () => openWeb(T.credit.link);
   return (
     <div className="sl">
       <Styles />
@@ -427,7 +470,7 @@ function Content() {
             </ButtonItem>
           </Row>
         )}
-        <SourceChoice state={state} show={show} />
+        <SourceChoice state={state} show={show} act={act} />
         {/* The key: a slider that still has to save does so before the other choices are shown. */}
         <MainChoice key={state.source.shown} state={state} act={act} />
         {fan.gave_up && state.source.live && s.fan_enabled && (
@@ -480,11 +523,20 @@ function Content() {
           <AdvancedSection key={state.source.shown} state={state} act={act} />
         </Section>
         {!update.available && update.ui}
-        <Note>
-          {T.name} {state.version}
-        </Note>
         <Row>
-          <Focusable className="sl-credit" onActivate={openGitHub} onClick={openGitHub}>
+          <Focusable className="sl-sec-head sl-sec" onActivate={about} onClick={about}>
+            <span className="sl-sec-title">
+              <SteamyLogo size={24} />
+              {T.about.title}
+            </span>
+            <span className="sl-sec-hint">
+              {state.version}
+              <FaChevronRight size={11} />
+            </span>
+          </Focusable>
+        </Row>
+        <Row>
+          <Focusable className="sl-credit" onActivate={visit} onClick={visit}>
             {T.credit.by}
             <small>{T.credit.link}</small>
           </Focusable>
@@ -516,6 +568,9 @@ export default definePlugin(() => {
   });
   const onFollowed = addEventListener<[choice: string]>("mode_followed", (c) => {
     toaster.toast({ title: T.name, body: T.modes.followed(T.modes.names[c] ?? c), icon });
+  });
+  const onSaving = addEventListener<[percent: number]>("saving_started", (percent) => {
+    toaster.toast({ title: T.toast.savingTitle(percent), body: T.toast.saving, icon, duration: 10000 });
   });
   const onGaveUp = addEventListener<[reason: string]>("fan_gave_up", () => {
     toaster.toast({ title: T.toast.gaveUpTitle, body: T.toast.gaveUp, icon });
@@ -571,6 +626,7 @@ export default definePlugin(() => {
       removeEventListener("fan_gave_up", onGaveUp);
       removeEventListener("diagnosis_done", onDiagnosis);
       removeEventListener("mode_followed", onFollowed);
+      removeEventListener("saving_started", onSaving);
       removeEventListener("fan_stopped_hot", onStopped);
       clearInterval(gameTimer);
       stopReplacing();
