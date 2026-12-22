@@ -26,7 +26,7 @@ curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-legion/main/ins
 
 ## Updates
 
-Open Steamy Legion. When there is a new version, an **Update** button is at the top: press it and confirm. Settings are kept. Without one, **Check for updates** is at the bottom.
+Open Steamy Legion. When there is a new version, an **Update** button is at the top: press it and confirm. Settings are kept. The new screens open by themselves; if they cannot, the panel says so and offers a **Restart Steam** button. Without one, **Check for updates** is at the bottom.
 
 The panel asks GitHub for the newest version number when you open it, at most every 6 hours. Nothing about you or the device is sent. The download is checked before the old version is removed.
 

@@ -476,13 +476,15 @@ class Plugin:
                 "ago": round(time.monotonic() - self.mode_change["at"])},
             "chip_states": {k: v["when"] for k, v in self.states.data.items()},
             "fan": {**self.fan.view(), "choice": self._fan_choice(), "guard_temp": GUARD_C,
-                    "step_temps": STEP_TEMPS, "presets": PRESETS},
+                    "step_temps": STEP_TEMPS, "presets": PRESETS,
+                    "modes": {}},   # only for the page of version 1.6.0, see gpu_modes
             "power": {
                 "status": self.power_status, "ready": self.power.ready(),
                 "key": key, "profile": prof, "has_game_profile": game in self.settings["profiles"],
                 "rails": self.power.rails(), "tdp_range": self.power.tdp_range(),
                 "full": self.power.rail_targets(self.power.tdp_range()[1]),
                 "gpu_range": self.power.gpu_range(),
+                "gpu_modes": GPU_MODES,   # right after an update the page of 1.6.0 may still be open, and needs it
                 "cpu": self.power.cpu_options(), "cap": self.heat.cap,
                 "charge_supported": self.power.charge_type() is not None,
                 "charge_type": self.power.charge_type(),

@@ -225,7 +225,11 @@ export const T = {
     install: (v: string) => `Update to ${v}`,
     busy: "Working on it…",
     none: "You have the newest version.",
-    reopen: (v: string) => `Updated to ${v}, but this is still the old page. Press B to go back, then open Steamy Legion again.`,
+    done: (v: string) => `Updated to ${v}`,
+    reopen: (v: string) => `Version ${v} is installed. Restart Steam once to finish the update.`,
+    broken: "This page could not be shown. Restarting Steam usually fixes it. The fan keeps running as set.",
+    restart: "Restart Steam",
+    restartHelp: "Save and close your game first. It takes about half a minute.",
     failed: "The update did not start. Nothing was changed. You can still install the zip from GitHub.",
     errors: {
       offline: "GitHub could not be reached. Check the Wi-Fi and try again.",

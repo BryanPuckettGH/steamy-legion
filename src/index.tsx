@@ -2,12 +2,13 @@ import { ButtonItem, DropdownItem, Focusable, PanelSection, Router, staticClasse
 import { addEventListener, definePlugin, removeEventListener, toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaCheck, FaFan, FaSlidersH, FaStethoscope } from "react-icons/fa";
+import { version as BUILT } from "../package.json";
 import { api, type HistoryPoint, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
 import { AdvancedPower, PowerSection } from "./power";
 import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
-import { isOldPage, replaceOldPage, useUpdate } from "./update";
+import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdate } from "./update";
 import { FanIcon, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
 
 const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v)}°`);
@@ -313,7 +314,7 @@ function Content() {
       <div className="sl">
         <Styles />
         <PanelSection>
-          <Note warn={!!state}>{state ? T.update.reopen(state.version) : T.loading}</Note>
+          {state ? <RestartPage text={T.update.reopen(state.version)} /> : <Note>{T.loading}</Note>}
         </PanelSection>
       </div>
     );
@@ -460,7 +461,10 @@ export default definePlugin(() => {
     );
   }, 2000);
 
-  const stopReplacing = replaceOldPage();
+  const updated = justUpdated();
+  const stopReplacing = replaceOldPage((replaced) => {
+    if (updated || replaced) toaster.toast({ title: T.name, body: T.update.done(BUILT), icon });
+  });
 
   const hooks: { unregister: () => void }[] = [];
   try {
@@ -481,7 +485,11 @@ export default definePlugin(() => {
         {T.name}
       </div>
     ),
-    content: <Content />,
+    content: (
+      <SafePage>
+        <Content />
+      </SafePage>
+    ),
     icon,
     onDismount() {
       removeEventListener("temp_alert", onHot);

@@ -1,5 +1,5 @@
-import { ButtonItem } from "@decky/ui";
-import { useEffect, useState } from "react";
+import { ButtonItem, PanelSection } from "@decky/ui";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { api, type UpdateCheck } from "./api";
 import { T } from "./strings";
 import { version as BUILT } from "../package.json";
@@ -24,25 +24,86 @@ type Loaded = { name: string };
 type DeckyState = {
   publicState: () => { activePlugin: Loaded | null; plugins: Loaded[] };
   setActivePlugin: (name: string) => void;
+  closeActivePlugin: () => void;
 };
 
-/** Decky keeps showing the old page after an update, until you leave it. The new
- * version calls this when it loads: if the old page is open, it takes its place. */
-export function replaceOldPage(tries = 20) {
+/** Decky keeps showing the old page after an update, even when the menu is closed and
+ * opened again. The new version calls this when it loads: if the old page is open, it is
+ * closed first, which also clears an error it may show, and the new one is opened. */
+export function replaceOldPage(done: (replaced: boolean) => void, tries = 20) {
+  let again: ReturnType<typeof setTimeout> | undefined;
   const timer = setInterval(() => {
+    let replaced = false;
     try {
       const state = (window as unknown as { DeckyPluginLoader?: { deckyState?: DeckyState } }).DeckyPluginLoader?.deckyState;
       const { activePlugin, plugins } = state?.publicState() ?? { activePlugin: null, plugins: [] };
       const mine = plugins.find((p) => p.name === T.name);
       const old = activePlugin?.name === T.name;
-      if (old && mine && mine !== activePlugin) state?.setActivePlugin(T.name);
-      else if (old && --tries > 0) return;   // not in Decky's list yet
+      if (state && old && mine && mine !== activePlugin) {
+        state.closeActivePlugin();
+        replaced = true;
+        again = setTimeout(() => state.setActivePlugin(T.name), 200);
+      } else if (old && --tries > 0) return;   // the new page is not in Decky's list yet
     } catch (e) {
       console.warn("Steamy Legion: could not replace the old page", e);
     }
     clearInterval(timer);
+    done(replaced);
   }, 500);
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    clearTimeout(again);
+  };
+}
+
+/** True once after each update, on the first start of the new version. */
+export function justUpdated(): boolean {
+  const key = "steamy-legion-version";
+  try {
+    const before = localStorage.getItem(key);
+    localStorage.setItem(key, BUILT);
+    return before !== null && before !== BUILT;
+  } catch {
+    return false;
+  }
+}
+
+function restartSteam() {
+  type User = { StartRestart?: (force: boolean) => void };
+  (window as unknown as { SteamClient?: { User?: User } }).SteamClient?.User?.StartRestart?.(false);
+}
+
+/** Instead of the panel, when only a restart helps. */
+export const RestartPage = ({ text }: { text: string }) => (
+  <>
+    <Note warn>{text}</Note>
+    <Row>
+      <ButtonItem layout="below" description={T.update.restartHelp} onClick={restartSteam}>
+        {T.update.restart}
+      </ButtonItem>
+    </Row>
+  </>
+);
+
+/** Keeps a mistake in our own screens away from Decky's error page, whose buttons
+ * include removing the plugin. */
+export class SafePage extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError() {
+    return { broken: true };
+  }
+  componentDidCatch(e: unknown) {
+    console.error("Steamy Legion: the page could not be shown", e);
+  }
+  render() {
+    return this.state.broken ? (
+      <PanelSection>
+        <RestartPage text={T.update.broken} />
+      </PanelSection>
+    ) : (
+      this.props.children
+    );
+  }
 }
 
 /** The backend is newer than these screens: the page above was not replaced. */

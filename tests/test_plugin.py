@@ -607,3 +607,12 @@ def test_controller_shortcut_side(world):
         await w.run(3)
         assert (await p.get_state())["legion_button"] == "right"
     asyncio.run(go())
+
+
+def test_the_page_of_the_version_before_does_not_crash(world):
+    """Right after an update Decky can still show the old page, on the new backend."""
+    async def go():
+        p = await world().start()
+        state = await p.get_state()
+        assert "BATTERY" in state["power"]["gpu_modes"] and state["fan"]["modes"] == {}
+    asyncio.run(go())
