@@ -1,14 +1,11 @@
 import { DropdownItem } from "@decky/ui";
-import { useState } from "react";
 import { api, type Profile, type Settings, type State } from "./api";
 import { T } from "./strings";
-import { goTo, Group, Note, Row, Slide, Toggle, type Act } from "./ui";
+import { Group, Note, Row, Slide, Toggle, type Act } from "./ui";
 
 const P = T.power;
 const A = T.advanced;
 type Props = { state: State; act: Act };
-
-const MORE = "more";
 
 const options = (labels: Record<string, string>, values = Object.keys(labels)) =>
   values.map((v) => ({ data: v, label: labels[v] ?? v }));
@@ -23,53 +20,7 @@ export function engineChanged(state: State) {
   return gpu !== "BALANCE" || cpu !== "auto";
 }
 
-export function EngineSection({ state, act }: Props) {
-  const { power } = state;
-  const { gpu, cpu } = engine(state);
-  const [asked, setAsked] = useState(0);
-  const pick = (part: "gpu" | "cpu", value: string) => {
-    if (value !== MORE) return void act(api.setEngine(part, value));
-    setAsked((n) => n + 1);   // the list goes back to the choice in use
-    goTo("advanced", part);
-  };
-  return (
-    <>
-      <Note>{P.intro}</Note>
-      <Row>
-        <DropdownItem
-          key={`gpu${asked}`}
-          label={P.gpu}
-          layout="below"
-          description={P.gpuHelp[gpu]}
-          rgOptions={options({ ...P.gpuModes, ...(gpu === "RANGE" && { RANGE: P.ownChoice }), [MORE]: P.more })}
-          selectedOption={gpu}
-          disabled={!state.supported}
-          onChange={(o) => pick("gpu", o.data)}
-        />
-      </Row>
-      <Row>
-        <DropdownItem
-          key={`cpu${asked}`}
-          label={P.cpu}
-          layout="below"
-          description={P.cpuHelp[cpu]}
-          rgOptions={options({ ...P.cpuModes, ...(cpu === "manual" && { manual: P.ownChoice }), [MORE]: P.more })}
-          selectedOption={cpu}
-          disabled={!state.supported}
-          onChange={(o) => pick("cpu", o.data)}
-        />
-      </Row>
-      <Row>
-        <div className="sl-card sl-kv">
-          <span>{P.real}</span>
-          <span>{["ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"].map((r) => power.rails[r] ?? "?").join(" / ")} W</span>
-        </div>
-      </Row>
-    </>
-  );
-}
-
-/** The technical half. Turning a group on starts from the values in force. */
+/** Graphics and processor. Own limits and options start from the values in force. */
 export function AdvancedPower({ state, act }: Props) {
   const { settings: s, power } = state;
   const p = power.profile;
@@ -77,10 +28,23 @@ export function AdvancedPower({ state, act }: Props) {
   const [lo, hi] = power.gpu_range;
   const { gpu, cpu } = engine(state);
   const off = !state.supported;
+  const low = state.game_mode === "indie" || (state.game_mode === "own" && p.tdp < 12);
+  const wasted = gpu === "MAX" && low;
   return (
     <>
-      <Group id="gpu" title={A.groups.gpu}>
-        <Toggle label={A.gpu} on={gpu === "RANGE"} disabled={off} set={(v) => act(api.setEngine("gpu", v ? "RANGE" : "BALANCE"))} />
+      <Group title={A.groups.gpu}>
+        <Note>{P.intro}</Note>
+        <Row>
+          <DropdownItem
+            label={P.gpu}
+            layout="below"
+            description={wasted ? P.gpuWasted : P.gpuHelp[gpu]}
+            rgOptions={options(P.gpuModes)}
+            selectedOption={gpu}
+            disabled={off}
+            onChange={(o) => act(api.setEngine("gpu", o.data))}
+          />
+        </Row>
         {gpu === "RANGE" && (
           <>
             <Slide label={A.gpuMin} value={p.minGpuFrequency} min={lo} max={hi} step={50} save={setP("minGpuFrequency")} />
@@ -88,8 +52,18 @@ export function AdvancedPower({ state, act }: Props) {
           </>
         )}
       </Group>
-      <Group id="cpu" title={A.groups.cpu}>
-        <Toggle label={A.cpu} on={cpu === "manual"} disabled={off} set={(v) => act(api.setEngine("cpu", v ? "manual" : "auto"))} />
+      <Group title={A.groups.cpu}>
+        <Row>
+          <DropdownItem
+            label={P.cpu}
+            layout="below"
+            description={P.cpuHelp[cpu]}
+            rgOptions={options(P.cpuModes)}
+            selectedOption={cpu}
+            disabled={off}
+            onChange={(o) => act(api.setEngine("cpu", o.data))}
+          />
+        </Row>
         {cpu === "manual" && (
           <>
             {power.cpu.smt_supported && <Toggle label={A.smt} help={A.smtHelp} on={p.smt} set={setP("smt")} />}
@@ -127,7 +101,7 @@ export function AdvancedPower({ state, act }: Props) {
           </>
         )}
       </Group>
-      <Group id="ac" title={A.groups.ac}>
+      <Group title={A.groups.ac}>
         <Toggle label={A.ac} help={A.acHelp} on={s.ac_profiles} set={(v) => act(api.setSetting("ac_profiles", v))} />
       </Group>
     </>
@@ -138,7 +112,7 @@ export function HeatGroup({ state, act }: Props) {
   const { settings: s } = state;
   const set = (name: keyof Settings) => (v: unknown) => act(api.setSetting(name, v));
   return (
-    <Group id="heat" title={A.groups.heat}>
+    <Group title={A.groups.heat}>
       <Toggle label={A.heatCap} help={A.heatCapHelp(s.heat_cap_minutes)} on={s.heat_cap_enabled} set={set("heat_cap_enabled")} />
       {s.heat_cap_enabled && (
         <>

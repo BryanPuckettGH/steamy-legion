@@ -52,7 +52,7 @@ export const T = {
   modes: {
     title: "What are you playing?",
     savedFor: (game: string) => `Saved for ${game}`,
-    names: { indie: "Indie games", middle: "Mid-size games", aaa: "AAA games", full: "Full power", own: "My own watts" } as Record<string, string>,
+    names: { indie: "Indie games", middle: "Mid-size games", aaa: "AAA games", full: "Full power", own: "Your own wattage" } as Record<string, string>,
     list: [
       ["indie", "#4c8dff", "Quiet fan, 8 W, longest battery"],
       ["middle", "#ffffff", "Balanced fan, 15 W"],
@@ -68,7 +68,7 @@ export const T = {
 
   fan: {
     speed: "Fan",
-    names: { quiet: "Quiet", balanced: "Balanced", loud: "Loud", custom: "My own curve", device: "Automatic" } as Record<string, string>,
+    names: { quiet: "Quiet", balanced: "Balanced", loud: "Loud", custom: "Choose your own speeds", device: "Automatic" } as Record<string, string>,
     about: {
       quiet: "Off while it is cool, and as quiet as it safely can be after that.",
       balanced: "Always a little air, faster in big games.",
@@ -76,35 +76,33 @@ export const T = {
       custom: "You decide how fast the fan runs at each temperature.",
       device: "The Legion Go decides, with the fan speeds built in by Lenovo.",
     } as Record<string, string>,
-    change: "Change my curve",
+    change: "Change your fan speeds",
     retry: "Try again",
   },
 
   curve: {
-    title: "My fan curve",
-    how: "Left is cool, right is hot. Drag a point up to make the fan faster at that temperature. With the controller: pick a temperature, then Y for faster or X for slower.",
+    title: "Your own fan speeds",
+    how: "Left is cool, right is hot. Drag a point up to make the fan faster at that temperature. With the controller, pick a temperature and press Y for faster or X for slower.",
     at: (t: number, v: number) => (v ? `At ${t}°C the fan runs at ${v}%` : `At ${t}°C the fan is off`),
     faster: "Faster",
     slower: "Slower",
     startFrom: "Start from",
     guard: (t: number) => `Safety: from ${t}°C the fan always runs at 100%.`,
     risky: (t: number) => `That is very little air at ${t}°C. The Legion Go may get hot and games may slow down.`,
-    failed: "The curve could not be saved. Try again.",
+    failed: "These speeds could not be saved. Try again.",
     save: "Save and use",
     cancel: "Cancel",
   },
 
   power: {
-    title: "Graphics and processor",
     choice: "Total power",
-    intro: "Total power is how many watts the whole Legion Go may use. These two decide how hard each chip works within it. Automatic is right for almost every game.",
-    custom: "Changed",
+    intro: "Graphics and processor share the total power you picked, and can never use more than that. Leave both on Automatic for almost every game.",
     choices: (full: Num | undefined): Record<string, string> => ({
       indie: "Low, 8 W",
       middle: "Medium, 15 W",
       aaa: "High, 20 W",
       full: `Full, ${n(full)} W`,
-      own: "My own watts",
+      own: "Choose your own wattage",
       steamos: "Automatic",
     }),
     about: (peak: Num | undefined): Record<string, string> => ({
@@ -116,7 +114,7 @@ export const T = {
       steamos: "SteamOS decides. You can change it in Steam's performance menu.",
     }),
     notReady: "The Lenovo power driver is not available, so the power cannot be set.",
-    failed: "The last power change did not stick. The watts shown below are what the device really uses.",
+    failed: "The last power change did not stick. The limit next to Power is what the device really uses.",
     default: "Default",
     defaultAc: "Default, plugged in",
     game: (g: string | null) => g ?? "this game",
@@ -124,40 +122,38 @@ export const T = {
     tdp: (w: number) => `${w} W`,
     savedFor: (g: string | null) => (g ? `Saved for ${g}` : "Saved as your default"),
     gpu: "Graphics",
-    gpuModes: { BALANCE: "Automatic", BATTERY: "Save battery", MAX: "Maximum" } as Record<string, string>,
+    gpuModes: { BALANCE: "Automatic", BATTERY: "Save battery", MAX: "Never slow down", RANGE: "Set speed limits" } as Record<string, string>,
     gpuHelp: {
       BALANCE: "Best for almost everything. Uses only what the game needs, and speeds up when it needs more.",
       BATTERY: "Always slow. Cooler and quieter, for very simple games.",
-      MAX: "Always at top speed, even when the game does not need it. Uses more battery.",
-      RANGE: "Uses your own limits, set under Advanced.",
+      MAX: "Does not rest between frames. Stays within your total power, but uses more battery.",
+      RANGE: "Picks its own speed between your limits.",
     } as Record<string, string>,
     cpu: "Processor",
-    cpuModes: { auto: "Automatic", battery: "Save battery", max: "Maximum" } as Record<string, string>,
+    cpuModes: { auto: "Automatic", battery: "Save battery", max: "Never slow down", manual: "Choose every option" } as Record<string, string>,
     cpuHelp: {
       auto: "Best for almost everything. Uses only what the game needs.",
       battery: "No extra bursts of speed. Cooler and quieter.",
-      max: "Always ready at top speed. Uses more battery.",
-      manual: "Uses your own options, set under Advanced.",
+      max: "Does not rest between tasks. Stays within your total power, but uses more battery.",
+      manual: "For people who know these settings.",
     } as Record<string, string>,
-    ownChoice: "My own (Advanced)",
-    more: "More options…",
+    gpuWasted: "With this little power it rarely helps, and can even make games slower. Automatic is better here.",
     capped: (w: number) => `Too hot for a while: held at ${w} W until it cools down.`,
   },
 
   advanced: {
     title: "Advanced",
     intro: "Nothing here is needed for normal use.",
-    pickSeparately: "Graphics and processor options show up here when you pick Separately at the top.",
+    pickSeparately: "Graphics and processor run on automatic. To change them, pick Separately at the top first.",
+    changed: "Changed",
     groups: { games: "Games", gpu: "Graphics", cpu: "Processor", ac: "Charger", heat: "Heat", fan: "Fan override", import: "Other tools", info: "Technical details" },
     perGame: "Remember choices per game",
     perGameHelp: "What you change while a game runs is saved for that game",
     resetGame: (g: string) => `Forget my choices for ${g}`,
     ac: "Separate choices when plugged in",
-    acHelp: "Your own watts, graphics and processor are saved separately for battery and charger",
-    gpu: "Set graphics speed limits",
+    acHelp: "Your own wattage, graphics and processor are saved separately for battery and charger",
     gpuMin: (v: number) => `Never slower than ${v} MHz`,
     gpuMax: (v: number) => `Never faster than ${v} MHz`,
-    cpu: "Set processor options",
     smt: "Use all 16 threads",
     smtHelp: "Off uses 8, which can save power in small games",
     boost: "Allow bursts of extra speed (boost)",
@@ -176,7 +172,7 @@ export const T = {
     smtSleep: "All threads on before sleep",
     smtSleepHelp: "Avoids trouble when waking up",
     heatCap: "Lower the watts when it stays hot",
-    heatCapHelp: (min: number) => `For Full power and your own watts. 3 W less after every ${min} minutes above the limit, never below 15 W.`,
+    heatCapHelp: (min: number) => `For Full power and your own wattage. 3 W less after every ${min} minutes above the limit, never below 15 W.`,
     heatCapTemp: (t: number) => `Limit: ${t}°C`,
     heatCapMinutes: (m: number) => `Every ${m} minutes`,
   },
@@ -228,7 +224,7 @@ export const T = {
       ["#4c8dff", "Blue: Quiet"],
       ["#ffffff", "White: Balanced"],
       ["#ff4d4d", "Red: Performance"],
-      ["#b06cff", "Purple: Custom, for Full power or your own watts"],
+      ["#b06cff", "Purple: Custom, for Full power or your own wattage"],
     ],
     modeNow: (m: string | null) => (m ? `${modeName(m)}${MODE_LIGHTS[m] ? ` (${MODE_LIGHTS[m]} light)` : ""}` : "–"),
     modeChanged: (was: string | null, byPlugin: boolean, ago: number) => {
@@ -289,7 +285,7 @@ export const T = {
 /** Some firmware is reported to follow a custom fan table only in Custom mode. */
 const modeHint = (mode: string | null) =>
   mode && mode !== "custom"
-    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, pick Separately at the top, set Total power to My own watts, then try again.`
+    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, pick Separately at the top, set Total power to Choose your own wattage, then try again.`
     : "";
 
 /** The one sentence at the top. It is green only when the measured RPM agrees. */

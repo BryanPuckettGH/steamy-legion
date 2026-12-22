@@ -1,12 +1,12 @@
 import { ButtonItem, DropdownItem, Focusable, PanelSection, Router, staticClasses } from "@decky/ui";
 import { addEventListener, definePlugin, removeEventListener, toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaCheck, FaFan, FaSlidersH, FaStethoscope } from "react-icons/fa";
+import { FaBatteryThreeQuarters, FaChartArea, FaCheck, FaFan, FaSlidersH, FaStethoscope } from "react-icons/fa";
 import { version as BUILT } from "../package.json";
 import { api, type HistoryPoint, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
 import { openCurve } from "./curve";
-import { AdvancedPower, engineChanged, EngineSection, HeatGroup } from "./power";
+import { AdvancedPower, engineChanged, HeatGroup } from "./power";
 import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
 import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdate } from "./update";
@@ -154,7 +154,7 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
     <>
       <Note>{A.intro}</Note>
       {control !== "off" && (
-        <Group id="games" title={A.groups.games}>
+        <Group title={A.groups.games}>
           <Toggle label={A.perGame} help={A.perGameHelp} on={s.per_game} set={(v) => act(api.setSetting("per_game", v))} />
           {state.power.has_game_profile && (
             <Row>
@@ -168,7 +168,7 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
       {control === "separate" ? <AdvancedPower state={state} act={act} /> : <Note>{A.pickSeparately}</Note>}
       {control !== "off" && <HeatGroup state={state} act={act} />}
       {state.full_speed != null && (
-        <Group id="fan" title={A.groups.fan}>
+        <Group title={A.groups.fan}>
           <Toggle label={H.override} help={H.overrideHelp} on={state.full_speed} set={(v) => act(api.setFullSpeed(v))} />
           <Toggle
             label={H.keepOff}
@@ -181,7 +181,7 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
         </Group>
       )}
       {state.import_sources.length > 0 && (
-        <Group id="import" title={A.groups.import}>
+        <Group title={A.groups.import}>
           {state.import_sources.map((src) => (
             <Row key={src}>
               <ButtonItem layout="below" description={H.importHelp} onClick={() => copy(src)}>
@@ -192,13 +192,15 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
           {note && <Note>{note}</Note>}
         </Group>
       )}
-      <Group id="info" title={A.groups.info}>
+      <Group title={A.groups.info}>
         <Row>
           <div className="sl-card sl-kv" style={{ marginTop: 8 }}>
             <span>{H.info.bios}</span>
             <span>{info.bios ?? "–"}</span>
             <span>{H.info.mode}</span>
             <span>{H.modeNow(state.mode)}</span>
+            <span>{T.power.real}</span>
+            <span>{["ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"].map((r) => state.power.rails[r] ?? "?").join(" / ")} W</span>
             <span>{H.info.lost}</span>
             <span>{fan.reasserts}</span>
           </div>
@@ -404,16 +406,6 @@ function Content() {
           </Row>
         )}
 
-        {state.control === "separate" && (
-          <Section
-            id="power"
-            icon={<FaBolt />}
-            title={T.power.title}
-            hint={engineChanged(state) ? T.power.custom : T.power.gpuModes.BALANCE}
-          >
-            <EngineSection state={state} act={act} />
-          </Section>
-        )}
         <Section id="battery" icon={<FaBatteryThreeQuarters />} title={T.battery.title} hint={x.battery_pct != null ? `${x.battery_pct}%` : undefined}>
           <BatterySection state={state} act={act} />
         </Section>
@@ -447,7 +439,12 @@ function Content() {
         <Section id="help" icon={<FaStethoscope />} title={T.help.title}>
           <HelpSection state={state} act={act} />
         </Section>
-        <Section id="advanced" icon={<FaSlidersH />} title={T.advanced.title}>
+        <Section
+          id="advanced"
+          icon={<FaSlidersH />}
+          title={T.advanced.title}
+          hint={state.control === "separate" && engineChanged(state) ? T.advanced.changed : undefined}
+        >
           <AdvancedSection state={state} act={act} />
         </Section>
         {!update.available && update.ui}

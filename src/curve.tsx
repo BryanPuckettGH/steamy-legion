@@ -1,5 +1,5 @@
-import { ConfirmModal, DialogButton, Focusable, showModal, SliderField } from "@decky/ui";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { ConfirmModal, Focusable, showModal } from "@decky/ui";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { api, type State } from "./api";
 import { HOT, tempColor } from "./charts";
 import { T } from "./strings";
@@ -120,6 +120,13 @@ function CurveEditor(props: {
   );
 }
 
+/** Drawn by us: Steam's own slider and buttons overlapped each other in this window. */
+const Press = ({ on, onPress, children }: { on?: boolean; onPress: () => void; children: ReactNode }) => (
+  <Focusable className={`sl-press${on ? " on" : ""}`} onActivate={onPress} onClick={onPress}>
+    {children}
+  </Focusable>
+);
+
 /** Steam hands `closeModal` to whatever is shown in a pop-up; `close` is ours, in case it does not. */
 function CurveModal({ first, closeModal, close, done }: { first: State; closeModal?: () => void; close: () => void; done: () => void }) {
   const { step_temps: temps, presets, choice } = first.fan;
@@ -162,6 +169,14 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
       <div className="sl">
         <Styles />
         <div className="sl-note">{C.how}</div>
+        <Focusable className="sl-buttons" flow-children="horizontal">
+          <span className="sl-note">{C.startFrom}</span>
+          {Object.keys(presets).map((k) => (
+            <Press key={k} on={steps.join() === presets[k].join()} onPress={() => setSteps([...presets[k]])}>
+              {T.fan.names[k] ?? k}
+            </Press>
+          ))}
+        </Focusable>
         <CurveEditor temps={temps} steps={steps} selected={selected} now={now} move={move} select={setSelected} />
         <Focusable className="sl-points" flow-children="horizontal">
           {temps.slice(0, last).map((t, i) => (
@@ -186,21 +201,10 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
             100%
           </div>
         </Focusable>
-        <SliderField
-          label={C.at(temps[selected], steps[selected])}
-          value={steps[selected]}
-          min={0}
-          max={100}
-          step={STEP}
-          onChange={(v) => move(selected, v)}
-        />
-        <Focusable className="sl-starts" flow-children="horizontal">
-          <span className="sl-note">{C.startFrom}</span>
-          {Object.keys(presets).map((k) => (
-            <DialogButton key={k} style={{ minWidth: 0, flex: 1, padding: "8px 4px" }} onClick={() => setSteps([...presets[k]])}>
-              {T.fan.names[k] ?? k}
-            </DialogButton>
-          ))}
+        <Focusable className="sl-buttons" flow-children="horizontal">
+          <Press onPress={() => move(selected, steps[selected] - STEP)}>− {C.slower}</Press>
+          <div className="sl-reading">{C.at(temps[selected], steps[selected])}</div>
+          <Press onPress={() => move(selected, steps[selected] + STEP)}>+ {C.faster}</Press>
         </Focusable>
         <div className="sl-note" style={{ marginTop: 8, color: failed || risky ? "#ffa64d" : undefined }}>
           {failed ? C.failed : risky ? C.risky(risky) : C.guard(temps[last])}
@@ -210,7 +214,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
   );
 }
 
-/** Your own curve if you drew one before, otherwise the speed you use now. */
+/** Your own speeds if you drew one before, otherwise the speed you use now. */
 function startCurve({ settings, fan }: State): number[] {
   const drawn = !Object.values(fan.presets).some((p) => p.join() === settings.steps.join());
   return [...(fan.choice === "custom" || drawn ? settings.steps : (fan.presets[fan.choice] ?? settings.steps))];

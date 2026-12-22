@@ -45,28 +45,15 @@ const openSections: Record<string, boolean> = (() => {
   }
 })();
 
-const openers: Record<string, () => void> = {};
-const places: Record<string, HTMLElement | null> = {};
-
-/** Opens a section and moves the view and the controller's focus to a group in it. */
-export function goTo(section: string, group: string) {
-  openers[section]?.();
-  setTimeout(() => {
-    const place = places[group];
-    place?.scrollIntoView({ block: "start", behavior: "smooth" });
-    place?.querySelector<HTMLElement>(".Focusable, button, [tabindex='0']")?.focus();
-  }, 150);
-}
-
 /** A titled part of a section. */
-export function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div ref={(el) => void (places[id] = el)}>
+    <>
       <Row>
         <div className="sl-group">{title}</div>
       </Row>
       {children}
-    </div>
+    </>
   );
 }
 
@@ -81,10 +68,6 @@ export function Section(props: { id: string; icon: ReactNode; title: string; hin
     }
     setOpen(!open);
   };
-  useEffect(() => {
-    openers[props.id] = () => setOpen(true);
-    return () => void delete openers[props.id];
-  }, [props.id]);
   return (
     <>
       <Row>

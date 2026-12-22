@@ -55,7 +55,11 @@ const CSS = `
 .sl-point.on { background: var(--accent-soft); border-color: var(--accent); }
 .sl-point.gpfocus { outline: 2px solid #fff; }
 .sl-point.locked { opacity: .55; }
-.sl-starts { display: flex; align-items: center; gap: 8px; }
+.sl-buttons { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+.sl-press { flex: 1; padding: 9px 6px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: 600; background: rgba(255,255,255,.1); }
+.sl-press.on { background: var(--accent); color: #0b1a24; }
+.sl-press.gpfocus, .sl-press:hover { outline: 2px solid #fff; }
+.sl-reading { flex: 2; text-align: center; font-size: 14px; font-weight: 600; }
 
 .sl-line { height: 1px; background: rgba(255,255,255,.22); margin: 16px 0 10px; }
 

@@ -57,7 +57,7 @@ It is always on and only reads. It writes down when the fan starts and stops roa
 
 - **Together:** pick the kind of game, and fan, power and light follow.
 - **Separately:** pick the fan (Quiet, Balanced, Loud) and the power (8, 15, 20 or 30 W, or your own watts) on their own, for example a quiet fan at 15 W, or full power on a dock with its own cooling. Either one can also be left to the device.
-  **My own curve** opens a window where you drag the fan speed for each temperature, or change it with the controller. 90°C stays at 100%.
+  **Choose your own speeds** opens a window where you drag the fan speed for each temperature, or change it with the controller. 90°C stays at 100%.
 - **Off:** Steamy Legion leaves the fan and the power alone.
 
 Only the settings that belong to the answer are shown. Picked while a game runs, a choice is remembered for that game.
@@ -73,7 +73,7 @@ Only the settings that belong to the answer are shown. Picked while a game runs,
 
 **Lenovo's own shortcut.** The firmware steps through its modes with Legion button + Y, and the panel follows. In the SteamOS controller mode the Linux driver documents that this moves to the **right** Legion button. The panel shows which side applies. Not yet confirmed on a real device.
 
-**Graphics and processor** can be changed under Separately, and stay automatic under Together. The power choice sets how many watts the whole device may use; these two decide how hard each chip works within it. Three choices each: Automatic (uses only what the game needs), Save battery and Maximum. **More options** in each list leads to Advanced: clock limits, threads, boost, governor and energy preference. The full speed override is there too.
+**Graphics and processor** run on automatic. Under Separately they can be changed in Advanced, from Save battery to clock limits, threads, boost, governor and energy preference. They share the total power and can never use more than that. The full speed override is in Advanced too.
 
 - **Proves it.** After every request it compares the real RPM with what it asked for, and says so either way.
 - **Tries, then stops.** If the fan ignores it: rewrite the table, then release and retake the fan twice. After that the firmware gets the fan back and you are told what to do next.
