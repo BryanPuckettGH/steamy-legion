@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.7.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: a \"Buy me a coffee\" code at the bottom and in \"About this app\". Scan it with a phone if you want to say thanks."
+    ]
+  },
+  {
     "version": "2.6.0",
     "date": "2026-12-22",
     "changes": [

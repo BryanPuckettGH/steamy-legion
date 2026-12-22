@@ -10,6 +10,8 @@ A [Decky Loader](https://decky.xyz/) plugin for the **original Lenovo Legion Go 
 
 > **Status:** on the first real Legion Go it found the cause of a roaring fan, Lenovo's full speed override stuck on, and brought it from 7,400 to about 1,500 RPM. By ear, it stayed calm after two full power offs and a sleep. See [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md).
 
+<a href="https://www.buymeacoffee.com/builtbyaveteran"><img src="docs/images/coffee-button.png" width="217" height="50" alt="Buy me a coffee"></a>
+
 ## Install
 
 You need Decky Loader. If Legion of Fans, SimpleDeckyTDP or Legion Center is on, turn it off in Decky first. LegionGoRemapper can stay. There is no need to unzip anything.
@@ -124,6 +126,14 @@ pnpm run package   # download/SteamyLegion.zip
 | `py_modules/steamy/update.py` | Finding and checking updates |
 | `src/strings.ts` | Every visible word, ready for translation |
 | `tests/fakes.py` | The simulated Legion Go |
+
+## Say thanks
+
+The app is free. If it helped you, you can buy me a coffee: press the button, or scan the code with a phone.
+
+<a href="https://www.buymeacoffee.com/builtbyaveteran"><img src="docs/images/coffee-button.png" width="217" height="50" alt="Buy me a coffee"></a>
+
+<a href="https://www.buymeacoffee.com/builtbyaveteran"><img src="docs/images/coffee-qr.png" width="200" alt="QR code for buymeacoffee.com/builtbyaveteran"></a>
 
 ## Credits
 

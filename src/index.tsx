@@ -18,6 +18,7 @@ import {
 } from "react-icons/fa";
 import { version as BUILT } from "../package.json";
 import { openAbout, openWeb, SisterCard } from "./about";
+import { CoffeeCard } from "./coffee";
 import { api, type HistoryPoint, type Source, type State } from "./api";
 import { openBackups } from "./backup";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
@@ -572,6 +573,9 @@ function Content() {
             {T.credit.by}
             <small>{T.credit.link}</small>
           </Focusable>
+        </Row>
+        <Row>
+          <CoffeeCard />
         </Row>
       </PanelSection>
     </div>

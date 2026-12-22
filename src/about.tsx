@@ -2,6 +2,7 @@ import { ConfirmModal, Focusable, Navigation, showModal } from "@decky/ui";
 import type { ReactNode } from "react";
 import { FaBolt, FaFan, FaGithub, FaLifeRing } from "react-icons/fa";
 import { GlowyLogo, SteamyLogo } from "./logo";
+import { CoffeeCard } from "./coffee";
 import { T } from "./strings";
 import { Styles } from "./styles";
 import { useSister } from "./update";
@@ -67,6 +68,7 @@ function AboutModal({ version, sister, closeModal, close }: { version: string; s
         </div>
         <div className="sl-metric-label">{A.sister}</div>
         <SisterCard installed={sister} before={leave} />
+        <CoffeeCard wide before={leave} />
         <Focusable className="sl-credit sl-credit-card" onActivate={visit} onClick={visit}>
           <FaGithub size={22} />
           <div>

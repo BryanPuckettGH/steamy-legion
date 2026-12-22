@@ -48,6 +48,11 @@ export const T = {
     notOpen: "It is still starting. Try again in a moment.",
   },
   credit: { by: "Created by Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-legion" },
+  coffee: {
+    title: "Buy me a coffee",
+    text: "This app is free. To say thanks, point your phone's camera at the code.",
+    link: "buymeacoffee.com/builtbyaveteran",
+  },
   metrics: { cpu: "Processor", gpu: "Graphics", fan: "Fan", power: "Power", board: "Board", ssd: "SSD", limit: "limit", asked: "asked" },
 
   source: {
