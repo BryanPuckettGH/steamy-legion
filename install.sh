@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Installs or updates Steamy Legion on the Legion Go (Desktop Mode, Konsole).
-#   bash install.sh                 downloads the latest release (repo must be public)
+#   bash install.sh                 downloads the latest zip (repo must be public)
 #   bash install.sh SteamyLegion.zip   uses a zip you already have
 set -euo pipefail
-URL="https://github.com/BryanPuckettGH/steamy-legion/releases/latest/download/SteamyLegion.zip"
+URL="https://github.com/BryanPuckettGH/steamy-legion/raw/main/download/SteamyLegion.zip"
 PLUGINS="$HOME/homebrew/plugins"
 [ "$EUID" -ne 0 ] || { echo "Run this without sudo. It asks for your password itself."; exit 1; }
 [ -d "$PLUGINS" ] || { echo "Decky Loader is not installed: $PLUGINS is missing."; exit 1; }

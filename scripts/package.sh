@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds out/SteamyLegion.zip, the file Decky installs.
+# Builds download/SteamyLegion.zip, the file Decky installs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 pnpm run build
@@ -9,4 +9,5 @@ cp dist/index.js "out/Steamy Legion/dist/"
 mkdir -p "out/Steamy Legion/py_modules/steamy"
 cp py_modules/steamy/*.py "out/Steamy Legion/py_modules/steamy/"
 (cd out && python3 -m zipfile -c SteamyLegion.zip "Steamy Legion")
-echo "out/SteamyLegion.zip"
+mkdir -p download && cp out/SteamyLegion.zip download/
+echo "download/SteamyLegion.zip"

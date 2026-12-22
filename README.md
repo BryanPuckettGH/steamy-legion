@@ -14,7 +14,7 @@ You need Decky Loader. Turn off Legion of Fans, SimpleDeckyTDP and Legion Center
 
 **From the zip**
 
-1. Download `SteamyLegion.zip` from [Releases](../../releases/latest) on the Legion Go.
+1. Download `SteamyLegion.zip` on the Legion Go: open [download/SteamyLegion.zip](download/SteamyLegion.zip) and press the download button. While this repository is private you have to be signed in to GitHub.
 2. In Game Mode open Decky, go to its settings, General, and turn on Developer mode.
 3. In the new Developer tab choose **Install Plugin from ZIP File** and pick the file.
 
@@ -63,10 +63,10 @@ It runs as root and writes to the fan controller through an unofficial route. Us
 pnpm install
 pnpm test          # needs python3 and pytest
 pnpm run typecheck
-pnpm run package   # out/SteamyLegion.zip
+pnpm run package   # download/SteamyLegion.zip
 ```
 
-Pushing a tag such as `v1.0.1` builds the zip and publishes a release. Keep the version in `package.json` in step.
+`download/SteamyLegion.zip` is built by hand with the last command and committed. Raise the version in `package.json` with each new one. The GitHub build only runs when started from the Actions tab.
 
 | File | Holds |
 |---|---|
