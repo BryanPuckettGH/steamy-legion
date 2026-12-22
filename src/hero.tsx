@@ -3,7 +3,7 @@ import { ButtonItem } from "@decky/ui";
 import { useRef, useState } from "react";
 import { api, type State } from "./api";
 import { tempColor } from "./charts";
-import { batteryFlow, fanMissing, headline, num, slowVerdict, stoppedVerdict } from "./say";
+import { batteryFlow, fanMissing, headline, me, num, slowVerdict, stoppedVerdict } from "./say";
 import { T } from "./strings";
 import { deg, FanIcon, Mini, Note, Row, VerdictBox, watts, type Act } from "./ui";
 
@@ -39,7 +39,7 @@ export function Hero({ state, act }: { state: State; act: Act }) {
     !(showsFan && seen.watts) && <Mini key={M.battery} label={M.battery} value={percent} sub={batteryFlow(x)} />,
     seen.watts && <Mini key={M.power} label={M.power} value={watts(x.apu_w)} sub={limited} />,
   ].filter(Boolean);
-  const first = tiles.length === 4 ? 2 : 3;
+  const first = tiles.length === 4 ? 2 : tiles.length === 3 && showsFan ? 1 : 3;      // the fan needs half a row
   const rows = [tiles.slice(0, first), tiles.slice(first)].filter((r) => r.length > 0);
   const [asked, setAsked] = useState(false);   // the fan program was started again just now
   const restart = () => {
@@ -53,7 +53,7 @@ export function Hero({ state, act }: { state: State; act: Act }) {
       <Row>
         <div className="sl-card sl-hero">
           {state.fan_stopped ? <VerdictBox v={stoppedVerdict(state)} /> : state.supported && !chipMissing && <VerdictBox v={headline(state)} />}
-          {state.stays_slow && !state.fan_stopped && <VerdictBox v={slowVerdict(state.stays_slow, state.handheld.name ?? undefined)} />}
+          {state.stays_slow && !state.fan_stopped && <VerdictBox v={slowVerdict(state.stays_slow, me(state))} />}
           {state.full_speed && <VerdictBox v={{ tone: "bad", text: T.help.overrideOn }} />}
           {rows.map((row, i) => (
             <div key={i} className="sl-tiles" style={{ gridTemplateColumns: `repeat(${row.length}, 1fr)` }}>

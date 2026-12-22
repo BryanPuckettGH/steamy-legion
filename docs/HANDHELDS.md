@@ -38,6 +38,7 @@ On a handheld that is not in these lists, Steamy Legion changes nothing at all. 
 - **Low battery.** At about 20% a Legion Go 2 or Legion Go S holds the watts itself. The app says so and waits.
 - **Steam Deck.** While games download with the screen off, SteamOS keeps the watts very low and the fan slow. Steamy Legion writes nothing then.
 - **Steam's own slider.** Leave the TDP limit in Steam's performance menu off while Steamy Legion sets the power. Two apps that set the same thing disagree.
+- **ROG Ally after sleep.** Owners report two faults: a fan at full speed although it is cool, and a handheld that stays at a few watts. The app tries to end both, and tells you when it cannot. Nothing of this is tried on a real one yet. With Off it does nothing.
 - **ROG Ally that stops charging at 80%.** SteamOS writes a 0 when Steam's charge limit is off, and an Ally takes that as about 80%. When the app sees it, a switch appears under Battery and alerts: Always charge to 100%.
 
 ## How a handheld gets a "Yes"

@@ -9,6 +9,7 @@ export const pt: Strings = {
   cancel: "Cancelar",
   close: "Fechar",
   thisOne: "console",
+  called: (name) => name,
   roughly: (w) => `cerca de ${w}`,
   chart: { now: "agora", collecting: "Juntando dados…", title: "Temperatura, últimos 5 minutos" },
   fanMissing: {
@@ -464,6 +465,8 @@ export const pt: Strings = {
     broken: "A ventoinha não gira. Abra o Steamy Legion para ver o que ajuda.",
     stopped: (t) => `A ventoinha está parada a ${t}°C. Feche o jogo e deixe esfriar.`,
     runsAgain: "A ventoinha voltou a girar.",
+    calmed: (from, to) => `Depois do repouso, a ventoinha ficou presa em ${from} RPM. Agora está a ${to} RPM.`,
+    notCalmed: (rpm) => `Desde que o console acordou, a ventoinha está a ${rpm} RPM, embora ele não esteja quente. Se continuar assim, reinicie.`,
     chargedOnce: "A bateria está cheia. A partir de agora a carga para de novo em cerca de 80%.",
     weakTitle: "O carregador é fraco demais",
     weak: "A bateria cai mesmo na tomada. Escolha menos watts ou use um carregador mais forte.",

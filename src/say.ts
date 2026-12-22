@@ -11,7 +11,7 @@ export const num = (v: Num | undefined) => (v == null ? "?" : v.toLocaleString(T
 export const exactly = (v: number) => `${v.toLocaleString(T.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}\u00a0W`;
 
 /** What the texts call this handheld. */
-export const me = (s: State) => s.handheld.name ?? T.thisOne;
+export const me = (s: State) => (s.handheld.name == null ? T.thisOne : T.called(s.handheld.name));
 /** The watts of a choice, or "" where only the maker knows them. */
 const watts = (s: State, id: Preset) => {
   const w = s.watts[id];

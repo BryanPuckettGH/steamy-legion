@@ -49,6 +49,7 @@ class Handheld:
     fan: str = None                    # "chip": 83E1 only. "curve": hwmon, followed by the device itself
     fan_hwmon: str = None
     fan_points: int = 0
+    roars: bool = False                # after sleep its fan can stay at full speed until it is told speeds
     low: int = 5                       # never fewer watts than this
     lights: bool = False               # the power light shows the mode
     cycles: bool = False               # a button steps through the modes, Custom last
@@ -87,7 +88,7 @@ def _asus(indie, middle, aaa, plugged, attributes="asus-armoury", **more):
 
 
 ASUS = {"profile": "asus-wmi", "fan": "curve", "fan_hwmon": "asus_custom_fan_curve", "fan_points": 8, "maker": "ASUS",
-        "charge_zero": True, "slow_cure": "plug"}
+        "charge_zero": True, "slow_cure": "plug", "roars": True}
 
 # Owners of the Claws report that the files take any watts, and that the device then keeps
 # its own. So only the maker's three modes, until somebody proves more.

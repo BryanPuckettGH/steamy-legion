@@ -32,7 +32,7 @@ const CSS = `
 .sl-tiles { display: grid; gap: 6px; }
 .sl-mini { background: rgba(255,255,255,0.035); border-radius: 8px; padding: 6px 7px; }
 .sl-mini-label { display: flex; align-items: center; gap: 5px; font-size: 10px; text-transform: uppercase; letter-spacing: .03em; color: ${TEXT_DIM}; }
-.sl-mini-value { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.sl-mini-value { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; }
 .sl-mini-sub { font-size: 10px; color: ${TEXT_FAINT}; }
 
 .sl-sec { margin-top: 8px; }

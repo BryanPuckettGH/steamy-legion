@@ -27,6 +27,11 @@ FAR_APART = 40          # percent between two requests that cannot sound the sam
 APART = 25
 STANDING_S = 20
 OTHER_S = 5             # between two looks at whether another tool drives the fans
+ROAR_RPM, ROAR_BELOW_C = 5500, 65       # no handheld needs that much while it is this cool
+ROAR_FROM_S, ROAR_TO_S = 5, 120         # after waking. The first seconds belong to SteamOS, which has a cure too
+ROAR_S = 3
+CALM_S, CALM_TRIES = 10, 2              # so long it must be calm until the maker gets the fan back
+CALM_WAIT_S, CALM_MOST_S = 20, 60       # still loud after the first, or not over after the second: that try failed
 ROUNDED = 3             # the Claw's driver keeps whole percents, rounded down when written and when read
 
 
@@ -51,6 +56,11 @@ class CurveFan:
         self._guard_hold = False
         self._paused_until = None
         self._other_at = -1e9         # when we last looked for another tool's speeds
+        self.calms = False            # may a roar after sleep be ended? See _calm
+        self.calming = None           # since when that is going on
+        self.calmed = None            # what became of it: (worked, rpm before, rpm now)
+        self._woke_at = self._roars_since = self._calm_since = None
+        self._calm_tries = self._roar_rpm = 0
         self._forget()
 
     def _forget(self):
@@ -211,6 +221,9 @@ class CurveFan:
         """This app changed the power mode, which switches the speeds off. Nobody fights."""
         self._again = True
 
+    def woke(self, now):
+        self._woke_at, self._calm_tries, self._roars_since = now, 0, None
+
     def suspend(self, now):
         """The speeds stay in the device: an Xbox Ally X wakes up with a roar without them."""
         self._paused_until = now + SUSPEND_PAUSE_S
@@ -224,12 +237,16 @@ class CurveFan:
     def tick(self, now, steps, temp, rpm):
         """`steps` are the speeds at STEP_TEMPS, or None when fan control is off."""
         if steps is None:
+            if self._calm(now, temp, rpm):
+                return
             self.release()
             self.status = "off"
             if now - self._other_at >= OTHER_S:
                 self._other_at = now
                 self._watch_other()
             return
+        if self.calming is not None:
+            self.calming, self._again = None, True      # own speeds end the roar as well
         if self._paused_until is not None:
             if now < self._paused_until:
                 self.status = "paused"
@@ -246,6 +263,65 @@ class CurveFan:
             return
         self.requested = 100 if guard else max(SLOWEST, interp(steps, temp))
         self._judge(now, rpm, guard)
+
+    # ------------------------------------------------------------ a roar after sleep
+    def _calm(self, now, temp, rpm):
+        """The fan of a ROG Xbox Ally X can wake up at full speed and stay there, although it
+        is cool. It listens again as soon as it is told speeds. So it is told the maker's own
+        ones, and the maker gets it back when it is calm. Found and measured by the maker of
+        Ally Fix (MIT). True while this is going on."""
+        roars, cool = rpm is not None and rpm > ROAR_RPM, temp is not None and temp < ROAR_BELOW_C
+        if self.calming is None:
+            awake = None if self._woke_at is None else now - self._woke_at
+            if not (self.calms and roars and cool and awake is not None and ROAR_FROM_S <= awake <= ROAR_TO_S
+                    and self._calm_tries < CALM_TRIES and not self.foreign_table):
+                self._roars_since = None
+                return False
+            self._roars_since = self._roars_since or now
+            if now - self._roars_since < ROAR_S or any(self._on()):     # on: just taken by another tool
+                return False
+            self._calm_tries += 1
+            self._roar_rpm = rpm
+            self.calming, self._roars_since, self._calm_since = now, None, None
+            self._take()
+            ok = self._send_makers()
+            self.event("fan_roars", rpm=rpm, temp=temp, attempt=self._calm_tries, ok=ok)
+            return ok or self._calm_over(False, rpm)
+        if not self.calms or not cool:
+            return self._calm_over(None, rpm)           # switched off here, or it has a reason to be loud
+        if (self._again or not all(self._on())) and not self._send_makers():     # a new mode ends them
+            return self._calm_over(False, rpm)
+        self._calm_since = None if roars or rpm is None else self._calm_since or now
+        if self._calm_since is not None and now - self._calm_since >= CALM_S:
+            return self._calm_over(True, rpm)
+        if now - self.calming >= (CALM_WAIT_S if roars else CALM_MOST_S):
+            return self._calm_over(False, rpm)
+        return True
+
+    def _calm_over(self, worked, rpm):
+        """False, so that the fan goes back to the maker now."""
+        self.calming = None
+        self.event("fan_roar_over", worked=worked, rpm=rpm)
+        if worked or worked is False and self._calm_tries >= CALM_TRIES:
+            self.calmed = (worked, self._roar_rpm, rpm)
+        return False
+
+    def _send_makers(self):
+        """The maker's own speeds for the mode that is on now, sent as if they were picked here."""
+        self._again, fans = False, self._fans()
+        for fan in fans:
+            self.s.write(f"{fan}_enable", 3)            # brings them into the files
+        for fan in fans:
+            curve = [[self.s.int(f"{fan}_auto_point{i}_{what}") for what in ("temp", "pwm")]
+                     for i in range(1, self.points + 1)]
+            if any(None in point for point in curve) or curve != sorted(curve):
+                return False
+            for i, (temp, speed) in enumerate(curve, 1):
+                self.s.write(f"{fan}_auto_point{i}_temp", temp)
+                self.s.write(f"{fan}_auto_point{i}_pwm", speed)
+        for fan in fans:
+            self.s.write(f"{fan}_enable", 1)
+        return bool(fans) and all(self._on())
 
     def _guard(self, now, temp):
         if temp is None or temp >= GUARD_C:

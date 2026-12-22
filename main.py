@@ -61,6 +61,7 @@ STIR_S = 15           # after a wake-up, see _stir
 FAN_CHOICES = {"control", "choice", "fan"}      # picking one of these says what the fan should do
 BUSY = 95             # percent. The graphics chip works, so it should not rest
 SLOW_W, SLOW_MHZ, SLOW_S = 8, 250, 45      # and at this few watts or this clock for so long, it is stuck
+ENOUGH_W = 8          # with fewer, a slow graphics chip says nothing
 DOWNLOADS_S = 10     # while SteamOS holds the watts for downloads, ask this often whether it is over
 REPEAT_S = (1, 3, 6)  # and Lenovo's puts its own watts in again a little later, while the files still show ours
 
@@ -380,7 +381,12 @@ class Plugin:
                     if self.fan.whole_curve and self._mode_writes != self.power.mode_writes:
                         self._mode_writes = self.power.mode_writes
                         self.fan.mode_written()
+                    if self.fan.whole_curve:
+                        self.fan.calms = self.hand.roars and self.now.control() != "off"
                     self.fan.tick(now, self._want(now, temp, s["apu_w"]), temp, self.rpm)
+                    if self.fan.whole_curve and self.fan.calmed:
+                        (worked, before, rpm), self.fan.calmed = self.fan.calmed, None
+                        await decky.emit("fan_calmed", worked, before, rpm)
                     if self.fan.whole_curve and driving and not self.fan.driving:
                         self._force = True      # giving the fan back also resets the watts there
                     if self.fan.gave_up == "mismatch" and not gave_up and self._use_custom_instead(now):
@@ -669,7 +675,9 @@ class Plugin:
             allowed = self._limit() or self.power.mode_watts(self._mode, self._ac)
             stuck = watts is not None and watts < SLOW_W <= allowed / 1.5
         else:
-            stuck = mhz is not None and 0 < mhz <= SLOW_MHZ and self.power.gpu_level() == "auto"
+            # With few watts the lowest clock is right, also in a big game.
+            stuck = (mhz is not None and 0 < mhz <= SLOW_MHZ and self.power.gpu_level() == "auto"
+                     and (self._limit() or 0) >= ENOUGH_W and not self._downloads)
         if not stuck:
             self.stays_slow = self._slow_since = None
             return
@@ -873,6 +881,8 @@ class Plugin:
                 "; ".join(hw.snapshot_diff(self.before_sleep, self.ec.snapshot())) or "nothing"))
         if self.fan_ok:
             self.fan.reset(now)
+            if self.fan.whole_curve:
+                self.fan.woke(now)
         self._force = True
         self._something_happened(now)
         self.stays_slow = self._slow_since = None

@@ -13,7 +13,7 @@ import { SteamyLogo } from "./logo";
 import { Newcomer } from "./newcomer";
 import { engineChanged } from "./power";
 import { AdvancedSection, BatterySection, HelpSection, HistorySection } from "./sections";
-import { conflict, helpHint, noPower, slowVerdict, stoppedToast } from "./say";
+import { conflict, helpHint, noPower, num, slowVerdict, stoppedToast } from "./say";
 import { T } from "./strings";
 import { ACCENT, Styles } from "./styles";
 import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdate } from "./update";
@@ -176,6 +176,9 @@ export default definePlugin(() => {
     const { text, detail } = slowVerdict(cure);
     toaster.toast({ title: text, body: detail, icon, duration: 12000 });
   });
+  const onCalmed = addEventListener<[worked: boolean, before: number, now: number]>("fan_calmed", (worked, before, now) => {
+    toaster.toast({ title: T.name, body: worked ? T.toast.calmed(num(before), num(now)) : T.toast.notCalmed(num(now)), icon, duration: 10000 });
+  });
   const onCharged = addEventListener<[]>("charged_once", () => {
     toaster.toast({ title: T.name, body: T.toast.chargedOnce, icon });
   });
@@ -247,6 +250,7 @@ export default definePlugin(() => {
       removeEventListener("fan_runs_again", onRunsAgain);
       removeEventListener("weak_charger", onWeak);
       removeEventListener("charged_once", onCharged);
+      removeEventListener("fan_calmed", onCalmed);
       removeEventListener("slow_after_sleep", onSlow);
       clearInterval(gameTimer);
       stopReplacing();

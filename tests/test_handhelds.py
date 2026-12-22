@@ -658,6 +658,11 @@ def test_slow_since_it_slept(world, monkeypatch, code, cure):
         chip(99, 14, 1400)
         assert await slow() is None
         assert [a for a in sent if a[0] == "slow_after_sleep"] == ([("slow_after_sleep", cure)] if cure else [])
+        if cure == "nap":
+            await p.set_power("own")
+            await p.set_profile_value("tdp", 5)      # then the lowest clock is right
+            chip(99, 5, 200)
+            assert await slow() is None
         await p._unload()
     asyncio.run(go())
 
@@ -728,4 +733,102 @@ def test_time_left_and_a_weak_charger(world, monkeypatch):
             w.kernel.put(f"{bat}/capacity", percent)
             await w.run(30)
         assert not (await p.get_state())["battery"]["weak_charger"]
+    asyncio.run(go())
+
+
+# ------------------------------------------------------------ a fan that roars after sleep
+
+def roaring(world, monkeypatch, code="RC73XA", **how):
+    """Awake again, with a fan at full speed although it is cool."""
+    async def start(control="together"):
+        w = world(code=code)
+        w.told = []
+
+        async def emit(name, *a):
+            w.told.append((name, *a))
+        monkeypatch.setattr(main.decky, "emit", emit)
+        p = await w.start()
+        await p.set_control(control)
+        if control == "together":
+            await p.set_game_mode("aaa")
+        await w.run(60)
+        w.kernel.heat(how.get("temp", 50))
+        w.kernel.wake(3000, roars=True)
+        w.asleep += 3000
+        assert w.kernel.roars
+        w.kernel.log.clear()
+        return w, p
+    return start
+
+
+def fan_files(w):
+    return [w.kernel.get(f"{w.kernel.fan}/pwm{n}_enable") for n in (1, 2)]
+
+
+@pytest.mark.parametrize("code", ["RC71L", "RC72LA", "RC73XA", "RC74XA"])
+def test_a_roar_after_sleep_ends_and_the_maker_gets_the_fan_back(world, monkeypatch, code):
+    async def go():
+        w, p = await roaring(world, monkeypatch, code)()
+        await w.run(5)
+        assert w.kernel.roars               # SteamOS has a cure too and comes first
+        await w.run(8)
+        assert not w.kernel.roars and fan_files(w) == ["1", "1"]
+        factory = {k: v for k, v in w.kernel.factory.items() if "_auto_" in k}
+        assert {k: int(w.kernel.get(f"{w.kernel.fan}/{k}")) for k in factory} == factory
+        assert (await p.get_state())["fan"]["status"] == "off"
+        await w.run(60)
+        assert fan_files(w) == ["2", "2"] and not Path(p.fan.marker).exists()
+        assert [t for t in w.told if t[0] == "fan_calmed"] == [("fan_calmed", True, 6800, 2300)]
+        assert w.kernel.chip[0] >= 15       # giving the fan back also resets the watts
+        assert w.kernel.problems() == []
+    asyncio.run(go())
+
+
+def test_a_roar_that_does_not_end_is_tried_twice_and_told(world, monkeypatch):
+    async def go():
+        w, p = await roaring(world, monkeypatch)()
+        turn, w.kernel._turn = w.kernel._turn, lambda rpm: None
+        await w.run(150)
+        writes = [x for x in w.kernel.log if "_enable" in str(x)]
+        assert fan_files(w) == ["2", "2"] and [t for t in w.told if t[0] == "fan_calmed"] == [("fan_calmed", False, 6800, 6800)]
+        await w.run(300)
+        assert [x for x in w.kernel.log if "_enable" in str(x)] == writes
+        w.kernel._turn = turn
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("why", ["off", "hot", "other"])
+def test_a_loud_fan_is_left_alone(world, monkeypatch, why):
+    async def go():
+        w, p = await roaring(world, monkeypatch, temp=72 if why == "hot" else 50)("off" if why == "off" else "together")
+        for _ in range(150):
+            if why == "other":
+                w.kernel.put(f"{w.kernel.fan}/pwm1_enable", 1)      # it insists
+            await w.run(1)
+        assert not any("_auto_point" in str(x) for x in w.kernel.log) and "fan_calmed" not in {t[0] for t in w.told}
+    asyncio.run(go())
+
+
+def test_hot_while_the_roar_is_ended(world, monkeypatch):
+    async def go():
+        w, p = await roaring(world, monkeypatch)()
+        await w.run(12)
+        assert fan_files(w) == ["1", "1"]
+        w.kernel.heat(80)
+        await w.run(2)
+        assert fan_files(w) == ["2", "2"]
+    asyncio.run(go())
+
+
+def test_killed_while_the_roar_is_ended(world, monkeypatch):
+    async def go():
+        w, p = await roaring(world, monkeypatch)()
+        await w.run(12)
+        assert fan_files(w) == ["1", "1"]
+        for t in p.tasks:
+            t.cancel()
+        await asyncio.gather(*p.tasks, return_exceptions=True)
+        w.waiting.clear()
+        p = await w.start()
+        assert fan_files(w) == ["2", "2"]
     asyncio.run(go())

@@ -13,6 +13,8 @@ export const en = {
   close: "Close",
   /** When the handheld has no name. */
   thisOne: "handheld",
+  /** The name inside a sentence, for languages where a "Steam Deck" and a handheld differ in gender. */
+  called: (name: string) => name,
   roughly: (w: string) => `about ${w}`,
   chart: { now: "now", collecting: "Collecting data…", title: "Temperature, last 5 minutes" },
   fanMissing: {
@@ -492,6 +494,8 @@ export const en = {
     broken: "The fan does not turn. Open Steamy Legion to see what helps.",
     stopped: (t: number) => `The fan is standing still at ${t}°C. Close the game and let it cool down.`,
     runsAgain: "The fan is running again.",
+    calmed: (from: string, to: string) => `After sleep the fan was stuck at ${from} RPM. It is at ${to} RPM now.`,
+    notCalmed: (rpm: string) => `The fan has been at ${rpm} RPM since the handheld woke up, although it is cool. If it stays like this, restart it.`,
     chargedOnce: "The battery is full. From now on charging stops at about 80% again.",
     weakTitle: "The charger is too weak",
     weak: "The battery goes down although it is plugged in. Pick fewer watts, or use a stronger charger.",

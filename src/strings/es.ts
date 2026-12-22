@@ -9,6 +9,7 @@ export const es: Strings = {
   cancel: "Cancelar",
   close: "Cerrar",
   thisOne: "consola",
+  called: (name) => name,
   roughly: (w) => `${/h/.test(w) ? "unas" : "unos"} ${w}`,
   chart: { now: "ahora", collecting: "Reuniendo datos…", title: "Temperatura, últimos 5 minutos" },
   fanMissing: {
@@ -464,6 +465,8 @@ export const es: Strings = {
     broken: "El ventilador no gira. Abre Steamy Legion para ver qué ayuda.",
     stopped: (t) => `El ventilador está parado a ${t}°C. Cierra el juego y deja que se enfríe.`,
     runsAgain: "El ventilador vuelve a girar.",
+    calmed: (from, to) => `Tras el reposo, el ventilador se había quedado a ${from} RPM. Ahora va a ${to} RPM.`,
+    notCalmed: (rpm) => `Desde que se despertó la consola, el ventilador va a ${rpm} RPM, aunque no está caliente. Si sigue así, reiníciala.`,
     chargedOnce: "La batería está llena. Desde ahora la carga se para otra vez al 80% más o menos.",
     weakTitle: "El cargador es demasiado débil",
     weak: "La batería baja aunque está enchufada. Elige menos vatios o usa un cargador más potente.",

@@ -9,6 +9,7 @@ export const zh: Strings = {
   cancel: "取消",
   close: "关闭",
   thisOne: "掌机",
+  called: (name) => name,
   roughly: (w) => `约 ${w}`,
   chart: { now: "现在", collecting: "正在收集数据…", title: "最近 5 分钟的温度" },
   fanMissing: {
@@ -464,6 +465,8 @@ export const zh: Strings = {
     broken: "风扇不转。打开 Steamy Legion 看看怎么办。",
     stopped: (t) => `已经 ${t}°C，风扇却没有转。请关闭游戏，让它凉下来。`,
     runsAgain: "风扇又转起来了。",
+    calmed: (from, to) => `睡眠唤醒后，风扇卡在了 ${from} RPM。现在是 ${to} RPM。`,
+    notCalmed: (rpm) => `从唤醒后，风扇一直是 ${rpm} RPM，但掌机并不热。如果一直这样，请重启。`,
     chargedOnce: "电池已充满。从现在起，又会在约 80% 时停止充电。",
     weakTitle: "充电器功率不够",
     weak: "插着电，电量还在下降。请选低一点的瓦数，或换一个更强的充电器。",

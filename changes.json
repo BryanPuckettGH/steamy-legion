@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.11.0",
+    "date": "2026-12-22",
+    "changes": [
+      "ROG Ally: when the fan roars after sleep although the handheld is cool, the app now tries to calm it, and tells you the speeds before and after. Nobody has tried this on a real one yet.",
+      "Steam Deck: no more \"slow since it slept\" when you picked few watts. Then a slow graphics chip is right.",
+      "Repaired: the watts under \"Technical details\" were question marks in 2.10.0.",
+      "MSI Claw: the fan speed no longer breaks into two lines."
+    ]
+  },
+  {
     "version": "2.10.0",
     "date": "2026-12-22",
     "changes": [

@@ -80,8 +80,12 @@ export function HistorySection({ state, history, act }: { state: State; history:
                 <span>{num(st.rpm_max)} RPM</span>
               </>
             )}
-            <span>{T.stats.watts}</span>
-            <span>{watts(st.watts_max)}</span>
+            {st.watts_max != null && (
+              <>
+                <span>{T.stats.watts}</span>
+                <span>{watts(st.watts_max)}</span>
+              </>
+            )}
           </div>
         </div>
       </Row>
@@ -241,7 +245,7 @@ export function AdvancedSection({ state, act }: { state: State; act: Act }) {
             {rails.length > 0 && (
               <>
                 <span>{railNames(state, rails)}</span>
-                <span>{rails.map(([file]) => state.power.rails[file] ?? "?").join(" / ")} W</span>
+                <span>{rails.map((file) => state.power.rails[file] ?? "?").join(" / ")} W</span>
               </>
             )}
             {can.fan && (
