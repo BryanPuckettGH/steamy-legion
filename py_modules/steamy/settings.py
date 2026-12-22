@@ -11,6 +11,7 @@ from .power import GPU_MODES, TDP_MIN_W
 DEFAULTS = {
     "fan_enabled": False,
     "keep_override_off": False,
+    "fan_needs_custom": False,  # found out by the plugin: see _use_custom_instead
     "preset": "quiet",
     "steps": PRESETS["quiet"],
     "power_owner": "steamos",   # or "linked" (follows the fan choice) or "plugin" (own TDP)
@@ -32,6 +33,8 @@ RANGES = {"heat_cap_temp": (75, 90), "heat_cap_minutes": (3, 15), "alert_temp": 
 POWER_OWNERS = ("steamos", "linked", "plugin")
 PROFILE_KEYS = ("tdp", "gpuMode", "minGpuFrequency", "maxGpuFrequency", "fixedGpuFrequency",
                 "smt", "cpuBoost", "powerGovernor", "epp", "fan")
+# The three big buttons. Each is a fan choice, and "linked" power follows it.
+GAME_MODES = {"indie": "quiet", "middle": "balanced", "aaa": "cool"}
 FAN_CHOICES = tuple(PRESETS) + (AUTO, CUSTOM)
 
 LOF_PRESETS = {"silenziosa": "quiet", "bilanciata": "balanced", "ottimale": "cool",

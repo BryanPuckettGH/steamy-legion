@@ -42,6 +42,11 @@ const CSS = `
 .sl-sec-hint { font-size: 12px; color: ${TEXT_DIM}; font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .sl-sec-body { padding: 6px 2px 2px; }
 
+.sl-modes { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; width: 100%; }
+.sl-mode { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 10px; background: ${CARD_BG}; border: 1px solid ${CARD_BORDER}; font-size: 14px; font-weight: 600; }
+.sl-mode small { display: block; font-size: 11px; font-weight: 400; color: ${TEXT_DIM}; }
+.sl-mode.on { background: var(--accent-soft); border-color: var(--accent); }
+.sl-mode.gpfocus, .sl-mode:hover { outline: 2px solid #fff; }
 .sl-kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; font-size: 13px; width: 100%; }
 .sl-kv > :nth-child(odd) { color: ${TEXT_DIM}; }
 .sl-kv > :nth-child(even) { text-align: right; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }

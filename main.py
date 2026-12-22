@@ -16,7 +16,7 @@ import decky
 from steamy import hw, settings as cfg, system, update
 from steamy.diagnose import LOUD_RPM, START_C, Diagnosis, dump, static_findings
 from steamy.fan import AUTO, CUSTOM, GUARD_C, PRESETS, STEP_TEMPS, AutoCurve, FanController, interp, sanitize_steps
-from steamy.power import GPU_MODES, MODE_FOR, PARTS, HeatCap, Power
+from steamy.power import GPU_MODES, MODE_FOR, MODE_WATTS, PARTS, HeatCap, Power
 
 SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 SETTINGS_ROOT = os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR)
@@ -194,7 +194,9 @@ class Plugin:
                 if self.ec_ok and not self._diagnosing():
                     gave_up = self.fan.gave_up
                     self.fan.tick(now, self._want(now, temp, s["apu_w"]), temp, self.rpm)
-                    if self.fan.gave_up and not gave_up:
+                    if self.fan.gave_up == "mismatch" and not gave_up and self._use_custom_instead(now):
+                        pass
+                    elif self.fan.gave_up and not gave_up:
                         await decky.emit("fan_gave_up", self.fan.gave_up)
                 self.history.append((now, temp, self.rpm, self.fan.requested, s["apu_w"]))
                 self._update_stats(temp, s["apu_w"])
@@ -214,6 +216,20 @@ class Plugin:
                     if errors >= MAX_LOOP_ERRORS and not self.fan.gave_up:
                         self.fan.give_up("error")
             await asyncio.sleep(1)
+
+    def _use_custom_instead(self, now):
+        """Some units are said to follow a fan table only in Custom mode. If this is
+        one, keep the quiet fan and Lenovo's watts for the chosen mode, and give up
+        only the color of the light."""
+        s = self.settings
+        if s["power_owner"] != "linked" or s["fan_needs_custom"] or self.full_speed or self._mode == "custom":
+            return False
+        s["fan_needs_custom"] = True
+        self._save()
+        self._event("fan_needs_custom", mode=self._mode, rpm=self.rpm)
+        self.fan.reset(now)
+        self._force = True
+        return True
 
     def _keep_override_off(self, now, temp):
         """Only when asked to. On a hot device the override may be there for a reason."""
@@ -336,7 +352,11 @@ class Plugin:
                 prof = dict(prof)
                 linked = self.settings["power_owner"] == "linked"
                 if linked:
-                    prof["mode"] = MODE_FOR[self._fan_choice()]
+                    mode = MODE_FOR[self._fan_choice()]
+                    if self.settings["fan_needs_custom"]:
+                        prof["tdp"] = MODE_WATTS[mode]
+                    else:
+                        prof["mode"] = mode
                 if self._enabled("tdp") and not linked and self.settings["heat_cap_enabled"]:
                     cap = self.heat.tick(now, self.sensors.get("control_temp"), self.settings["heat_cap_temp"],
                                          self.settings["heat_cap_minutes"] * 60, prof["tdp"])
@@ -428,7 +448,7 @@ class Plugin:
             "report_path": self.report_path,
             "diag": {"running": self._diagnosing(), "stage": self.diag.stage if self.diag else None,
                      "done": self.diag.done if self.diag else 0, "result": self.diag.result if self.diag else None},
-            "steamos_mode": self.steamos_mode,
+            "steamos_mode": self.steamos_mode, "game_mode": self._game_mode(),
             "import_sources": cfg.import_sources(SETTINGS_ROOT),
         }
 
@@ -453,6 +473,8 @@ class Plugin:
         if name in ("gpu_enabled", "cpu_enabled", "power_owner") and value not in (False, "steamos"):
             # Start from the values in force, so switching on changes nothing by itself.
             s["profiles"].setdefault("default", self.power.current_profile())
+        if name == "power_owner" and value == "linked":
+            s["fan_needs_custom"] = False   # try the matching light again
         s[name] = value
         self._save()
         self._event("setting", name=name, value=value)
@@ -466,6 +488,32 @@ class Plugin:
             await asyncio.to_thread(self.power.restore, part)
         elif part == "charge":
             self.power.limit_charge()
+        return True
+
+    def _game_mode(self):
+        """Which of the three big buttons describes the device now, if any."""
+        s = self.settings
+        if not s["fan_enabled"] and s["power_owner"] == "steamos":
+            return "off"
+        if s["fan_enabled"] and s["power_owner"] == "linked":
+            return next((m for m, fan in cfg.GAME_MODES.items() if fan == self._fan_choice()), None)
+        return None
+
+    async def set_game_mode(self, name: str):
+        """One choice for fan, watts and light. While a game runs it is remembered for
+        that game. "off" hands everything back."""
+        if not self.supported or name not in ("off", *cfg.GAME_MODES):
+            return False
+        if name == "off":
+            await self.set_setting("fan_enabled", False)
+            return await self.set_setting("power_owner", "steamos")
+        # Linked first: the first profile then starts from the watts in force.
+        if self.settings["power_owner"] != "linked":
+            await self.set_setting("power_owner", "linked")
+        await self.set_fan_preset(cfg.GAME_MODES[name], bool(self._game_key()))
+        if not self.settings["fan_enabled"]:
+            await self.set_setting("fan_enabled", True)
+        self._force = True
         return True
 
     async def set_fan_preset(self, name: str, this_game: bool = False):

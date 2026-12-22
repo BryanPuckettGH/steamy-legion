@@ -26,6 +26,7 @@ PARTS = ("tdp", "gpu", "cpu")
 # Lenovo's own mode for each fan choice, so one choice sets fan, watts and light.
 MODE_FOR = {"silent": "low-power", "quiet": "low-power", "balanced": "balanced", "auto": "balanced",
             "custom": "balanced", "cool": "performance", "max": "performance"}
+MODE_WATTS = {"low-power": 8, "balanced": 15, "performance": 20}   # what Lenovo gives each mode
 
 
 class Power:

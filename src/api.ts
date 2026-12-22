@@ -28,6 +28,7 @@ export type Settings = {
   smt_before_sleep: boolean;
   heat_cap_enabled: boolean;
   keep_override_off: boolean;
+  fan_needs_custom: boolean;
   heat_cap_temp: number;
   heat_cap_minutes: number;
   alert_enabled: boolean;
@@ -120,6 +121,7 @@ export type State = {
   steamos_mode: string | null;
   mode_change: { was: string | null; by_plugin: boolean; ago: number } | null;
   override_contested: boolean;
+  game_mode: "off" | "indie" | "middle" | "aaa" | null;
   chip_states: { loud?: string; quiet?: string };
   import_sources: string[];
 };
@@ -133,6 +135,7 @@ export const api = {
   setFanPreset: callable<[name: string, thisGame: boolean], boolean>("set_fan_preset"),
   setSteps: callable<[steps: number[]], boolean>("set_steps"),
   retryFan: callable<[], boolean>("retry_fan"),
+  setGameMode: callable<[name: string], boolean>("set_game_mode"),
   checkUpdate: callable<[now: boolean], UpdateCheck>("check_update"),
   downloadUpdate: callable<[], UpdateFile>("download_update"),
   startDiagnosis: callable<[], string>("start_diagnosis"),

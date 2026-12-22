@@ -528,3 +528,47 @@ def test_linked_power_does_not_fight_steam_forever(world):
         await w.run(30)
         assert len(w.sys.writes) == n
     asyncio.run(go())
+
+
+def test_three_game_modes(world):
+    async def go():
+        w = world(mode="custom", rpm=3200)
+        p = await w.start()
+        await w.run(2)
+        rails = p.power.rails()
+        assert (await p.get_state())["game_mode"] == "off"
+        for name, mode in (("indie", "low-power"), ("middle", "balanced"), ("aaa", "performance")):
+            assert await p.set_game_mode(name)
+            await w.run(45)
+            assert p.power.mode() == mode and p.fan.status == "ok" and (await p.get_state())["game_mode"] == name
+        await p.set_running_game(7, "Small Game")
+        await p.set_game_mode("indie")
+        await w.run(5)
+        assert p.power.mode() == "low-power"
+        await p.set_running_game(None, None)
+        await w.run(5)
+        assert p.power.mode() == "performance"      # the usual choice is back
+        await p.set_game_mode("off")
+        assert w.ec.switch() == 0 and p.power.mode() == "custom" and p.power.rails() == rails
+        assert (await p.get_state())["game_mode"] == "off" and not await p.set_game_mode("x")
+    asyncio.run(go())
+
+
+def test_a_fan_that_only_listens_in_custom_still_gets_quiet(world):
+    async def go():
+        w = world(mode="balanced", rpm=3200)
+        original = w.ec.step
+
+        def step(seconds=1):
+            w.ec.ignores = None if w.sys.read(MODE) == "custom" else 3200
+            original(seconds)
+        w.ec.step = step
+        p = await w.start()
+        await p.set_game_mode("indie")
+        await w.run(240)
+        assert p.settings["fan_needs_custom"] and p.power.mode() == "custom"
+        assert set(p.power.rails().values()) == {8} and p.fan.status == "ok" and w.ec.rpm() < 1500
+        await p.set_game_mode("aaa")
+        await w.run(45)
+        assert set(p.power.rails().values()) == {20} and p.fan.status == "ok"
+    asyncio.run(go())

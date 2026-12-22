@@ -1,7 +1,7 @@
-import { ButtonItem, DropdownItem, PanelSection, Router, staticClasses } from "@decky/ui";
+import { ButtonItem, DropdownItem, Focusable, PanelSection, Router, staticClasses } from "@decky/ui";
 import { addEventListener, definePlugin, removeEventListener, toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaFan, FaStethoscope } from "react-icons/fa";
+import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaCheck, FaFan, FaStethoscope } from "react-icons/fa";
 import { api, type HistoryPoint, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
 import { PowerSection, profileName } from "./power";
@@ -20,6 +20,38 @@ function moveStep(steps: number[], index: number, value: number) {
   return steps.map((v, i) => (i === steps.length - 1 ? 100 : i === index ? value : i > index ? Math.max(v, value) : Math.min(v, value)));
 }
 
+/** The main choice: one press sets fan, watts and light. */
+function GameModes({ state, act }: { state: State; act: Act }) {
+  const M = T.modes;
+  const game = state.settings.per_game && state.game.appid ? T.power.game(state.game.name) : null;
+  return (
+    <>
+      <Row>
+        <div className="sl-metric-label" style={{ paddingTop: 8 }}>{M.title}</div>
+        <Focusable className="sl-modes">
+          {M.list.map(([id, color, name, about]) => {
+            const on = state.game_mode === id;
+            const pick = () => state.supported && void act(api.setGameMode(id));
+            return (
+              <Focusable key={id} className={`sl-mode${on ? " on" : ""}`} onActivate={pick} onClick={pick}>
+                <span className="sl-dot" style={{ background: color || "transparent" }} />
+                <span style={{ flex: 1 }}>
+                  {name}
+                  <small>{on && game && id !== "off" ? M.savedFor(game) : about}</small>
+                </span>
+                {on && <FaCheck size={12} />}
+              </Focusable>
+            );
+          })}
+        </Focusable>
+      </Row>
+      {state.game_mode == null && <Note>{M.own}</Note>}
+      {state.settings.power_owner === "linked" && state.settings.fan_needs_custom && <Note>{M.needsCustom}</Note>}
+      {state.settings.power_owner === "linked" && state.power.status === "contested" && <Note warn>{M.contested}</Note>}
+    </>
+  );
+}
+
 function FanControls({ state, act }: { state: State; act: Act }) {
   const { fan, settings: s } = state;
   const inGame = s.per_game && state.game.appid;
@@ -34,13 +66,6 @@ function FanControls({ state, act }: { state: State; act: Act }) {
         disabled={!state.ec_ok}
         set={(v) => act(api.setSetting("fan_enabled", v))}
       />
-      {fan.gave_up && s.fan_enabled && (
-        <Row>
-          <ButtonItem layout="below" onClick={() => act(api.retryFan())}>
-            {T.fan.retry}
-          </ButtonItem>
-        </Row>
-      )}
       <Row>
         <DropdownItem
           label={T.fan.preset}
@@ -71,7 +96,7 @@ function FanControls({ state, act }: { state: State; act: Act }) {
         disabled={!state.supported}
         set={(v) => act(api.setSetting("power_owner", v ? "linked" : "steamos"))}
       />
-      <Section id="curve" icon={<FaFan />} title={T.fan.curve} hint={fan.requested != null ? `${fan.requested}%` : undefined}>
+      <div style={{ paddingTop: 6 }}>
         <Row>
           <div className="sl-card">
             <CurveChart
@@ -97,7 +122,7 @@ function FanControls({ state, act }: { state: State; act: Act }) {
               save={(v) => act(api.setSteps(moveStep(s.steps, i, v)))}
             />
           ))}
-      </Section>
+      </div>
     </>
   );
 }
@@ -312,7 +337,18 @@ function Content() {
         ))}
         {fan.foreign_table && <Note warn>{T.foreignTable}</Note>}
 
-        <FanControls state={state} act={act} />
+        <GameModes state={state} act={act} />
+        {fan.gave_up && s.fan_enabled && (
+          <Row>
+            <ButtonItem layout="below" onClick={() => act(api.retryFan())}>
+              {T.fan.retry}
+            </ButtonItem>
+          </Row>
+        )}
+
+        <Section id="fan" icon={<FaFan />} title={T.fan.title} hint={fan.requested != null ? `${T.fan.presets[fan.choice]}, ${fan.requested}%` : undefined}>
+          <FanControls state={state} act={act} />
+        </Section>
 
         <Section id="power" icon={<FaBolt />} title={T.power.title} hint={s.power_owner === "plugin" ? profileName(state) : T.power.owners[s.power_owner]}>
           <PowerSection state={state} act={act} />

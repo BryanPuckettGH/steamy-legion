@@ -2,11 +2,11 @@
 
 A [Decky Loader](https://decky.xyz/) plugin for the **original Lenovo Legion Go (83E1)** on SteamOS. Fan and power in one place, in plain English, and it never says the fan is fixed unless the measured RPM agrees.
 
-![The panel when the fan listens, when it does not, and the power section](docs/images/panel.png)
+![The panel turned off, with Indie games picked, and with AAA games picked](docs/images/panel.png)
 
 *Screenshots come from a simulated Legion Go, not a real one.*
 
-> **Status:** on the first real Legion Go it found the cause of a roaring fan, Lenovo's full speed override stuck on, and brought it from 7,400 to about 1,500 RPM. Whether that lasts after sleep and restarts is still being checked. See [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md).
+> **Status:** on the first real Legion Go it found the cause of a roaring fan, Lenovo's full speed override stuck on, and brought it from 7,400 to about 1,500 RPM. By ear, it stayed calm after two full power offs and a sleep. See [docs/DIAGNOSIS.md](docs/DIAGNOSIS.md).
 
 ## Install
 
@@ -39,7 +39,7 @@ The panel asks GitHub for the newest version number when you open it, at most ev
 | It says | It means |
 |---|---|
 | The fan is quiet and does what it is told | Software control works. Run it again when the noise is back |
-| This plugin can slow it down | Turn on **Control the fan** and pick Quiet |
+| This plugin can slow it down | Pick one of the choices at the top |
 | The full speed override was stuck on | Found and turned off |
 | The override switches itself back on | The firmware or another tool sets it again |
 | The fan chip thinks it is hot | One of the chip's own sensors is the likely problem. No plugin can safely correct that |
@@ -52,6 +52,17 @@ The panel asks GitHub for the newest version number when you open it, at most ev
 It is always on and only reads. It writes down when the fan starts and stops roaring, follows it for 3 minutes after every wake-up, notes every power mode change and who made it, and compares the fan chip's state in a loud moment with a quiet one. All of it goes into the report and survives restarts.
 
 ## What it does
+
+**One choice at the top** sets fan, power and light together. Picked while a game runs, it is remembered for that game.
+
+| Choice | Fan | Lenovo mode | Light |
+|---|---|---|---|
+| Indie games | Quiet | Quiet, about 8 W | Blue |
+| Mid-size games | Balanced | Balanced, about 15 W | White |
+| AAA games | Cool | Performance, about 20 W | Red |
+| Off | Lenovo's own | Whatever SteamOS uses | |
+
+Everything can still be set separately below that.
 
 - **Proves it.** After every request it compares the real RPM with what it asked for, and says so either way.
 - **Tries, then stops.** If the fan ignores it: rewrite the table, then release and retake the fan twice. After that the firmware gets the fan back and you are told what to do next.

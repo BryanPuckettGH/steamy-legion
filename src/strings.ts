@@ -40,7 +40,22 @@ export const T = {
     "Another tool had already taken over the fan before this plugin started. It has been left alone. Turning on fan control here replaces it.",
   metrics: { cpu: "CPU", gpu: "GPU", fan: "Fan", power: "Power", board: "Board", ssd: "SSD", limit: "limit", asked: "asked" },
 
+  modes: {
+    title: "What are you playing?",
+    savedFor: (game: string) => `Saved for ${game}`,
+    list: [
+      ["indie", "#4c8dff", "Indie games", "Quiet fan, about 8 W, longest battery"],
+      ["middle", "#ffffff", "Mid-size games", "Balanced fan, about 15 W"],
+      ["aaa", "#ff4d4d", "AAA games", "Cool fan, about 20 W, best performance"],
+      ["off", "", "Off", "Lenovo runs the fan, SteamOS runs the power"],
+    ] as [string, string, string, string][],
+    own: "You are using your own mix of settings, set below.",
+    needsCustom: "On this Legion Go the fan only listens in Custom mode. You get the same watts and fan, but the light stays purple.",
+    contested: "Something keeps changing the power back, most often the TDP limit in Steam's performance menu. Turn that off, then pick a mode again.",
+  },
+
   fan: {
+    title: "Fan details",
     control: "Control the fan",
     controlOff: "Off. The firmware decides.",
     controlOn: (guard: number) => `Always 100% from ${guard}°C, whatever you pick`,
@@ -241,7 +256,7 @@ export function fanVerdict(f: Fan, rpm: Num, mode: string | null): Verdict {
     : "The firmware is ignoring the curve.";
   switch (f.status) {
     case "off":
-      return { tone: "idle", text: `The firmware runs the fan: ${n(rpm)} RPM` };
+      return { tone: "idle", text: `Lenovo runs the fan: ${n(rpm)} RPM` };
     case "ok":
       return { tone: "good", text: `${asked}, and ${is}.`, detail: "Measured, not assumed." };
     case "settling":
@@ -289,7 +304,7 @@ export function diagnosisVerdict(d: Diagnosis): Verdict {
     case "works_now":
       return { tone: "good", text: "The fan is quiet and does what it is told.", detail: "Software control works right now. If the noise comes back, run this again while it is loud." };
     case "table_fixes_it":
-      return { tone: "good", text: "The firmware runs the fan too fast, and this plugin can slow it down.", detail: "Turn on Control the fan and pick Quiet." };
+      return { tone: "good", text: "The firmware runs the fan too fast, and this plugin can slow it down.", detail: "Pick one of the choices at the top." };
     case "override_was_stuck":
       return { tone: "good", text: "Found it: the full speed override was stuck on.", detail: `It is off now, and the fan went from ${rpm} to ${n(d.override_cleared_rpm)} RPM. If the noise returns, look here first.` };
     case "override_returns":
