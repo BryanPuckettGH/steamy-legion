@@ -225,6 +225,7 @@ export const T = {
     install: (v: string) => `Update to ${v}`,
     busy: "Working on it…",
     none: "You have the newest version.",
+    reopen: (v: string) => `Updated to ${v}, but this is still the old page. Press B to go back, then open Steamy Legion again.`,
     failed: "The update did not start. Nothing was changed. You can still install the zip from GitHub.",
     errors: {
       offline: "GitHub could not be reached. Check the Wi-Fi and try again.",

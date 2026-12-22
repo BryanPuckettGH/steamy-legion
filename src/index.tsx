@@ -7,7 +7,7 @@ import { CurveChart, HistoryChart, tempColor } from "./charts";
 import { AdvancedPower, PowerSection } from "./power";
 import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
-import { useUpdate } from "./update";
+import { isOldPage, replaceOldPage, useUpdate } from "./update";
 import { FanIcon, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
 
 const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v)}°`);
@@ -308,12 +308,12 @@ function Content() {
     await refresh();
   };
 
-  if (!state) {
+  if (!state || isOldPage(state.version)) {
     return (
       <div className="sl">
         <Styles />
         <PanelSection>
-          <Note>{T.loading}</Note>
+          <Note warn={!!state}>{state ? T.update.reopen(state.version) : T.loading}</Note>
         </PanelSection>
       </div>
     );
@@ -460,6 +460,8 @@ export default definePlugin(() => {
     );
   }, 2000);
 
+  const stopReplacing = replaceOldPage();
+
   const hooks: { unregister: () => void }[] = [];
   try {
     type Register = (cb: () => void) => { unregister: () => void };
@@ -488,6 +490,7 @@ export default definePlugin(() => {
       removeEventListener("mode_followed", onFollowed);
       removeEventListener("fan_stopped_hot", onStopped);
       clearInterval(gameTimer);
+      stopReplacing();
       hooks.forEach((h) => h.unregister());
     },
   };

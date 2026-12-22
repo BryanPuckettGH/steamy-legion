@@ -2,6 +2,7 @@ import { ButtonItem } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { api, type UpdateCheck } from "./api";
 import { T } from "./strings";
+import { version as BUILT } from "../package.json";
 import { Note, Row } from "./ui";
 
 const UPDATE = 2; // Decky's number for "update" in its install window
@@ -18,6 +19,34 @@ async function install(): Promise<string | null> {
   await decky.call("utilities/install_plugin", `file://${file.path}`, T.name, file.version, file.hash, UPDATE);
   return null;
 }
+
+type Loaded = { name: string };
+type DeckyState = {
+  publicState: () => { activePlugin: Loaded | null; plugins: Loaded[] };
+  setActivePlugin: (name: string) => void;
+};
+
+/** Decky keeps showing the old page after an update, until you leave it. The new
+ * version calls this when it loads: if the old page is open, it takes its place. */
+export function replaceOldPage(tries = 20) {
+  const timer = setInterval(() => {
+    try {
+      const state = (window as unknown as { DeckyPluginLoader?: { deckyState?: DeckyState } }).DeckyPluginLoader?.deckyState;
+      const { activePlugin, plugins } = state?.publicState() ?? { activePlugin: null, plugins: [] };
+      const mine = plugins.find((p) => p.name === T.name);
+      const old = activePlugin?.name === T.name;
+      if (old && mine && mine !== activePlugin) state?.setActivePlugin(T.name);
+      else if (old && --tries > 0) return;   // not in Decky's list yet
+    } catch (e) {
+      console.warn("Steamy Legion: could not replace the old page", e);
+    }
+    clearInterval(timer);
+  }, 500);
+  return () => clearInterval(timer);
+}
+
+/** The backend is newer than these screens: the page above was not replaced. */
+export const isOldPage = (running: string) => /^\d+\.\d+\.\d+$/.test(running) && running !== BUILT;
 
 /** At the top when there is a new version, otherwise a quiet button at the bottom. */
 export function useUpdate() {
