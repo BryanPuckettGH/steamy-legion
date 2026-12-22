@@ -1,16 +1,15 @@
 import { ButtonItem, DropdownItem, Focusable, PanelSection, Router, staticClasses } from "@decky/ui";
 import { addEventListener, definePlugin, removeEventListener, toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaCheck, FaFan, FaStethoscope } from "react-icons/fa";
+import { FaBatteryThreeQuarters, FaBolt, FaChartArea, FaCheck, FaFan, FaSlidersH, FaStethoscope } from "react-icons/fa";
 import { api, type HistoryPoint, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
-import { PowerSection, profileName } from "./power";
+import { AdvancedPower, PowerSection } from "./power";
 import { diagnosisLines, diagnosisVerdict, fanVerdict, T } from "./strings";
 import { ACCENT, Styles } from "./styles";
 import { useUpdate } from "./update";
 import { FanIcon, Mini, Note, Row, Section, Slide, Toggle, VerdictBox, type Act } from "./ui";
 
-const PRESETS = ["silent", "quiet", "balanced", "cool", "max", "auto", "custom"];
 const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v)}°`);
 const watts = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)} W`);
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -20,24 +19,32 @@ function moveStep(steps: number[], index: number, value: number) {
   return steps.map((v, i) => (i === steps.length - 1 ? 100 : i === index ? value : i > index ? Math.max(v, value) : Math.min(v, value)));
 }
 
-/** The main choice: one press sets fan, watts and light. */
-function GameModes({ state, act }: { state: State; act: Act }) {
+/** The main choice, and the fan speed when it does not simply follow. */
+function MainChoice({ state, act }: { state: State; act: Act }) {
   const M = T.modes;
-  const game = state.settings.per_game && state.game.appid ? T.power.game(state.game.name) : null;
+  const F = T.fan;
+  const { settings: s, fan, power } = state;
+  const app = s.power_owner === "app";
+  const game = s.per_game && state.game.appid ? T.power.game(state.game.name) : null;
+  const about: Record<string, string> = { full: M.full(power.full.ppt_pl1_spl, power.full.ppt_pl3_fppt) };
+  const speeds = ["quiet", "balanced", "loud", ...(fan.choice === "custom" ? ["custom"] : [])];
   return (
     <>
       <Row>
         <div className="sl-metric-label" style={{ paddingTop: 8 }}>{M.title}</div>
         <Focusable className="sl-modes">
-          {M.list.map(([id, color, name, about]) => {
+          {M.list.map(([id, color, text]) => {
             const on = state.game_mode === id;
             const pick = () => state.supported && void act(api.setGameMode(id));
             return (
               <Focusable key={id} className={`sl-mode${on ? " on" : ""}`} onActivate={pick} onClick={pick}>
                 <span className="sl-dot" style={{ background: color || "transparent" }} />
                 <span style={{ flex: 1 }}>
-                  {name}
-                  <small>{on && game && id !== "off" ? M.savedFor(game) : about}</small>
+                  {M.names[id]}
+                  <small>
+                    {about[id] ?? text}
+                    {on && game && id !== "off" ? `. ${M.savedFor(game)}` : ""}
+                  </small>
                 </span>
                 {on && <FaCheck size={12} />}
               </Focusable>
@@ -45,20 +52,49 @@ function GameModes({ state, act }: { state: State; act: Act }) {
           })}
         </Focusable>
       </Row>
-      {state.game_mode == null && <Note>{M.own}</Note>}
-      {state.settings.power_owner === "linked" && state.settings.fan_needs_custom && <Note>{M.needsCustom}</Note>}
-      {state.settings.power_owner === "linked" && state.power.status === "contested" && <Note warn>{M.contested}</Note>}
+      {state.game_mode === "own" && <Note>{M.ownWatts(power.profile.tdp)}</Note>}
+      {state.game_mode == null && <Note>{M.fanOnly}</Note>}
+      {app && s.fan_needs_custom && <Note>{M.needsCustom}</Note>}
+      {app && power.status === "contested" && <Note warn>{M.contested}</Note>}
+      {app && state.legion_button && <Note>{M.button(state.legion_button)}</Note>}
+      {app && s.fan_enabled && (
+        <Toggle
+          label={F.sync}
+          help={s.sync_fan ? F.syncOn(F.names[fan.choice]) : F.syncOff}
+          on={s.sync_fan}
+          set={(v) => act(api.setSetting("sync_fan", v))}
+        />
+      )}
+      {s.fan_enabled && !(app && s.sync_fan) && (
+        <Row>
+          <DropdownItem
+            label={F.speed}
+            layout="below"
+            description={`${F.about[fan.choice]}. ${fan.requested != null ? F.asks(fan.requested) : ""}`}
+            rgOptions={speeds.map((k) => ({ data: k, label: F.names[k] }))}
+            selectedOption={fan.choice}
+            onChange={(o) => act(api.setFanPreset(o.data))}
+          />
+        </Row>
+      )}
     </>
   );
 }
 
-function FanControls({ state, act }: { state: State; act: Act }) {
+function FanSection({ state, act }: { state: State; act: Act }) {
   const { fan, settings: s } = state;
-  const inGame = s.per_game && state.game.appid;
-  const gameChoice = inGame && state.power.has_game_profile ? (state.power.profile.fan ?? "") : "";
-  const presetOptions = PRESETS.map((k) => ({ data: k, label: T.fan.presets[k] }));
   return (
     <>
+      <Row>
+        <div className="sl-card">
+          <CurveChart
+            stepTemps={fan.step_temps}
+            steps={fan.choice === "custom" ? s.steps : fan.presets[fan.choice]}
+            temp={state.sensors.control_temp}
+            duty={fan.requested}
+          />
+        </div>
+      </Row>
       <Toggle
         label={T.fan.control}
         help={s.fan_enabled ? T.fan.controlOn(fan.guard_temp) : T.fan.controlOff}
@@ -66,63 +102,47 @@ function FanControls({ state, act }: { state: State; act: Act }) {
         disabled={!state.ec_ok}
         set={(v) => act(api.setSetting("fan_enabled", v))}
       />
-      <Row>
-        <DropdownItem
-          label={T.fan.preset}
-          layout="below"
-          description={`${T.fan.presetHelp[s.preset]}. ${
-            !s.fan_enabled ? T.fan.notInControl : fan.requested != null && fan.choice === s.preset ? T.fan.asks(fan.requested) : ""
-          }`}
-          rgOptions={presetOptions}
-          selectedOption={s.preset}
-          onChange={(o) => act(api.setFanPreset(o.data, false))}
-        />
-      </Row>
-      {inGame && (
+    </>
+  );
+}
+
+function AdvancedSection({ state, act }: { state: State; act: Act }) {
+  const { fan, settings: s } = state;
+  const A = T.advanced;
+  const own = fan.choice === "custom";
+  return (
+    <>
+      <Note>{A.intro}</Note>
+      <Toggle label={A.perGame} help={A.perGameHelp} on={s.per_game} set={(v) => act(api.setSetting("per_game", v))} />
+      {state.power.has_game_profile && (
         <Row>
-          <DropdownItem
-            label={T.fan.presetGame(T.power.game(state.game.name))}
-            layout="below"
-            rgOptions={[{ data: "", label: T.fan.sameAsUsual }, ...presetOptions]}
-            selectedOption={gameChoice}
-            onChange={(o) => act(api.setFanPreset(o.data, true))}
-          />
+          <ButtonItem layout="below" onClick={() => act(api.resetGameProfile())}>
+            {A.resetGame(T.power.game(state.game.name))}
+          </ButtonItem>
         </Row>
       )}
       <Toggle
-        label={T.fan.link}
-        help={s.power_owner === "linked" ? T.fan.linkOn(T.help.modeNow(state.mode)) : T.fan.linkOff}
-        on={s.power_owner === "linked"}
-        disabled={!state.supported}
-        set={(v) => act(api.setSetting("power_owner", v ? "linked" : "steamos"))}
+        label={A.curve}
+        help={A.curveHelp}
+        on={own}
+        disabled={!s.fan_enabled}
+        set={(v) => act(api.setFanPreset(v ? "custom" : "balanced"))}
       />
-      <div style={{ paddingTop: 6 }}>
-        <Row>
-          <div className="sl-card">
-            <CurveChart
-              stepTemps={fan.step_temps}
-              steps={fan.choice === "custom" ? s.steps : (fan.presets[fan.choice] ?? fan.presets.cool)}
-              temp={state.sensors.control_temp}
-              duty={fan.requested}
-              auto={fan.choice === "auto"}
-            />
-          </div>
-        </Row>
-        {s.preset === "custom" &&
-          fan.step_temps.map((t, i) => (
-            <Slide
-              key={t}
-              label={(v) => `${t}°C: ${v}%`}
-              help={i === fan.step_temps.length - 1 ? T.fan.locked : undefined}
-              value={s.steps[i]}
-              min={0}
-              max={100}
-              step={5}
-              disabled={i === fan.step_temps.length - 1}
-              save={(v) => act(api.setSteps(moveStep(s.steps, i, v)))}
-            />
-          ))}
-      </div>
+      {own &&
+        fan.step_temps.map((t, i) => (
+          <Slide
+            key={t}
+            label={(v) => `${t}°C: ${v}%`}
+            help={i === fan.step_temps.length - 1 ? T.fan.locked : undefined}
+            value={s.steps[i]}
+            min={0}
+            max={100}
+            step={5}
+            disabled={i === fan.step_temps.length - 1}
+            save={(v) => act(api.setSteps(moveStep(s.steps, i, v)))}
+          />
+        ))}
+      <AdvancedPower state={state} act={act} />
     </>
   );
 }
@@ -337,7 +357,7 @@ function Content() {
         ))}
         {fan.foreign_table && <Note warn>{T.foreignTable}</Note>}
 
-        <GameModes state={state} act={act} />
+        <MainChoice state={state} act={act} />
         {fan.gave_up && s.fan_enabled && (
           <Row>
             <ButtonItem layout="below" onClick={() => act(api.retryFan())}>
@@ -346,11 +366,11 @@ function Content() {
           </Row>
         )}
 
-        <Section id="fan" icon={<FaFan />} title={T.fan.title} hint={fan.requested != null ? `${T.fan.presets[fan.choice]}, ${fan.requested}%` : undefined}>
-          <FanControls state={state} act={act} />
+        <Section id="fan" icon={<FaFan />} title={T.fan.title} hint={fan.requested != null ? `${T.fan.names[fan.choice]}, ${fan.requested}%` : undefined}>
+          <FanSection state={state} act={act} />
         </Section>
 
-        <Section id="power" icon={<FaBolt />} title={T.power.title} hint={s.power_owner === "plugin" ? profileName(state) : T.power.owners[s.power_owner]}>
+        <Section id="power" icon={<FaBolt />} title={T.power.title} hint={T.power.owners[s.power_owner]}>
           <PowerSection state={state} act={act} />
         </Section>
         <Section id="battery" icon={<FaBatteryThreeQuarters />} title={T.battery.title} hint={x.battery_pct != null ? `${x.battery_pct}%` : undefined}>
@@ -386,6 +406,9 @@ function Content() {
         <Section id="help" icon={<FaStethoscope />} title={T.help.title}>
           <HelpSection state={state} act={act} />
         </Section>
+        <Section id="advanced" icon={<FaSlidersH />} title={T.advanced.title}>
+          <AdvancedSection state={state} act={act} />
+        </Section>
         {!update.available && update.ui}
         <Note>
           {T.name} {state.version}
@@ -414,6 +437,9 @@ export default definePlugin(() => {
   });
   const onDiagnosis = addEventListener<[conclusion: string]>("diagnosis_done", () => {
     toaster.toast({ title: T.name, body: T.toast.diagnosis, icon });
+  });
+  const onFollowed = addEventListener<[choice: string]>("mode_followed", (c) => {
+    toaster.toast({ title: T.name, body: T.modes.followed(T.modes.names[c] ?? c), icon });
   });
   const onGaveUp = addEventListener<[reason: string]>("fan_gave_up", () => {
     toaster.toast({ title: T.toast.gaveUpTitle, body: T.toast.gaveUp, icon });
@@ -459,6 +485,7 @@ export default definePlugin(() => {
       removeEventListener("temp_alert", onHot);
       removeEventListener("fan_gave_up", onGaveUp);
       removeEventListener("diagnosis_done", onDiagnosis);
+      removeEventListener("mode_followed", onFollowed);
       removeEventListener("fan_stopped_hot", onStopped);
       clearInterval(gameTimer);
       hooks.forEach((h) => h.unregister());

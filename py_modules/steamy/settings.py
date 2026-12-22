@@ -4,8 +4,8 @@ import copy
 import json
 import os
 
-from .fan import AUTO, CUSTOM, PRESETS, sanitize_steps
-from .power import GPU_MODES, TDP_MIN_W
+from .fan import CUSTOM, PRESETS, sanitize_steps
+from .power import CPU_MODES, GPU_MODES, POWER, TDP_MIN_W
 
 # A fresh install changes nothing: every control starts off.
 DEFAULTS = {
@@ -14,7 +14,9 @@ DEFAULTS = {
     "fan_needs_custom": False,  # found out by the plugin: see _use_custom_instead
     "preset": "quiet",
     "steps": PRESETS["quiet"],
-    "power_owner": "steamos",   # or "linked" (follows the fan choice) or "plugin" (own TDP)
+    "power_owner": "steamos",   # or "app"
+    "power": "middle",          # one of POWER, used while power_owner is "app"
+    "sync_fan": True,           # the fan speed follows the power choice
     "gpu_enabled": False,
     "cpu_enabled": False,
     "charge_limit": False,
@@ -30,15 +32,42 @@ DEFAULTS = {
 }
 BOOLS = {k for k, v in DEFAULTS.items() if isinstance(v, bool)}
 RANGES = {"heat_cap_temp": (75, 90), "heat_cap_minutes": (3, 15), "alert_temp": (70, 95)}
-POWER_OWNERS = ("steamos", "linked", "plugin")
-PROFILE_KEYS = ("tdp", "gpuMode", "minGpuFrequency", "maxGpuFrequency", "fixedGpuFrequency",
-                "smt", "cpuBoost", "powerGovernor", "epp", "fan")
-# The three big buttons. Each is a fan choice, and "linked" power follows it.
-GAME_MODES = {"indie": "quiet", "middle": "balanced", "aaa": "cool"}
-FAN_CHOICES = tuple(PRESETS) + (AUTO, CUSTOM)
+POWER_OWNERS = ("steamos", "app")
+PROFILE_KEYS = ("tdp", "gpuMode", "minGpuFrequency", "maxGpuFrequency", "cpuMode",
+                "smt", "cpuBoost", "powerGovernor", "epp", "fan", "power")
+FAN_CHOICES = tuple(PRESETS) + (CUSTOM,)
 
-LOF_PRESETS = {"silenziosa": "quiet", "bilanciata": "balanced", "ottimale": "cool",
-               "massima": "max", "automatica": AUTO, "personalizzata": CUSTOM}
+LOF_PRESETS = {"silenziosa": "quiet", "bilanciata": "balanced", "ottimale": "loud",
+               "massima": "loud", "automatica": "balanced", "personalizzata": CUSTOM}
+# Versions before 1.7.0 had more fan names and tied power to them.
+OLD_FANS = {"silent": "quiet", "cool": "loud", "max": "loud", "auto": "balanced"}
+OLD_LINK = {"silent": "indie", "quiet": "indie", "cool": "aaa", "max": "aaa"}
+
+
+def _upgrade(raw):
+    """Settings from before 1.7.0, in today's words."""
+    raw = copy.deepcopy(raw)
+    old_owner, old_fan = raw.get("power_owner"), raw.get("preset")
+    if old_owner == "linked":
+        raw.update(power_owner="app", power=OLD_LINK.get(old_fan, "middle"), sync_fan=old_fan != CUSTOM)
+    elif old_owner == "plugin":
+        raw.update(power_owner="app", power="own", sync_fan=False)
+    raw["preset"] = OLD_FANS.get(old_fan, old_fan)
+    profiles = raw.get("profiles")
+    for p in profiles.values() if isinstance(profiles, dict) else []:
+        if not isinstance(p, dict):
+            continue
+        fan = p.get("fan")
+        if old_owner == "linked" and fan:
+            p["power"] = OLD_LINK.get(fan, "middle")
+        p["fan"] = OLD_FANS.get(fan, fan)
+        p.setdefault("power", None)
+        p.setdefault("cpuMode", "manual" if raw.get("cpu_enabled") else "auto")
+        if p.get("gpuMode") == "FIXED":
+            v = p.get("fixedGpuFrequency", 1750)
+            p.update(gpuMode="RANGE", minGpuFrequency=v, maxGpuFrequency=v)
+        p.pop("fixedGpuFrequency", None)
+    return raw
 
 
 def clean(raw):
@@ -46,6 +75,7 @@ def clean(raw):
     s = copy.deepcopy(DEFAULTS)
     if not isinstance(raw, dict):
         return s
+    raw = _upgrade(raw)
     for k in BOOLS:
         if isinstance(raw.get(k), bool):
             s[k] = raw[k]
@@ -54,6 +84,8 @@ def clean(raw):
             s[k] = max(lo, min(hi, int(raw[k])))
     if raw.get("power_owner") in POWER_OWNERS:
         s["power_owner"] = raw["power_owner"]
+    if raw.get("power") in POWER:
+        s["power"] = raw["power"]
     if raw.get("preset") in FAN_CHOICES:
         s["preset"] = raw["preset"]
     try:
@@ -98,15 +130,19 @@ def import_sources(settings_root):
 
 def _profile(old, governor, epp, base):
     p = dict(base)
+    if old.get("gpuMode") == "FIXED":
+        v = old.get("fixedGpuFrequency", 1750)
+        old = dict(old, gpuMode="RANGE", minGpuFrequency=v, maxGpuFrequency=v)
     for k in PROFILE_KEYS:
-        if k in old and k not in ("powerGovernor", "epp", "fan"):
+        if k in old and k not in ("powerGovernor", "epp", "fan", "power", "cpuMode"):
             p[k] = old[k]
     try:
         p["tdp"] = max(TDP_MIN_W, min(41, int(p["tdp"])))
-        for k in ("minGpuFrequency", "maxGpuFrequency", "fixedGpuFrequency"):
+        for k in ("minGpuFrequency", "maxGpuFrequency"):
             p[k] = int(p[k])
     except (TypeError, ValueError):
         return None
+    p["cpuMode"] = "manual"
     if p["gpuMode"] not in GPU_MODES:
         p["gpuMode"] = "BALANCE"
     p["smt"], p["cpuBoost"] = bool(p["smt"]), bool(p["cpuBoost"])

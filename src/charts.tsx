@@ -86,7 +86,6 @@ export function CurveChart(props: {
   steps: number[];
   temp: number | null | undefined;
   duty: number | null | undefined;
-  auto: boolean;
 }) {
   const H = 90;
   const top = 6;
@@ -114,8 +113,6 @@ export function CurveChart(props: {
         stroke={ACCENT}
         strokeWidth={2.5}
         strokeLinejoin="round"
-        strokeDasharray={props.auto ? "6 5" : undefined}
-        strokeOpacity={props.auto ? 0.55 : 1}
       />
       {props.stepTemps.map((t, i) => (
         <circle key={t} cx={x(t)} cy={y(props.steps[i])} r={3} fill={ACCENT} />

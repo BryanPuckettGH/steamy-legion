@@ -39,7 +39,7 @@ def test_custom_mode_original_gets_its_watts_back(tmp_path):
 
 def test_disabled_parts_are_never_written(go):
     s, p = go
-    p.apply(dict(p.current_profile(), tdp=8, gpuMode="BATTERY", powerGovernor="performance"), only())
+    p.apply(dict(p.current_profile(), tdp=8, gpuMode="BATTERY", cpuMode="max"), only())
     assert s.writes == []
 
 
@@ -51,8 +51,8 @@ def test_current_profile_changes_nothing_but_the_mode(go):
 
 def test_gpu_and_cpu_round_trip(go):
     s, p = go
-    p.apply(dict(p.current_profile(), gpuMode="BATTERY", smt=False, cpuBoost=False,
-                 powerGovernor="performance"), only("gpu", "cpu"))
+    p.apply(dict(p.current_profile(), gpuMode="BATTERY", cpuMode="manual", smt=False,
+                 cpuBoost=False, powerGovernor="performance"), only("gpu", "cpu"))
     assert s.read(GPU) == "low" and s.read(GOV) == "performance" and not p.cpu_state()["smt"]
     p.restore("gpu"), p.restore("cpu")
     assert s.read(GPU) == "auto" and s.read(GOV) == "powersave"
@@ -141,3 +141,29 @@ def test_conflicts(go, tmp_path):
     (home / "settings" / "loader.json").write_text(json.dumps({"disabled_plugins": ["Legion of Fans"]}))
     put(tmp_path / "root", "/proc/77/comm", "hhd")
     assert [c["name"] for c in system.conflicts(s, str(home))] == ["SimpleDeckyTDP", "Handheld Daemon"]
+
+
+def test_easy_processor_choices(go):
+    s, p = go
+    base = p.current_profile()
+    before = p.cpu_state()
+    assert p.apply(dict(base, cpuMode="max"), only("cpu")) and p.cpu_state()["powerGovernor"] == "performance"
+    assert p.apply(dict(base, cpuMode="battery"), only("cpu"))
+    assert p.cpu_state() == {"smt": True, "cpuBoost": False, "powerGovernor": "powersave", "epp": "power"}
+    assert p.matches(dict(base, cpuMode="battery"), only("cpu"))
+    assert p.apply(dict(base, cpuMode="auto"), only("cpu")) and p.cpu_state() == before
+    assert p.apply(dict(base, gpuMode="MAX"), only("gpu")) and s.read(GPU) == "high"
+
+
+def test_settings_from_before_1_7_are_translated():
+    old = {"power_owner": "linked", "preset": "cool", "cpu_enabled": True, "profiles": {
+        "default": {"tdp": 12, "fan": None, "gpuMode": "FIXED", "fixedGpuFrequency": 1500},
+        "730": {"tdp": 12, "fan": "silent", "gpuMode": "BATTERY"}}}
+    s = cfg.clean(old)
+    assert (s["power_owner"], s["power"], s["sync_fan"], s["preset"]) == ("app", "aaa", True, "loud")
+    d, g = s["profiles"]["default"], s["profiles"]["730"]
+    assert (g["power"], g["fan"], d["power"], d["cpuMode"]) == ("indie", "quiet", None, "manual")
+    assert d["gpuMode"] == "RANGE" and d["minGpuFrequency"] == d["maxGpuFrequency"] == 1500
+    s = cfg.clean({"power_owner": "plugin", "preset": "max"})
+    assert (s["power_owner"], s["power"], s["sync_fan"], s["preset"]) == ("app", "own", False, "loud")
+    assert cfg.clean(s) == s     # today's settings stay as they are

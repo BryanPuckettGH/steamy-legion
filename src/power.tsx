@@ -1,27 +1,23 @@
-import { ButtonItem, DropdownItem } from "@decky/ui";
+import { DropdownItem } from "@decky/ui";
 import { api, type Profile, type Settings, type State } from "./api";
 import { T } from "./strings";
 import { Note, Row, Slide, Toggle, type Act } from "./ui";
 
 const P = T.power;
+const A = T.advanced;
+type Props = { state: State; act: Act };
 
-export function profileName(state: State) {
-  if (state.power.has_game_profile && !state.power.key.startsWith("default")) return P.game(state.game.name);
-  return state.power.key === "default-ac-power" ? P.defaultAc : P.default;
-}
+const options = (labels: Record<string, string>, values = Object.keys(labels)) =>
+  values.map((v) => ({ data: v, label: labels[v] ?? v }));
 
-export function PowerSection({ state, act }: { state: State; act: Act }) {
+export function PowerSection({ state, act }: Props) {
   const { settings: s, power } = state;
   const p = power.profile;
+  const app = s.power_owner === "app";
+  const own = state.game_mode === "own";
   const editingGame = s.per_game && state.game.appid ? P.game(state.game.name) : null;
-  const plugin = s.power_owner === "plugin";
-  const set = (name: keyof Settings) => (v: unknown) => act(api.setSetting(name, v));
-  const setP = (field: keyof Profile) => (v: unknown) => act(api.setProfileValue(field, v));
-  const [gmin, gmax] = power.gpu_range;
-  const controlling = s.power_owner !== "steamos" || s.gpu_enabled || s.cpu_enabled;
-  const options = (values: string[], labels: Record<string, string> = {}) =>
-    values.map((v) => ({ data: v, label: labels[v] ?? v }));
-
+  const gpu = s.gpu_enabled ? p.gpuMode : "BALANCE";
+  const cpu = s.cpu_enabled ? p.cpuMode : "auto";
   return (
     <>
       <Row>
@@ -29,75 +25,88 @@ export function PowerSection({ state, act }: { state: State; act: Act }) {
           label={P.owner}
           layout="below"
           description={P.ownerHelp[s.power_owner]}
-          rgOptions={options(["steamos", "linked", "plugin"], P.owners)}
+          rgOptions={options(P.owners)}
           selectedOption={s.power_owner}
           disabled={!state.supported}
-          onChange={(o) => set("power_owner")(o.data)}
+          onChange={(o) => act(api.setSetting("power_owner", o.data))}
         />
       </Row>
-      {s.power_owner !== "steamos" && !power.ready && <Note warn>{P.notReady}</Note>}
-      {controlling && power.status === "contested" && <Note warn>{P.contested}</Note>}
-      {controlling && power.ready && power.status === "failed" && <Note warn>{P.failed}</Note>}
+      {app && !power.ready && <Note warn>{P.notReady}</Note>}
+      {(app || s.gpu_enabled || s.cpu_enabled) && power.ready && power.status === "failed" && <Note warn>{P.failed}</Note>}
       {power.cap != null && <Note warn>{P.capped(power.cap)}</Note>}
-
-      <Row>
-        <div className="sl-card">
-          <div className="sl-kv">
-            {controlling && <span>{P.inUse}</span>}
-            {controlling && <span>{profileName(state)}</span>}
-            <span>{P.realTdp}</span>
-            <span>{["ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"].map((r) => power.rails[r] ?? "?").join(" / ")} W</span>
-          </div>
-        </div>
-      </Row>
-
-      {plugin && (
+      {app && <Toggle label={P.own} help={P.ownHelp} on={own} set={(v) => act(api.setGameMode(v ? "own" : "middle"))} />}
+      {own && (
         <Slide
           label={P.tdp}
           help={P.savedFor(editingGame)}
           value={p.tdp}
           min={power.tdp_range[0]}
           max={power.tdp_range[1]}
-          save={setP("tdp")}
+          save={(v) => act(api.setProfileValue("tdp", v))}
         />
       )}
+      <Row>
+        <DropdownItem
+          label={P.gpu}
+          layout="below"
+          description={P.gpuHelp[gpu]}
+          rgOptions={options(gpu === "RANGE" ? { ...P.gpuModes, RANGE: P.ownChoice } : P.gpuModes)}
+          selectedOption={gpu}
+          disabled={!state.supported}
+          onChange={(o) => act(api.setEngine("gpu", o.data))}
+        />
+      </Row>
+      <Row>
+        <DropdownItem
+          label={P.cpu}
+          layout="below"
+          description={P.cpuHelp[cpu]}
+          rgOptions={options(cpu === "manual" ? { ...P.cpuModes, manual: P.ownChoice } : P.cpuModes)}
+          selectedOption={cpu}
+          disabled={!state.supported}
+          onChange={(o) => act(api.setEngine("cpu", o.data))}
+        />
+      </Row>
+      <Row>
+        <div className="sl-card sl-kv">
+          <span>{P.real}</span>
+          <span>{["ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"].map((r) => power.rails[r] ?? "?").join(" / ")} W</span>
+        </div>
+      </Row>
+    </>
+  );
+}
 
-      <Toggle label={P.gpuControl} on={s.gpu_enabled} disabled={!state.supported} set={set("gpu_enabled")} />
-      {s.gpu_enabled && (
+/** The technical half. Turning a group on starts from the values in force. */
+export function AdvancedPower({ state, act }: Props) {
+  const { settings: s, power } = state;
+  const p = power.profile;
+  const set = (name: keyof Settings) => (v: unknown) => act(api.setSetting(name, v));
+  const setP = (field: keyof Profile) => (v: unknown) => act(api.setProfileValue(field, v));
+  const [lo, hi] = power.gpu_range;
+  const ownGpu = s.gpu_enabled && p.gpuMode === "RANGE";
+  const ownCpu = s.cpu_enabled && p.cpuMode === "manual";
+  const off = !state.supported;
+  return (
+    <>
+      <Toggle label={A.gpu} on={ownGpu} disabled={off} set={(v) => act(api.setEngine("gpu", v ? "RANGE" : "BALANCE"))} />
+      {ownGpu && (
         <>
-          <Row>
-            <DropdownItem
-              label={P.gpuMode}
-              layout="below"
-              description={P.gpuHelp[p.gpuMode]}
-              rgOptions={options(power.gpu_modes, P.gpuModes)}
-              selectedOption={p.gpuMode}
-              onChange={(o) => setP("gpuMode")(o.data)}
-            />
-          </Row>
-          {p.gpuMode === "RANGE" && (
-            <>
-              <Slide label={P.gpuMin} value={p.minGpuFrequency} min={gmin} max={gmax} step={50} save={setP("minGpuFrequency")} />
-              <Slide label={P.gpuMax} value={p.maxGpuFrequency} min={gmin} max={gmax} step={50} save={setP("maxGpuFrequency")} />
-            </>
-          )}
-          {p.gpuMode === "FIXED" && (
-            <Slide label={P.gpuFixed} value={p.fixedGpuFrequency} min={gmin} max={gmax} step={50} save={setP("fixedGpuFrequency")} />
-          )}
+          <Slide label={A.gpuMin} value={p.minGpuFrequency} min={lo} max={hi} step={50} save={setP("minGpuFrequency")} />
+          <Slide label={A.gpuMax} value={p.maxGpuFrequency} min={lo} max={hi} step={50} save={setP("maxGpuFrequency")} />
         </>
       )}
-
-      <Toggle label={P.cpuControl} on={s.cpu_enabled} disabled={!state.supported} set={set("cpu_enabled")} />
-      {s.cpu_enabled && (
+      <Toggle label={A.cpu} on={ownCpu} disabled={off} set={(v) => act(api.setEngine("cpu", v ? "manual" : "auto"))} />
+      {ownCpu && (
         <>
-          {power.cpu.smt_supported && <Toggle label={P.smt} help={P.smtHelp} on={p.smt} set={setP("smt")} />}
-          {power.cpu.boost_supported && <Toggle label={P.boost} help={P.boostHelp} on={p.cpuBoost} set={setP("cpuBoost")} />}
+          {power.cpu.smt_supported && <Toggle label={A.smt} help={A.smtHelp} on={p.smt} set={setP("smt")} />}
+          {power.cpu.boost_supported && <Toggle label={A.boost} help={A.boostHelp} on={p.cpuBoost} set={setP("cpuBoost")} />}
           {power.cpu.governors.length > 0 && (
             <Row>
               <DropdownItem
-                label={P.governor}
+                label={A.governor}
                 layout="below"
-                rgOptions={options(power.cpu.governors)}
+                rgOptions={options(A.governors, power.cpu.governors)}
                 selectedOption={p.powerGovernor}
                 onChange={(o) => setP("powerGovernor")(o.data)}
               />
@@ -106,38 +115,25 @@ export function PowerSection({ state, act }: { state: State; act: Act }) {
           {power.cpu.epps.length > 0 && (
             <Row>
               <DropdownItem
-                label={P.epp}
+                label={A.epp}
                 layout="below"
-                description={p.powerGovernor === "performance" ? P.eppPinned : undefined}
+                description={p.powerGovernor === "performance" ? A.eppPinned : undefined}
                 disabled={p.powerGovernor === "performance"}
-                rgOptions={options(power.cpu.epps)}
+                rgOptions={options(A.epps, power.cpu.epps)}
                 selectedOption={p.epp}
                 onChange={(o) => setP("epp")(o.data)}
               />
             </Row>
           )}
-          <Toggle label={P.smtSleep} help={P.smtSleepHelp} on={s.smt_before_sleep} set={set("smt_before_sleep")} />
+          <Toggle label={A.smtSleep} help={A.smtSleepHelp} on={s.smt_before_sleep} set={set("smt_before_sleep")} />
         </>
       )}
-
-      <Toggle label={P.perGame} help={P.perGameHelp} on={s.per_game} set={set("per_game")} />
-      {power.has_game_profile && (
-        <Row>
-          <ButtonItem layout="below" onClick={() => act(api.resetGameProfile())}>
-            {P.resetGame}
-          </ButtonItem>
-        </Row>
-      )}
-      {controlling && <Toggle label={P.ac} on={s.ac_profiles} set={set("ac_profiles")} />}
-      {plugin && (
+      <Toggle label={A.ac} help={A.acHelp} on={s.ac_profiles} set={set("ac_profiles")} />
+      <Toggle label={A.heatCap} help={A.heatCapHelp(s.heat_cap_minutes)} on={s.heat_cap_enabled} set={set("heat_cap_enabled")} />
+      {s.heat_cap_enabled && (
         <>
-          <Toggle label={P.heatCap} help={P.heatCapHelp(s.heat_cap_minutes)} on={s.heat_cap_enabled} set={set("heat_cap_enabled")} />
-          {s.heat_cap_enabled && (
-            <>
-              <Slide label={P.heatCapTemp} value={s.heat_cap_temp} min={75} max={90} save={set("heat_cap_temp")} />
-              <Slide label={P.heatCapMinutes} value={s.heat_cap_minutes} min={3} max={15} save={set("heat_cap_minutes")} />
-            </>
-          )}
+          <Slide label={A.heatCapTemp} value={s.heat_cap_temp} min={75} max={90} save={set("heat_cap_temp")} />
+          <Slide label={A.heatCapMinutes} value={s.heat_cap_minutes} min={3} max={15} save={set("heat_cap_minutes")} />
         </>
       )}
     </>

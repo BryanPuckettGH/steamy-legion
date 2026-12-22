@@ -15,18 +15,34 @@ import time
 
 WMI = "/sys/class/firmware-attributes/lenovo-wmi-other-0/attributes"
 RAILS = ("ppt_pl3_fppt", "ppt_pl2_sppt", "ppt_pl1_spl")  # written in this order
-GPU_MODES = ("BATTERY", "BALANCE", "RANGE", "FIXED")
-GPU_LEVEL = {"BATTERY": "low", "BALANCE": "auto", "RANGE": "manual", "FIXED": "manual"}
+GPU_MODES = ("BATTERY", "BALANCE", "MAX", "RANGE")
+GPU_LEVEL = {"BATTERY": "low", "BALANCE": "auto", "MAX": "high", "RANGE": "manual"}
+CPU_MODES = ("battery", "auto", "max", "manual")
+CPU_VALUES = {
+    "battery": {"smt": True, "cpuBoost": False, "powerGovernor": "powersave", "epp": "power"},
+    "max": {"smt": True, "cpuBoost": True, "powerGovernor": "performance", "epp": "performance"},
+}
 CPU = "/sys/devices/system/cpu"
 SMT = f"{CPU}/smt/control"
 BOOST = f"{CPU}/cpufreq/boost"
 CHARGE = "/sys/class/power_supply/BATT/charge_types"
 TDP_MIN_W = 5
 PARTS = ("tdp", "gpu", "cpu")
-# Lenovo's own mode for each fan choice, so one choice sets fan, watts and light.
-MODE_FOR = {"silent": "low-power", "quiet": "low-power", "balanced": "balanced", "auto": "balanced",
-            "custom": "balanced", "cool": "performance", "max": "performance"}
-MODE_WATTS = {"low-power": 8, "balanced": 15, "performance": 20}   # what Lenovo gives each mode
+# The choices on the main screen: Lenovo's mode, its watts, and the fan speed that goes
+# with it. The order is also the order in which the Legion button + Y steps through.
+# "full" and "own" have no mode of their own: they are Custom with other watts.
+POWER = {
+    "indie": ("low-power", 8, "quiet"),
+    "middle": ("balanced", 15, "balanced"),
+    "aaa": ("performance", 20, "loud"),
+    "full": (None, None, "loud"),
+    "own": (None, None, None),
+}
+
+
+def fan_for(choice, own_watts):
+    """The fan speed that matches a power choice."""
+    return POWER[choice][2] or ("quiet" if own_watts <= 10 else "balanced" if own_watts <= 17 else "loud")
 
 
 class Power:
@@ -239,18 +255,18 @@ class Power:
         return [f[0] for f in found] if len(found) == 2 and all(found) else None
 
     def _gpu_clocks_for(self, p):
-        if p.get("gpuMode") not in ("RANGE", "FIXED"):
+        if p.get("gpuMode") != "RANGE":
             return None
         lo, hi = self.gpu_range()
 
         def clamp(v):
             return max(lo, min(hi, int(v)))
-        if p["gpuMode"] == "FIXED":
-            return [clamp(p.get("fixedGpuFrequency", 1750))] * 2
         low = clamp(p.get("minGpuFrequency", lo))
         return [low, max(low, clamp(p.get("maxGpuFrequency", hi)))]
 
     def gpu_matches(self, p):
+        if p.get("gpuMode") == "BALANCE":
+            return True    # automatic means hands off, Steam's own GPU slider included
         if self.gpu_level() != GPU_LEVEL.get(p.get("gpuMode"), "auto"):
             return False
         want, have = self._gpu_clocks_for(p), self.gpu_clocks()
@@ -294,7 +310,16 @@ class Power:
                 "powerGovernor": self.s.read(f"{f}/scaling_governor"),
                 "epp": self.s.read(f"{f}/energy_performance_preference")}
 
+    def _cpu_for(self, p):
+        mode = p.get("cpuMode", "manual")
+        if mode == "auto":     # as it was before this plugin changed anything
+            return self.originals.get("cpu") or self.cpu_state()
+        return CPU_VALUES.get(mode, p)
+
     def cpu_matches(self, p):
+        if p.get("cpuMode") == "auto":
+            return True
+        p = self._cpu_for(p)
         st, opt = self.cpu_state(), self.cpu_options()
         if opt["smt_supported"] and st["smt"] != bool(p.get("smt", True)):
             return False
@@ -313,6 +338,7 @@ class Power:
     def set_cpu(self, p, remember=True):
         if remember:
             self._remember("cpu", self.cpu_state())
+        p = self._cpu_for(p)
         opt = self.cpu_options()
         ok = True
         if opt["smt_supported"]:
@@ -353,10 +379,9 @@ class Power:
         tmin, tmax = self.tdp_range()
         return {
             "tdp": max(tmin, min(tmax, self.rails()["ppt_pl1_spl"] or 15)),
-            "gpuMode": {"low": "BATTERY", "manual": "RANGE"}.get(level, "BALANCE"),
+            "gpuMode": {"low": "BATTERY", "manual": "RANGE", "high": "MAX"}.get(level, "BALANCE"),
             "minGpuFrequency": clocks[0], "maxGpuFrequency": clocks[1],
-            "fixedGpuFrequency": max(lo, min(hi, 1750)),
-            "fan": None,
+            "fan": None, "power": None, "cpuMode": "auto",
             **self.cpu_state(),
         }
 

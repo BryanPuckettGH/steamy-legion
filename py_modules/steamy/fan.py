@@ -34,14 +34,12 @@ WARM_MEMORY_S = 180
 # --- curve ------------------------------------------------------------------
 STEP_TEMPS = [40, 50, 60, 70, 80, 90]
 PRESETS = {
-    "silent": [0, 0, 35, 75, 100, 100],   # off up to 50 °C, like Quiet from 70 °C
-    "quiet": [15, 25, 45, 75, 100, 100],
+    "quiet": [0, 0, 30, 50, 80, 100],       # off up to 50 °C
     "balanced": [20, 30, 50, 80, 100, 100],
-    "cool": [20, 35, 60, 100, 100, 100],
-    "max": [40, 60, 100, 100, 100, 100],
+    "loud": [20, 35, 60, 100, 100, 100],
 }
-AUTO = "auto"
 CUSTOM = "custom"
+
 
 def interp(steps, temp):
     pts = list(zip(STEP_TEMPS, steps))
@@ -81,29 +79,6 @@ def lower_bound(level):
 def nearest_step(rpm, table, tolerance):
     best = min(range(len(table)), key=lambda i: abs(table[i] * RPM_PER_LEVEL - rpm))
     return best if abs(table[best] * RPM_PER_LEVEL - rpm) <= tolerance else None
-
-
-class AutoCurve:
-    """Starts from the Cool curve, reacts to how fast it is heating up and to the
-    load, speeds up quickly and slows down gently."""
-
-    def __init__(self):
-        self.temps = deque()
-        self.last = None
-
-    def level(self, now, temp, apu_w):
-        self.temps.append((now, temp))
-        while now - self.temps[0][0] > 10:
-            self.temps.popleft()
-        t0, temp0 = self.temps[0]
-        trend = max(0.0, (temp - temp0) / max(1.0, now - t0)) if now - t0 >= 5 else 0.0
-        target = interp(PRESETS["cool"], temp) + trend * 40
-        if (apu_w or 0) >= 18:
-            target = max(target, 60)
-        target = max(0, min(100, round(target)))
-        prev = target if self.last is None else self.last
-        self.last = min(target, prev + 15) if target > prev else max(target, prev - 3)
-        return self.last
 
 
 class FanController:

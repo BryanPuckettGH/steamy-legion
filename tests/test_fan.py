@@ -197,7 +197,7 @@ def test_unreadable_rpm_is_never_called_ok(rig):
 
 def test_curve():
     q = PRESETS["quiet"]
-    assert (interp(q, 20), interp(q, 45), interp(q, 85), interp(q, 99)) == (15, 20, 100, 100)
+    assert (interp(q, 20), interp(q, 45), interp(q, 85), interp(q, 99)) == (0, 0, 90, 100)
     assert sanitize_steps([50, 20, "33"]) == [50, 50, 50, 100, 100, 100]
     assert all(sanitize_steps(p) == p for p in PRESETS.values())
 

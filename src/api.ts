@@ -7,19 +7,21 @@ export type Profile = {
   gpuMode: string;
   minGpuFrequency: number;
   maxGpuFrequency: number;
-  fixedGpuFrequency: number;
+  cpuMode: string;
   smt: boolean;
   cpuBoost: boolean;
   powerGovernor: string | null;
   epp: string | null;
   fan: string | null;
+  power: string | null;
 };
 
 export type Settings = {
   fan_enabled: boolean;
   preset: string;
   steps: number[];
-  power_owner: "steamos" | "linked" | "plugin";
+  power_owner: "steamos" | "app";
+  sync_fan: boolean;
   gpu_enabled: boolean;
   cpu_enabled: boolean;
   charge_limit: boolean;
@@ -68,7 +70,6 @@ export type Fan = {
   guard_temp: number;
   step_temps: number[];
   presets: Record<string, number[]>;
-  modes: Record<string, string>;
 };
 
 export type UpdateCheck = { latest: string | null; available: boolean; error: string | null };
@@ -105,7 +106,7 @@ export type State = {
     rails: Record<string, Num>;
     tdp_range: [number, number];
     gpu_range: [number, number];
-    gpu_modes: string[];
+    full: Record<string, Num>;
     cpu: { governors: string[]; epps: string[]; smt_supported: boolean; boost_supported: boolean };
     cap: Num;
     charge_supported: boolean;
@@ -121,7 +122,8 @@ export type State = {
   steamos_mode: string | null;
   mode_change: { was: string | null; by_plugin: boolean; ago: number } | null;
   override_contested: boolean;
-  game_mode: "off" | "indie" | "middle" | "aaa" | null;
+  game_mode: "off" | "indie" | "middle" | "aaa" | "full" | "own" | null;
+  legion_button: "left" | "right" | null;
   chip_states: { loud?: string; quiet?: string };
   import_sources: string[];
 };
@@ -132,10 +134,11 @@ export const api = {
   getState: callable<[], State>("get_state"),
   getHistory: callable<[], HistoryPoint[]>("get_history"),
   setSetting: callable<[name: keyof Settings, value: unknown], boolean>("set_setting"),
-  setFanPreset: callable<[name: string, thisGame: boolean], boolean>("set_fan_preset"),
+  setFanPreset: callable<[name: string], boolean>("set_fan_preset"),
   setSteps: callable<[steps: number[]], boolean>("set_steps"),
   retryFan: callable<[], boolean>("retry_fan"),
   setGameMode: callable<[name: string], boolean>("set_game_mode"),
+  setEngine: callable<[part: "gpu" | "cpu", value: string], boolean>("set_engine"),
   checkUpdate: callable<[now: boolean], UpdateCheck>("check_update"),
   downloadUpdate: callable<[], UpdateFile>("download_update"),
   startDiagnosis: callable<[], string>("start_diagnosis"),

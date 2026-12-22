@@ -32,60 +32,51 @@ export const T = {
   loading: "Reading your Legion Go…",
   chart: { now: "now", collecting: "Collecting data…", title: "Temperature, last 5 minutes" },
   unsupported: (model: string | null) =>
-    `This plugin only controls the original Legion Go (83E1). This device reports "${model ?? "unknown"}", so everything here is read only.`,
+    `Steamy Legion only controls the original Legion Go (83E1). This device reports "${model ?? "unknown"}", so everything here is read only.`,
   ecMissing: "The fan chip cannot be read on this system, so fan control is unavailable.",
   conflict: (name: string, controls: string) =>
     `${name} is also installed and can control ${controls}. Turn it off in Decky's plugin list so the two do not fight.`,
   foreignTable:
-    "Another tool had already taken over the fan before this plugin started. It has been left alone. Turning on fan control here replaces it.",
+    "Another tool had already taken over the fan. It has been left alone. Picking a choice below replaces it.",
   metrics: { cpu: "CPU", gpu: "GPU", fan: "Fan", power: "Power", board: "Board", ssd: "SSD", limit: "limit", asked: "asked" },
 
   modes: {
     title: "What are you playing?",
     savedFor: (game: string) => `Saved for ${game}`,
+    names: { indie: "Indie games", middle: "Mid-size games", aaa: "AAA games", full: "Full power", off: "Off" } as Record<string, string>,
     list: [
-      ["indie", "#4c8dff", "Indie games", "Quiet fan, about 8 W, longest battery"],
-      ["middle", "#ffffff", "Mid-size games", "Balanced fan, about 15 W"],
-      ["aaa", "#ff4d4d", "AAA games", "Cool fan, about 20 W, best performance"],
-      ["off", "", "Off", "Lenovo runs the fan, SteamOS runs the power"],
-    ] as [string, string, string, string][],
-    own: "You are using your own mix of settings, set below.",
+      ["indie", "#4c8dff", "Quiet mode, 8 W, longest battery"],
+      ["middle", "#ffffff", "Balanced mode, 15 W"],
+      ["aaa", "#ff4d4d", "Performance mode, 20 W"],
+      ["full", "#b06cff", ""],
+      ["off", "", "Lenovo runs the fan, SteamOS runs the power"],
+    ] as [string, string, string][],
+    full: (steady: Num | undefined, peak: Num | undefined) => `${n(steady)} W, short bursts of ${n(peak)} W. Best plugged in`,
+    ownWatts: (w: number) => `You are using your own ${w} W, set under Power.`,
+    fanOnly: "Steamy Legion runs the fan, and SteamOS runs the power.",
     needsCustom: "On this Legion Go the fan only listens in Custom mode. You get the same watts and fan, but the light stays purple.",
-    contested: "Something keeps changing the power back, most often the TDP limit in Steam's performance menu. Turn that off, then pick a mode again.",
+    contested: "Something keeps changing the power back, most often the TDP limit in Steam's performance menu. Turn that off, then pick again.",
+    button: (side: string) => `Shortcut to try: hold the ${side} Legion button and press Y. Each press moves to the next choice.`,
+    followed: (name: string) => `Switched to ${name}`,
   },
 
   fan: {
-    title: "Fan details",
-    control: "Control the fan",
-    controlOff: "Off. The firmware decides.",
+    title: "Fan",
+    sync: "Sync fan speed with power",
+    syncOn: (fan: string) => `On: the fan is set to ${fan} to match.`,
+    syncOff: "Off: you pick the fan speed yourself.",
+    speed: "Fan speed",
+    names: { quiet: "Quiet", balanced: "Balanced", loud: "Loud", custom: "My own curve" } as Record<string, string>,
+    about: {
+      quiet: "Off while it is cool, and as quiet as it safely can be after that",
+      balanced: "Always a little air, faster in big games",
+      loud: "Keeps it as cool as possible",
+      custom: "Set under Advanced",
+    } as Record<string, string>,
+    control: "Steamy Legion runs the fan",
+    controlOff: "Off. Lenovo decides.",
     controlOn: (guard: number) => `Always 100% from ${guard}°C, whatever you pick`,
-    preset: "Fan speed",
-    presetGame: (game: string) => `Fan speed in ${game}`,
-    sameAsUsual: "Same as usual",
-    presets: {
-      silent: "Silent",
-      quiet: "Quiet",
-      balanced: "Balanced",
-      cool: "Cool",
-      max: "Max",
-      auto: "Auto",
-      custom: "Custom",
-    } as Record<string, string>,
-    presetHelp: {
-      silent: "Fan off up to 50°C, then the same as Quiet from 70°C",
-      quiet: "Best for indie games and the home screen",
-      balanced: "A little more air, still calm at idle",
-      cool: "Full speed from 70°C, for heavy games",
-      max: "Loud, coolest",
-      auto: "Speeds up when it heats up fast, slows down gently",
-      custom: "Your own curve, set below",
-    } as Record<string, string>,
-    link: "Fan speed also sets power and light",
-    linkOff: "Off: the fan speed you pick changes only the fan. Power and light stay with whoever is chosen under Power.",
-    linkOn: (mode: string) => `Now: ${mode}. If the light jumps back to purple, turn off the TDP limit in Steam's performance menu.`,
-    asks: (level: number) => `Right now that is ${level}%, about ${n(level * 75)} RPM.`,
-    notInControl: "This does nothing to the fan until you turn on Control the fan.",
-    curve: "Fan curve",
+    asks: (level: number) => `Right now: ${level}%, about ${n(level * 75)} RPM.`,
     locked: "Safety: locked at 100%",
     retry: "Try again",
   },
@@ -93,53 +84,76 @@ export const T = {
   power: {
     title: "Power",
     owner: "Who controls power?",
-    owners: { steamos: "SteamOS", linked: "The fan speed I pick", plugin: "My own TDP" } as Record<string, string>,
+    owners: { steamos: "SteamOS", app: "Steamy Legion" } as Record<string, string>,
     ownerHelp: {
-      steamos: "This plugin never touches the TDP or the power mode. Use the normal Steam performance menu.",
-      linked: "Silent and Quiet use Lenovo's Quiet mode (blue). Balanced, Auto and Custom use Balanced (white). Cool and Max use Performance (red).",
-      plugin: "You set the watts here. Lenovo only allows that in Custom mode, so the light stays purple.",
+      steamos: "Use Steam's own performance menu. Steamy Legion leaves the power alone.",
+      app: "Follows what you pick at the top.",
     } as Record<string, string>,
-    notReady: "The Lenovo power driver is not available, so TDP cannot be set.",
-    contested: "Something keeps changing the power settings back, so this plugin stopped insisting. Most often it is the TDP limit in Steam's performance menu: turn that off, then change any power setting here to try again.",
-    failed: "The last power change did not stick. The values shown below are what the device really uses.",
-    inUse: "Profile in use",
+    notReady: "The Lenovo power driver is not available, so the power cannot be set.",
+    failed: "The last power change did not stick. The watts shown below are what the device really uses.",
+    own: "Set my own watts",
+    ownHelp: "The light is purple while this is on. More watts: faster, hotter, shorter battery.",
     default: "Default",
     defaultAc: "Default, plugged in",
-    game: (g: string | null) => g ?? "This game",
-    realTdp: "Real TDP (sustained / short / peak)",
-    tdp: (w: number) => `TDP: ${w} W`,
+    game: (g: string | null) => g ?? "this game",
+    real: "Watts in use (steady / short / peak)",
+    tdp: (w: number) => `${w} W`,
     savedFor: (g: string | null) => (g ? `Saved for ${g}` : "Saved as your default"),
-    resetGame: "Use my default for this game",
-    gpuControl: "Control the GPU clock",
-    gpuMode: "GPU mode",
-    gpuModes: { BATTERY: "Battery", BALANCE: "Balanced", RANGE: "Range", FIXED: "Fixed" } as Record<string, string>,
+    gpu: "Graphics",
+    gpuModes: { BALANCE: "Automatic", BATTERY: "Save battery", MAX: "Maximum" } as Record<string, string>,
     gpuHelp: {
-      BATTERY: "Lowest clock: cooler and quieter",
-      BALANCE: "The GPU decides (recommended)",
-      RANGE: "Stays between two clocks you choose",
-      FIXED: "Always the same clock",
+      BALANCE: "Best for almost everything. Uses only what the game needs, and speeds up when it needs more.",
+      BATTERY: "Always slow. Cooler and quieter, for very simple games.",
+      MAX: "Always at top speed, even when the game does not need it. Uses more battery.",
+      RANGE: "Uses your own limits, set under Advanced.",
     } as Record<string, string>,
-    gpuMin: (v: number) => `Lowest clock: ${v} MHz`,
-    gpuMax: (v: number) => `Highest clock: ${v} MHz`,
-    gpuFixed: (v: number) => `Clock: ${v} MHz`,
-    cpuControl: "Control the CPU",
-    smt: "All 16 threads (SMT)",
-    smtHelp: "Off uses 8 threads, which can save power in small games",
-    boost: "CPU boost",
-    boostHelp: "Off means less heat and noise, and lower peak speed",
-    governor: "CPU governor",
-    epp: "Energy preference",
-    eppPinned: "The performance governor always uses performance",
-    perGame: "Remember settings per game",
-    perGameHelp: "Changes you make while a game runs are saved for that game",
-    ac: "Separate default when plugged in",
-    smtSleep: "Turn all threads on before sleep",
+    cpu: "Processor",
+    cpuModes: { auto: "Automatic", battery: "Save battery", max: "Maximum" } as Record<string, string>,
+    cpuHelp: {
+      auto: "Best for almost everything. Uses only what the game needs.",
+      battery: "No extra bursts of speed. Cooler and quieter.",
+      max: "Always ready at top speed. Uses more battery.",
+      manual: "Uses your own options, set under Advanced.",
+    } as Record<string, string>,
+    ownChoice: "My own (Advanced)",
+    capped: (w: number) => `Too hot for a while: held at ${w} W until it cools down.`,
+  },
+
+  advanced: {
+    title: "Advanced",
+    intro: "Nothing here is needed for normal use.",
+    curve: "Draw my own fan curve",
+    curveHelp: "How fast the fan runs at each temperature",
+    perGame: "Remember choices per game",
+    perGameHelp: "What you change while a game runs is saved for that game",
+    resetGame: (g: string) => `Forget my choices for ${g}`,
+    ac: "Separate choices when plugged in",
+    acHelp: "Your own watts, graphics and processor are saved separately for battery and charger",
+    gpu: "Set graphics speed limits",
+    gpuMin: (v: number) => `Never slower than ${v} MHz`,
+    gpuMax: (v: number) => `Never faster than ${v} MHz`,
+    cpu: "Set processor options",
+    smt: "Use all 16 threads",
+    smtHelp: "Off uses 8, which can save power in small games",
+    boost: "Allow bursts of extra speed (boost)",
+    boostHelp: "Off means less heat and noise, and lower top speed",
+    governor: "Speed control (governor)",
+    governors: { powersave: "Adjusts to the game", performance: "Always fast" } as Record<string, string>,
+    epp: "Leans toward (energy preference)",
+    epps: {
+      performance: "Speed only",
+      balance_performance: "Mostly speed",
+      default: "Default",
+      balance_power: "Mostly battery",
+      power: "Battery only",
+    } as Record<string, string>,
+    eppPinned: "Always fast ignores this",
+    smtSleep: "All threads on before sleep",
     smtSleepHelp: "Avoids trouble when waking up",
-    heatCap: "Lower the TDP when it stays hot",
-    heatCapHelp: (min: number) => `3 W less after every ${min} minutes above the limit, never below 15 W. Reacts at once from 92°C.`,
+    heatCap: "Lower the watts when it stays hot",
+    heatCapHelp: (min: number) => `For Full power and your own watts. 3 W less after every ${min} minutes above the limit, never below 15 W.`,
     heatCapTemp: (t: number) => `Limit: ${t}°C`,
     heatCapMinutes: (m: number) => `Every ${m} minutes`,
-    capped: (w: number) => `Too hot for a while: TDP held at ${w} W until it cools down.`,
   },
 
   battery: {
@@ -174,7 +188,7 @@ export const T = {
     overrideHelp: "A separate Lenovo switch that ignores every fan curve. It should normally be off. Turning it on makes the fan loud.",
     keepOff: "Keep the override off",
     keepOffHelp: "If it switches itself on again, for example after a restart, this turns it off within seconds. Never while the device is above 80°C.",
-    keepOffLost: "The override keeps coming back, so this plugin stopped fighting it for now. Save a report.",
+    keepOffLost: "The override keeps coming back, so Steamy Legion stopped fighting it for now. Save a report.",
     overrideOn: "The full speed override is ON. That alone explains a roaring fan. Turn it off below.",
     report: "Save report",
     reportHelp: "Writes everything worth knowing to a text file. No typing.",
@@ -188,12 +202,12 @@ export const T = {
       ["#4c8dff", "Blue: Quiet"],
       ["#ffffff", "White: Balanced"],
       ["#ff4d4d", "Red: Performance"],
-      ["#b06cff", "Purple: Custom, used whenever a TDP is set by hand"],
+      ["#b06cff", "Purple: Custom, for Full power or your own watts"],
     ],
     modeNow: (m: string | null) => (m ? `${modeName(m)}${MODE_LIGHTS[m] ? ` (${MODE_LIGHTS[m]} light)` : ""}` : "–"),
     modeChanged: (was: string | null, byPlugin: boolean, ago: number) => {
       const when = ago < 90 ? `${ago} seconds` : ago < 5400 ? `${Math.round(ago / 60)} minutes` : `${Math.round(ago / 3600)} hours`;
-      return `Changed from ${modeName(was)} ${when} ago by ${byPlugin ? "this plugin" : "SteamOS, the firmware or another tool, not by this plugin"}.`;
+      return `Changed from ${modeName(was)} ${when} ago by ${byPlugin ? "Steamy Legion" : "SteamOS, the firmware or another tool, not by Steamy Legion"}.`;
     },
     recorder: "Fan recorder",
     recorderText: (loud?: string, quiet?: string) =>
@@ -202,7 +216,7 @@ export const T = {
         : loud
           ? "It has caught the fan roaring, and is waiting for a quiet moment to compare with. It also follows the fan for 3 minutes after every wake-up. Nothing to do here."
           : "Always on. It writes down when the fan starts or stops roaring, and what the fan chip was told at that moment.",
-    steamosMode: "SteamOS itself prefers Custom on this model. That is why the light turns purple after you pick another mode in the BIOS. It is not a fault. Fan speed also sets power and light changes it back.",
+    steamosMode: "SteamOS itself prefers Custom on this model. That is why the light turns purple after you pick another mode in the BIOS. It is not a fault. Picking a choice at the top changes it back.",
     info: { bios: "BIOS", os: "System", kernel: "Kernel", mode: "Power mode", chip: "Fan chip sensors (Lenovo's names)", lost: "Times the fan was taken back" },
   },
 
@@ -233,7 +247,7 @@ export const T = {
   },
 
   toast: {
-    hot: (t: number) => `Your Legion Go has been at ${Math.round(t)}°C for 10 seconds. Try a lower TDP.`,
+    hot: (t: number) => `Your Legion Go has been at ${Math.round(t)}°C for 10 seconds. Try a choice with fewer watts.`,
     diagnosis: "The diagnosis is finished and a report is saved. Open Steamy Legion to read it.",
     stopped: (t: number) => `The fan is standing still at ${Math.round(t)}°C. Close the game and let it cool down.`,
     gaveUpTitle: "The fan is not listening",
@@ -244,7 +258,7 @@ export const T = {
 /** Some firmware is reported to follow a custom fan table only in Custom mode. */
 const modeHint = (mode: string | null) =>
   mode && mode !== "custom"
-    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, choose My own TDP under Power, then try again.`
+    ? ` The power mode is "${mode}", and the fan chip may only listen in Custom (purple light). To check that, turn on Set my own watts under Power, then try again.`
     : "";
 
 /** The one sentence at the top. It is green only when the measured RPM agrees. */
@@ -280,7 +294,7 @@ export function fanVerdict(f: Fan, rpm: Num, mode: string | null): Verdict {
     case "gave_up":
       switch (f.gave_up) {
         case "contested":
-          return { tone: "bad", text: "Something keeps taking the fan away from this plugin.", detail: "Turn off other fan or power tools, then try again. The firmware has the fan for now." };
+          return { tone: "bad", text: "Something keeps taking the fan away from Steamy Legion.", detail: "Turn off other fan or power tools, then try again. The firmware has the fan for now." };
         case "write_failed":
           return { tone: "bad", text: "The fan chip refused the new speed.", detail: "The firmware has the fan. Restart the device, then try again." };
         case "error":
@@ -304,7 +318,7 @@ export function diagnosisVerdict(d: Diagnosis): Verdict {
     case "works_now":
       return { tone: "good", text: "The fan is quiet and does what it is told.", detail: "Software control works right now. If the noise comes back, run this again while it is loud." };
     case "table_fixes_it":
-      return { tone: "good", text: "The firmware runs the fan too fast, and this plugin can slow it down.", detail: "Pick one of the choices at the top." };
+      return { tone: "good", text: "The firmware runs the fan too fast, and Steamy Legion can slow it down.", detail: "Pick one of the choices at the top." };
     case "override_was_stuck":
       return { tone: "good", text: "Found it: the full speed override was stuck on.", detail: `It is off now, and the fan went from ${rpm} to ${n(d.override_cleared_rpm)} RPM. If the noise returns, look here first.` };
     case "override_returns":
@@ -316,7 +330,7 @@ export function diagnosisVerdict(d: Diagnosis): Verdict {
     case "nothing_moves_it":
       return { tone: "bad", text: `Nothing changes this fan. It stayed near ${rpm} RPM through every test.`, detail: "The curve, the override and the power modes all made no difference, so the fan chip is not taking orders. If the fan is quiet in the BIOS, the fan itself is fine and something puts the chip in this state while the system starts. The saved report shows what the chip was told." };
     case "table_ignored":
-      return { tone: "bad", text: "The fan reacts to some things, but not to its speed table.", detail: "So the fan itself works, but this plugin's way of steering it does not on this unit. A report from a second Legion Go that is quiet would show whether it is this unit or this BIOS." };
+      return { tone: "bad", text: "The fan reacts to some things, but not to its speed table.", detail: "So the fan itself works, but Steamy Legion's way of steering it does not on this unit. A report from a second Legion Go that is quiet would show whether it is this unit or this BIOS." };
     default:
       return {
         tone: "wait",

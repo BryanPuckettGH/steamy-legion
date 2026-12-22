@@ -2,7 +2,7 @@
 
 A [Decky Loader](https://decky.xyz/) plugin for the **original Lenovo Legion Go (83E1)** on SteamOS. Fan and power in one place, in plain English, and it never says the fan is fixed unless the measured RPM agrees.
 
-![The panel turned off, with Indie games picked, and with AAA games picked](docs/images/panel.png)
+![Mid-size games with the fan in sync, Full power with a quiet fan, and the Power section](docs/images/panel.png)
 
 *Screenshots come from a simulated Legion Go, not a real one.*
 
@@ -39,7 +39,7 @@ The panel asks GitHub for the newest version number when you open it, at most ev
 | It says | It means |
 |---|---|
 | The fan is quiet and does what it is told | Software control works. Run it again when the noise is back |
-| This plugin can slow it down | Pick one of the choices at the top |
+| Steamy Legion can slow it down | Pick one of the choices at the top |
 | The full speed override was stuck on | Found and turned off |
 | The override switches itself back on | The firmware or another tool sets it again |
 | The fan chip thinks it is hot | One of the chip's own sensors is the likely problem. No plugin can safely correct that |
@@ -59,19 +59,24 @@ It is always on and only reads. It writes down when the fan starts and stops roa
 |---|---|---|---|
 | Indie games | Quiet | Quiet, about 8 W | Blue |
 | Mid-size games | Balanced | Balanced, about 15 W | White |
-| AAA games | Cool | Performance, about 20 W | Red |
+| AAA games | Loud | Performance, about 20 W | Red |
+| Full power | Loud | Custom, 30 W with short bursts up to 41 W | Purple |
 | Off | Lenovo's own | Whatever SteamOS uses | |
 
-Everything can still be set separately below that.
+**Sync fan speed with power** is on by default. Turn it off to pick the fan speed (Quiet, Balanced or Loud) yourself, for example a quiet fan at 15 W, or full power on a dock with its own cooling. The safety rules below apply either way.
+
+**Lenovo's own shortcut.** The firmware steps through its modes with Legion button + Y, and the panel follows. In the SteamOS controller mode the Linux driver documents that this moves to the **right** Legion button. The panel shows which side applies. Not yet confirmed on a real device.
+
+**Graphics and processor** have three choices each: Automatic (uses only what the game needs), Save battery and Maximum. Everything technical is under Advanced: your own fan curve, clock limits, threads, boost, governor and energy preference.
 
 - **Proves it.** After every request it compares the real RPM with what it asked for, and says so either way.
 - **Tries, then stops.** If the fan ignores it: rewrite the table, then release and retake the fan twice. After that the firmware gets the fan back and you are told what to do next.
-- **One owner for power.** SteamOS (default, the plugin never writes the TDP or power mode), your fan speed choice (Quiet, Balanced or Performance mode with the matching light), or your own TDP.
+- **One owner for power.** SteamOS (default, the plugin never writes the watts or power mode) or Steamy Legion, with the choice at the top or your own watts.
 - **Keeps the full speed override off**, if you ask it to, in case it returns after a restart or sleep.
-- **Per-game profiles** for fan, TDP, GPU and CPU.
+- **Per-game choices** for power, fan, graphics and processor.
 - **Cleans up.** Turning a control off, disabling the plugin or uninstalling it puts back what was there before, and a crash is cleaned up at the next start.
 - **Names conflicts** with other fan and power tools.
-- **Optional:** charge limit, heat warning, lowering the TDP when it stays hot, copying profiles from Legion of Fans or SimpleDeckyTDP.
+- **Optional:** charge limit, heat warning, lowering the watts when it stays hot, copying profiles from Legion of Fans or SimpleDeckyTDP.
 
 ## Safety
 

@@ -177,6 +177,16 @@ class EC:
         return all([self.write(TABLE + i, v) for i, v in enumerate(levels)])
 
 
+def controller_os_mode(s):
+    """"linux" or "windows". It decides which Legion button starts the controller's
+    built-in shortcuts, such as + Y for the next power mode: right on Linux, left on
+    Windows. Read only."""
+    for f in s.glob("/sys/bus/hid/devices/*:17EF:61EB.*/os_mode"):
+        if s.read(f) in ("linux", "windows"):
+            return s.read(f)
+    return None
+
+
 def snapshot_diff(a, b):
     """The bytes that differ between two snapshots, as readable text."""
     names = {off: k for k, off in {**CHIP_STATE, **CHIP_TEMPS}.items()}

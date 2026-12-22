@@ -85,10 +85,11 @@ def test_other_models_are_read_only(world):
     async def go():
         w = world(product="83N0")
         p = await w.start()
-        for name, v in (("fan_enabled", True), ("power_owner", "plugin"), ("charge_limit", True)):
+        for name, v in (("fan_enabled", True), ("power_owner", "app"), ("charge_limit", True)):
             assert not await p.set_setting(name, v)
         assert await p.start_diagnosis() == "unavailable"
-        await p.set_fan_preset("max")
+        await p.set_fan_preset("loud")
+        assert not await p.set_game_mode("aaa")
         await w.run(20)
         assert p.ec is None and w.sys.writes == [] and w.ec.ops == []
     asyncio.run(go())
@@ -98,12 +99,11 @@ def test_everything_on_then_uninstall(world):
     async def go():
         w = world()
         p = await w.start()
-        for name, v in (("fan_enabled", True), ("power_owner", "plugin"), ("gpu_enabled", True),
-                        ("cpu_enabled", True), ("charge_limit", True)):
+        for name, v in (("fan_enabled", True), ("charge_limit", True)):
             assert await p.set_setting(name, v)
+        assert await p.set_game_mode("own")
+        assert await p.set_engine("gpu", "BATTERY") and await p.set_engine("cpu", "battery")
         await p.set_profile_value("tdp", 12)
-        await p.set_profile_value("gpuMode", "BATTERY")
-        await p.set_profile_value("cpuBoost", False)
         await w.run(70)
         st = await p.get_state()
         assert st["fan"]["status"] == "ok" and st["power"]["status"] == "ok"
@@ -136,14 +136,13 @@ def test_mode_change_is_corrected_then_left_alone(world):
     async def go():
         w = world()
         p = await w.start()
-        await p.set_setting("power_owner", "plugin")
+        await p.set_game_mode("indie")
         await w.run(5)
-        path = "/sys/class/platform-profile/platform-profile-0/profile"
-        put(w.root, path, "balanced")
+        put(w.root, MODE, "custom")
         await w.run(8)
-        assert p.power.mode() == "custom"
+        assert p.power.mode() == "low-power"
         for _ in range(60):
-            put(w.root, path, "balanced")
+            put(w.root, MODE, "custom")
             await w.run(1)
         assert p.power_status == "contested"
         n = len(w.sys.writes)
@@ -156,19 +155,19 @@ def test_per_game_fan_and_tdp(world):
     async def go():
         w = world()
         p = await w.start()
-        await p.set_setting("fan_enabled", True)
-        await p.set_setting("power_owner", "plugin")
+        await p.set_game_mode("own")
         await p.set_profile_value("tdp", 10)
+        await p.set_setting("sync_fan", False)
         await p.set_running_game(730, "Game")
         await p.set_profile_value("tdp", 25)
-        await p.set_fan_preset("max", True)
+        await p.set_fan_preset("loud")
         await w.run(5)
-        assert p.fan.requested == 40 and p.power.rails()["ppt_pl1_spl"] == 25
+        assert p.fan.requested == 20 and p.power.rails()["ppt_pl1_spl"] == 25
         await p.set_running_game(None, None)
         await w.run(5)
-        assert p.fan.requested == 15 and p.power.rails()["ppt_pl1_spl"] == 10
+        assert p.fan.requested == 0 and p.power.rails()["ppt_pl1_spl"] == 10
         again = main.cfg.load(main.SETTINGS)
-        assert again["profiles"]["730"]["fan"] == "max"
+        assert again["profiles"]["730"]["fan"] == "loud"
     asyncio.run(go())
 
 
@@ -428,7 +427,7 @@ def test_mode_changes_name_who_did_it(world):
         assert change["was"] == "balanced" and not change["by_plugin"]
         put(w.root, MODE, "balanced")
         await w.run(3)
-        await p.set_setting("power_owner", "plugin")
+        await p.set_game_mode("own")
         await w.run(3)
         assert p.power.mode() == "custom" and (await p.get_state())["mode_change"]["by_plugin"]
         await p.set_setting("power_owner", "steamos")      # puts Balanced back
@@ -480,46 +479,69 @@ def test_an_override_that_keeps_returning_is_not_fought_forever(world):
     asyncio.run(go())
 
 
-def test_silent_stops_the_fan_when_cool_and_not_when_warm(world):
+def test_quiet_stops_the_fan_when_cool_and_not_when_warm(world):
     async def go():
         w = world(rpm=2000)
         p = await w.start()
-        await p.set_fan_preset("silent")
+        await p.set_fan_preset("quiet")
         await p.set_setting("fan_enabled", True)
         await w.run(60)
         assert w.ec.rpm() == 0 and p.fan.status == "ok"
         put(w.root, "/sys/class/hwmon/hwmon0/temp1_input", 65000)
         await w.run(60)
-        assert w.ec.rpm() > 3500 and p.fan.status == "ok"
+        assert w.ec.rpm() == 3000 and p.fan.status == "ok"
     asyncio.run(go())
 
 
-def test_one_choice_sets_fan_power_and_light(world):
+def test_power_and_fan_can_be_set_apart(world):
     async def go():
         w = world(mode="custom", rpm=3200)
         p = await w.start()
-        await w.run(3)
-        await p.set_setting("fan_enabled", True)
-        await p.set_setting("power_owner", "linked")
-        for choice, mode in (("quiet", "low-power"), ("balanced", "balanced"), ("max", "performance")):
-            await p.set_fan_preset(choice)
-            w.ec._switch = 0          # the real firmware drops the table on every mode change
-            await w.run(45)
-            assert p.power.mode() == mode and w.ec.switch() == 1
-            assert p.fan.status == "ok" and p.power_status == "ok"
-        put(w.root, MODE, "custom")   # SteamOS after a restart
-        await w.run(8)
-        assert p.power.mode() == "performance"
-        await p.set_setting("power_owner", "steamos")
-        assert p.power.mode() == "custom"
+        await p.set_game_mode("middle")
+        await w.run(40)
+        assert p.power.mode() == "balanced" and p.fan.requested == 20
+        await p.set_setting("sync_fan", False)
+        assert p._fan_choice() == "balanced"            # nothing jumps
+        await p.set_fan_preset("quiet")
+        await w.run(40)
+        assert p.power.mode() == "balanced" and p.fan.requested == 0
+        await p.set_game_mode("full")
+        await w.run(10)
+        assert p._fan_choice() == "quiet"
+        assert p.power.rails() == {"ppt_pl3_fppt": 41, "ppt_pl2_sppt": 35, "ppt_pl1_spl": 30}
+        await p.set_setting("sync_fan", True)
+        assert p._fan_choice() == "loud"
+        await p.set_game_mode("own")
+        await p.set_profile_value("tdp", 9)
+        assert p._fan_choice() == "quiet"
     asyncio.run(go())
 
 
-def test_linked_power_does_not_fight_steam_forever(world):
+@pytest.mark.parametrize("only_custom", [False, True])
+def test_the_legion_button_steps_through_the_choices(world, only_custom):
+    async def go():
+        w = world(mode="balanced", rpm=1000)
+        p = await w.start()
+        await p.set_game_mode("indie")
+        p.settings["fan_needs_custom"] = only_custom
+        await w.run(5)
+        put(w.root, MODE, "performance")
+        await w.run(8)
+        assert p._power_choice() == "indie"             # just started: that is SteamOS, not a person
+        await w.run(60)
+        order = ["low-power", "balanced", "performance", "custom"]
+        for want in ("middle", "aaa", "full", "indie", "middle"):
+            put(w.root, MODE, order[(order.index(p.power.mode()) + 1) % 4])   # what the firmware does
+            await w.run(8)
+            assert p._power_choice() == want and p.power_status == "ok"
+    asyncio.run(go())
+
+
+def test_power_does_not_fight_steam_forever(world):
     async def go():
         w = world(mode="custom")
         p = await w.start()
-        await p.set_setting("power_owner", "linked")
+        await p.set_game_mode("indie")
         for _ in range(60):
             await w.run(1)
             put(w.root, MODE, "custom")
@@ -539,8 +561,10 @@ def test_three_game_modes(world):
         assert (await p.get_state())["game_mode"] == "off"
         for name, mode in (("indie", "low-power"), ("middle", "balanced"), ("aaa", "performance")):
             assert await p.set_game_mode(name)
+            w.ec._switch = 0          # the real firmware drops the table on every mode change
             await w.run(45)
-            assert p.power.mode() == mode and p.fan.status == "ok" and (await p.get_state())["game_mode"] == name
+            assert p.power.mode() == mode and w.ec.switch() == 1 and p.fan.status == "ok"
+            assert (await p.get_state())["game_mode"] == name
         await p.set_running_game(7, "Small Game")
         await p.set_game_mode("indie")
         await w.run(5)
@@ -557,10 +581,11 @@ def test_three_game_modes(world):
 def test_a_fan_that_only_listens_in_custom_still_gets_quiet(world):
     async def go():
         w = world(mode="balanced", rpm=3200)
+        put(w.root, "/sys/class/hwmon/hwmon0/temp1_input", 55000)
         original = w.ec.step
 
         def step(seconds=1):
-            w.ec.ignores = None if w.sys.read(MODE) == "custom" else 3200
+            w.ec.ignores = None if w.sys.read(MODE) == "custom" else 3700
             original(seconds)
         w.ec.step = step
         p = await w.start()
@@ -571,4 +596,14 @@ def test_a_fan_that_only_listens_in_custom_still_gets_quiet(world):
         await p.set_game_mode("aaa")
         await w.run(45)
         assert set(p.power.rails().values()) == {20} and p.fan.status == "ok"
+    asyncio.run(go())
+
+
+def test_controller_shortcut_side(world):
+    async def go():
+        w = world()
+        put(w.root, "/sys/bus/hid/devices/0003:17EF:61EB.0002/os_mode", "linux")
+        p = await w.start()
+        await w.run(3)
+        assert (await p.get_state())["legion_button"] == "right"
     asyncio.run(go())

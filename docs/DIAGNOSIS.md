@@ -40,7 +40,7 @@ What else it settles:
 
 After the fix the fan stayed calm through two full power offs and a sleep, by ear. With the plugin's fan control off it runs at about 3,600 RPM, which is Lenovo's own curve.
 
-Still open: does the table also work in Quiet, Balanced and Performance mode. So far it was only measured in Custom. If it does not, version 1.6.0 notices and uses Custom with the same watts.
+Still open: does the table also work in Quiet, Balanced and Performance mode. So far it was only measured in Custom. If it does not, Steamy Legion (1.6.0 and later) notices and uses Custom with the same watts.
 
 ## Reading of the first report (loud unit, December 21, 2026)
 
