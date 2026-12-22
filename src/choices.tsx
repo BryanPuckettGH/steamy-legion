@@ -19,7 +19,7 @@ import { openKid } from "./kid";
 import { fanOnTop, powerProblem, sourceAbout, sourceName, T } from "./strings";
 import { ACCENT } from "./styles";
 import { openSwitch } from "./switch";
-import { Note, Row, Slide, VerdictBox, type Act } from "./ui";
+import { Note, Row, runsDown, Slide, VerdictBox, type Act } from "./ui";
 
 /** Before anything else: when the settings change, and then which of them are shown below. */
 export function SourceChoice({ state, show, act }: { state: State; show: (source: Source) => void; act: Act }) {
@@ -46,7 +46,7 @@ export function SourceChoice({ state, show, act }: { state: State; show: (source
       )}
       {saving.stopped && <Note>{S.stopped}</Note>}
       <Row>
-        <div className="sl-metric-label" style={{ padding: "8px 0 6px" }}>{S.when}</div>
+        <div className="sl-metric-label" style={{ padding: "12px 0 6px" }}>{S.when}</div>
         <Focusable className="sl-sec-head" onActivate={change} onClick={change}>
           <span className="sl-sec-title">
             <span style={{ color: ACCENT, display: "inline-flex" }}>{by === "same" ? <FaEquals /> : by === "charger" ? <FaPlug /> : <FaBatteryHalf />}</span>
@@ -72,6 +72,11 @@ export function SourceChoice({ state, show, act }: { state: State; show: (source
               ))}
             </Focusable>
             <div className="sl-note" style={{ marginTop: 6 }}>{sourceAbout(state)}</div>
+            {/* Next to the choices, because they make it last longer or shorter. */}
+            {state.source.live && runsDown(state.sensors) && (
+              <div className="sl-note">{T.battery.left}: {T.battery.about(state.battery.minutes_left)}</div>
+            )}
+            {state.battery.weak_charger && <div className="sl-note" style={{ marginTop: 6, color: "#ffa64d" }}>{T.battery.weak}</div>}
           </>
         )}
         <div className="sl-line" />

@@ -89,7 +89,8 @@ Drag the fan speed for each temperature, or change it with the controller. From 
 
 - **Temperatures, fan speed and watts** in one look, with a history for this session.
 - **Graphics and processor**, for those who want them, under Advanced.
-- **Battery:** charge limit, a warning when it gets hot, and lower watts when it stays hot.
+- **Battery:** how long it still lasts with what you picked, a message when the charger is too weak for it, and a charge limit.
+- **Heat:** a warning when it gets hot, and lower watts when it stays hot.
 - **Kid Mode:** a four digit PIN in front of every setting. It cannot stop someone from removing the app or using Desktop Mode. Forgot the PIN? Uninstall the app in Decky's settings and install it again.
 - **Save and restore settings** as named files on the desktop, an SD card or a USB drive.
 - **[Glowy Legion](https://github.com/BryanPuckettGH/glowy-legion)** is the other half: lights, buttons and startup movies. Each app can install and open the other, and one PIN covers both.

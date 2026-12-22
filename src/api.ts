@@ -71,6 +71,7 @@ export type Fan = {
   max_attempts: number;
   reasserts: number;
   foreign_table: boolean;
+  least_hot?: number;      // percent at 80 °C and above, where the maker's own speed is the least
   auto_quieter: boolean;   // measured, compared with the speeds in use
   choice: string;
   guard_temp: number;
@@ -132,6 +133,7 @@ export type State = {
   ec_ok: boolean;
   ec_error: string | null;
   settings: Settings;
+  battery: { minutes_left: Num; weak_charger: boolean };
   sensors: {
     cpu_c?: Num;
     gpu_c?: Num;
@@ -142,6 +144,8 @@ export type State = {
     control_temp?: Num;
     battery_pct?: Num;
     battery_w?: Num;
+    battery_wh?: Num;
+    battery_status?: string | null;
     ac_online?: boolean;
   };
   rpm: Num;

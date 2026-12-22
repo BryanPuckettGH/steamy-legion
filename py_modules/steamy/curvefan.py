@@ -6,7 +6,8 @@ which speed is asked for at this moment, only which one should be. So a fan coun
 as proven only after it was measured both slow and fast at the right times.
 
 The same rules as in fan.py: 100 % at GUARD_C or without a temperature, never slower
-when it gets hotter, and hand the fan back when something is wrong.
+when it gets hotter, at HOT_C never slower than the maker would turn it, and hand the
+fan back when something is wrong.
 """
 
 import json
@@ -17,6 +18,7 @@ from collections import deque
 from .fan import GUARD_C, GUARD_CLEAR_C, MAX_ATTEMPTS, STEP_TEMPS, SUSPEND_PAUSE_S, interp
 
 SLOWEST = 5             # percent. Nobody has tried whether these fans may stop completely
+HOT_C = 80              # from here on the maker's own speed is the least
 SETTLE_S = 15           # the asked speed must hold this long before the measured one counts
 CONTESTED_PER_MIN = 6   # each time costs twenty writes, so give up sooner than in fan.py
 WRITE_TRIES = 3
@@ -39,6 +41,7 @@ class CurveFan:
         self.gave_up = None           # None, "mismatch", "contested", "write_failed", "error"
         self.attempts = self.reasserts = 0
         self.foreign_table = False
+        self.least = 0                # percent at HOT_C, see _makers_least
         self.proven = False
         self._again = True            # tell the device once more, also if it seems to know
         self._write_fails = 0
@@ -64,6 +67,21 @@ class CurveFan:
 
     def available(self):
         return bool(self._fans())
+
+    def _makers_least(self):
+        """Percent at HOT_C with the maker's own speeds, which are in the files until ours are written."""
+        least = 0
+        for fan in self._fans():
+            curve = [(self.s.int(f"{fan}_auto_point{i}_temp"), self.s.int(f"{fan}_auto_point{i}_pwm"))
+                     for i in range(1, self.points + 1)]
+            if any(None in point for point in curve) or curve != sorted(curve):
+                continue      # not something to rely on
+            speed = curve[-1][1]
+            for (t0, v0), (t1, v1) in zip(curve, curve[1:]):
+                if t0 <= HOT_C < t1:
+                    speed = v0 + (v1 - v0) * (HOT_C - t0) / (t1 - t0)
+            least = max(least, round(speed * 100 / 255))
+        return least
 
     def _wanted(self, steps):
         """[(temperature, 0-255)] for every point the device has."""
@@ -104,6 +122,7 @@ class CurveFan:
         else:
             self.foreign_table = True     # another tool's: say so, do not touch it
             self.event("foreign_table")
+        self.least = self._makers_least()
 
     def _drop_marker(self):
         try:
@@ -199,7 +218,7 @@ class CurveFan:
             self.release()
             self.status = "gave_up"
             return
-        steps = [100] * len(STEP_TEMPS) if guard else steps
+        steps = [100 if guard else max(v, self.least) if t >= HOT_C else v for t, v in zip(STEP_TEMPS, steps)]
         if not self._hold(now, self._wanted(steps), guard):
             return
         self.requested = 100 if guard else max(SLOWEST, interp(steps, temp))
@@ -286,5 +305,5 @@ class CurveFan:
         return {
             "status": self.status, "driving": self.driving, "requested": self.requested, "requested_rpm": None,
             "step": None, "gave_up": self.gave_up, "attempts": self.attempts, "max_attempts": MAX_ATTEMPTS,
-            "reasserts": self.reasserts, "foreign_table": self.foreign_table,
+            "reasserts": self.reasserts, "foreign_table": self.foreign_table, "least_hot": self.least,
         }

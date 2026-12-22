@@ -21,9 +21,9 @@ const T_MAX = 95;
 const x = (t: number) => LEFT + ((Math.max(T_MIN, Math.min(T_MAX, t)) - T_MIN) / (T_MAX - T_MIN)) * (RIGHT - LEFT);
 
 /** Moving one point drags its neighbours, so the curve can never go down. The last
- * point is the safety limit and always stays at 100. */
-export function moveStep(steps: number[], index: number, value: number, slowest: number) {
-  const v = Math.max(slowest, Math.min(100, Math.round(value / STEP) * STEP));
+ * point is the safety limit and always stays at 100. `least`: for each point. */
+export function moveStep(steps: number[], index: number, value: number, least: number[]) {
+  const v = Math.max(least[index], Math.min(100, Math.round(value / STEP) * STEP));
   return steps.map((old, i) =>
     i === steps.length - 1 ? 100 : i === index ? v : i > index ? Math.max(old, v) : Math.min(old, v),
   );
@@ -130,8 +130,9 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
   const { step_temps: temps, presets, choice } = first.fan;
   const last = temps.length - 1;
   const names = T.fan.list(first);
-  const slowest = first.can.fan_slowest;
-  const [steps, setSteps] = useState(() => startCurve(first).map((v) => Math.max(slowest, v)));
+  const hot = Math.ceil((first.fan.least_hot ?? 0) / STEP) * STEP;
+  const least = temps.map((t) => Math.max(first.can.fan_slowest, t >= 80 ? hot : 0));
+  const [steps, setSteps] = useState(() => startCurve(first).map((v, i) => Math.max(least[i], v)));
   const [selected, setSelected] = useState(2);
   const [now, setNow] = useState<number | null>(first.sensors.control_temp ?? null);
   const [failed, setFailed] = useState(false);
@@ -149,7 +150,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
     (closeModal ?? close)();
     done();
   };
-  const move = (i: number, v: number) => setSteps((old) => moveStep(old, i, v, slowest));
+  const move = (i: number, v: number) => setSteps((old) => moveStep(old, i, v, least));
   const save = async () => {
     try {
       const ok = (await api.setSteps(steps, source.shown)) && (choice === "custom" || (await api.setFanPreset("custom", source.shown)));
@@ -217,7 +218,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
           </Focusable>
         )}
         <div className="sl-note" style={{ marginTop: 8, color: failed || risky ? "#ffa64d" : undefined }}>
-          {failed ? C.failed : risky ? C.risky(first, risky) : C.guard(temps[last])}
+          {failed ? C.failed : risky ? C.risky(first, risky) : C.guard(temps[last], first)}
         </div>
       </div>
     </ConfirmModal>

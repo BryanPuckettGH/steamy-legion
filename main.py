@@ -46,6 +46,8 @@ GAME_SETTLED_S = 15   # the same after a game starts or stops, or the charger ch
 SWITCH_S = 3          # a plug that wiggles does not switch back and forth
 OVERRIDE_RETRY_S = 10    # pause between two attempts to switch the override off
 OVERRIDE_TRIES = 6       # within ten minutes, then something else wants it on
+DRAW_S = 90           # the battery's watts are averaged over this long, because games go up and down
+WEAK_POINTS = 3       # a Legion Go loses a point or two on the charger and gets them back. This is more
 STOPPED_HOT_C = 80    # a standing fan is fine on a cool device, never at this temperature
 LOUDER_RPM = 800      # this much can be heard
 OVER_S = 45           # this long clearly above the limit is no short burst any more
@@ -95,6 +97,9 @@ class Plugin:
         self._auto_rpm = {}           # the slowest the maker's own fan turned: temperature // 5 -> RPM
         self._louder_since = None
         self.auto_quieter = False     # than the speeds somebody chose
+        self._flow = deque(maxlen=DRAW_S)      # watts out of (below 0) or into the battery, one per second
+        self._most_plugged = None     # the highest battery level since the charger went in
+        self.weak_charger = False     # plugged in, and the battery still goes down
         self._over_since = None
         self.limit_ignored = False    # the watts were accepted, but the chip uses more
         self.seen_watts = {}          # (mode, plugged in): what the device itself said, where it can
@@ -141,8 +146,9 @@ class Plugin:
         self._force = True
         self._mode, self._mode_since = None, 0
         self._calm_at = 0             # no new watts before this moment
-        # Parts to put back as soon as that is allowed. On a Deck _unload may have left some.
-        self._give_back = set(PARTS) if hand.download_watts else set()
+        # Parts to put back as soon as that is allowed. At first all: Decky or a crash may
+        # have ended this app too early, and other choices can be in use by now.
+        self._give_back = set(PARTS)
         self._downloads, self._downloads_at = False, -1e9     # see _downloading
         self._repeat = []             # when to write them once more, whatever the files say
         self._held = False            # the battery is low, and the maker holds the watts
@@ -345,6 +351,7 @@ class Plugin:
                 self._keep_override_off(now, temp)
                 self._note_mode(now)
                 await self._watch_battery(now, s["ac_online"], s["battery_pct"])
+                await self._watch_charger(s)
                 self._watch_noise(now, temp, s)
                 self._watch_wake(now, temp)
                 await self._watch_stopped(now, temp)
@@ -489,6 +496,34 @@ class Plugin:
             return
         self._switch_since = None
         self._switch(source, saving, percent)
+
+    async def _watch_charger(self, s):
+        """How fast the battery empties, and whether the charger gives enough."""
+        flow, percent = s["battery_w"], s["battery_pct"]
+        if flow is None or self._flow and (flow < 0) != (self._flow[-1] < 0):
+            self._flow.clear()
+        if flow is not None:
+            self._flow.append(flow)
+        if not s["ac_online"] or percent is None:
+            self._most_plugged, self.weak_charger = None, False
+            return
+        average = self._average_flow()
+        if average is not None and average >= 0:      # it charges, so start counting again
+            self._most_plugged, self.weak_charger = percent, False
+        self._most_plugged = max(self._most_plugged or 0, percent)
+        if (not self.weak_charger and percent <= self._most_plugged - WEAK_POINTS
+                and average is not None and average < -2 and percent < self.power.charge_stops_at() - 5):
+            self.weak_charger = True
+            self._event("weak_charger", battery=percent, watts=average)
+            await decky.emit("weak_charger", percent)
+
+    def _average_flow(self):
+        return round(sum(self._flow) / len(self._flow), 1) if len(self._flow) >= 15 else None
+
+    def _minutes_left(self):
+        """Until the battery is empty, if everything stays as it is now."""
+        flow, held = self._average_flow(), self.sensors.get("battery_wh")
+        return round(held / -flow * 60) if flow is not None and flow < -0.5 and held else None
 
     def _something_happened(self, now):
         """The charger or a wake-up. Many devices then change their watts by themselves,
@@ -744,6 +779,7 @@ class Plugin:
         ok = await asyncio.to_thread(self.power.apply, prof, self._enabled, again, 1 if held else 3)
         self.power_status = "ok" if ok else "low_battery" if held else "failed"
         self._looked_at = -1e9
+        self._flow.clear()          # what the battery gave before says nothing about now
         mode = prof.get("mode")
         self.applied_tdp = prof["tdp"] if self._enabled("tdp") and not mode else None
         self._event("power_applied", ok=ok, tdp=self.applied_tdp, mode=mode)
@@ -849,6 +885,7 @@ class Plugin:
             "sister": system.plugins(decky.DECKY_HOME).get(update.SISTER),
             "saving": {"on": self.saving, "stopped": self.saving_stopped,
                        "waiting": self.saver.waiting(self._extras())},
+            "battery": {"minutes_left": self._minutes_left(), "weak_charger": self.weak_charger},
             "sensors": self.sensors, "rpm": self.rpm, "mode": self._mode,
             "mode_change": None if self.mode_change is None else {
                 "was": self.mode_change["was"], "by_plugin": self.mode_change["by_plugin"],

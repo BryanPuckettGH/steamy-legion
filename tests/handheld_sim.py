@@ -31,6 +31,8 @@ What it copies from the kernel source, because plain files hide these mistakes:
 - OneXPlayer: a color is only shown while `effect` is monocolor (the OneXPlayer 3 switches to it by itself)
 - Legion lights take nothing useful before `profile` was written. After the controllers restart (k.pads_restart())
   that is so again: `profile` cannot be read, writes are accepted and read back right, and nothing shows
+- Legion Go S: writing "dynamic" into the lights' `mode` takes nothing and answers 0 (a driver fault in Linux 7.2 and
+  7.3), and Python's f.write() then tries for ever. "dynamic" is the Windows sync, so a device can start with it
 - Legion Go family: the color it starts with (36 34 153) is above the limit newer kernels set (100)
 - Legion Go 2: k.charge_conflict() makes charge_types unreadable, while writing it still works
 - Xbox Ally (RC73YA): it has watts files that take values and do nothing. SteamOS uses power1_cap there
@@ -56,6 +58,7 @@ NOT copied: anything about noise, heat or real watts. Limits marked assumed in d
 
 import errno
 import glob
+import inspect
 import os
 import shutil
 import threading
@@ -106,6 +109,7 @@ class Kernel:
         self.chip = None
         self.led_at = self.led_since = 0.0
         self.saved = 0
+        self.patient = False
         self.vibration = None             # ROG Ally: sent straight to the controller, the file does not show it
         self.led_notes = []
         self.maker = ("valve" if code in ("Jupiter", "Galileo") else "lenovo" if code.startswith("83") else
@@ -267,6 +271,8 @@ class Kernel:
         go_s = self.code in ("83L3", "83N6", "83Q2", "83Q3")
         tops = LENOVO_MAX["go_s" if go_s else "83E1" if self.code == "83E1" else "83N"]
         self._rails("lenovo-wmi-other-0", [(5, t) for t in tops])
+        for rail, v in zip(RAILS, (25, 30, 35)):      # the driver has this file; what it says on a real one is not known
+            self.put(f"{self.attrs}/{rail}/default_value", v, ro=True)
         self.kind = "go_s" if go_s else self.code if self.code == "83E1" else "83N"
         self.taken = set()
         self._other_watts("balanced")
@@ -386,7 +392,10 @@ class Kernel:
         self.fan = self._hwmon("gpdfan", fan1_input=3000, pwm1=100, pwm1_enable=2)
 
     def _oxp(self):
-        self.fan = self._hwmon("oxp_ec", fan1_input=3000, pwm1=100, pwm1_enable=2)
+        if self.code == "OXP-APEX":       # the fan and battery driver (oxpec) of SteamOS 3.9.10 does not know the OneXPlayer 3
+            self.fan = self._hwmon("oxp_ec", fan1_input=3000, pwm1=100, pwm1_enable=2)
+            self.put(f"{self.bat}/charge_control_end_threshold", 100)
+            self.put(f"{self.bat}/charge_behaviour", "[auto] inhibit-charge inhibit-charge-awake")
         if self.code == "OXP-3":
             for extra in ("guide_button", "rear_logo"):
                 self._led(f"oxp:rgb:{extra}", "red green blue", "255 255 255", 100, effect="monocolor", effect_index="monocolor breathing")
@@ -394,7 +403,7 @@ class Kernel:
                   effect_index="aurora birthday_cake flowing_light chroma_popping neon monocolor", speed_range="0-9",
                   enabled_index="false true")
         self.put(f"{self.led}/multi_max_intensity", "255 255 255", ro=True)
-        self._usb("1a2c", "b001", gamepad_mode="xinput", rumble_intensity="5")
+        self._usb("1a86", "fe00", gamepad_mode="xinput", rumble_intensity="5", rumble_intensity_range="0-5")
 
     def _other(self):
         pass
@@ -490,6 +499,9 @@ class Kernel:
             parts = value.split()
             if len(parts) != 2 or not all(p.isdecimal() and int(p) <= (64 if self.older else 100) for p in parts):
                 no(errno.EINVAL)
+        elif name == "rumble_intensity" and self.maker == "oxp":
+            if value not in "012345" or not value:
+                no(errno.EINVAL)
         elif self.maker == "zotac" and folder.endswith("/rgb"):
             if value not in {"effect": ("0", "1", "2", "3", "4", "240"), "speed": ("0", "1", "2"), "brightness": tuple("01234")}[name]:
                 no(errno.EINVAL)
@@ -499,6 +511,14 @@ class Kernel:
                 no(errno.EINVAL)
             return min(int(value), int(self.get(f"{folder}/max_brightness")))
         elif name == "effect" and value not in self.get(f"{folder}/effect_index").split():
+            no(errno.EINVAL)
+        elif name == "mode" and self.kind == "go_s" and folder == self.led and value == "dynamic":
+            # A fault in the driver (Linux 7.2 to 7.3): it takes nothing and answers 0, so Python's f.write() tries
+            # again for ever. Only os.write() comes back.
+            if not self.patient:
+                self.led_notes.append("light: mode \"dynamic\" was written on a Legion Go S, on the real one that write never ends")
+            return self.get(path)
+        elif name == "mode" and folder == getattr(self, "led", None) and value not in ("dynamic", "custom"):
             no(errno.EINVAL)
         elif name == "speed":
             lo, hi = self.get(f"{folder}/speed_range").split("-")
@@ -599,6 +619,7 @@ class Kernel:
     # ------------------------------------------------------------ things that happen
     def attach(self, app_sys):
         """Gives the app's own Sys object the kernel's behaviour on writes."""
+        self.patient = "os.write" in inspect.getsource(getattr(app_sys, "write", self.write))      # a write that takes nothing does not hold it up
         def write(path, value):
             try:
                 self.write(path, value)

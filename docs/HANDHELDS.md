@@ -33,7 +33,7 @@ On a handheld that is not in these lists, Steamy Legion changes nothing at all. 
 
 ## What to expect
 
-- **Quieter is not a promise.** Only on the original Legion Go does Steamy Legion decide how slowly the fan turns. On a ROG Ally or an MSI Claw, Automatic is usually the quietest, and the other choices are there to keep it cooler. If your own speeds turn out louder than Automatic, the app tells you.
+- **Quieter is not a promise.** Only on the original Legion Go does Steamy Legion decide how slowly the fan turns. On a ROG Ally or an MSI Claw, Automatic is usually the quietest, and the other choices are there to keep it cooler. If your own speeds turn out louder than Automatic, the app tells you. At 80°C and more they are never slower than the maker's own.
 - **Legion Go S with your own watts.** The fan is louder then: one owner measured 3,390 RPM with own watts and 3,100 RPM in Lenovo's Balanced mode, both at about 21 W. The choices by game use Lenovo's modes.
 - **Low battery.** At about 20% a Legion Go 2 or Legion Go S holds the watts itself. The app says so and waits.
 - **Steam Deck.** While games download with the screen off, SteamOS keeps the watts very low and the fan slow. Steamy Legion writes nothing then.

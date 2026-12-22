@@ -285,15 +285,16 @@ class Power:
     def rails(self):
         return {r: self._rail_int(r, "current") for r in self.rail_names()}
 
-    def limits(self, rail):
-        """(lowest, highest) watts right now. None where the device does not say."""
+    def limits(self, rail, ours=True):
+        """(lowest, highest) watts right now. None where the device does not say.
+        `ours`: for watts of this app, and not for what was there before it."""
         lo, hi = (self._rail_int(rail, k) for k in ("min", "max"))
         if self.h.caps:
             # Some owners have raised the normal limit of a Steam Deck. It stays as high as it was.
             most = max(self.h.caps[1], self._rail_int(rail, "default") or 0)
             lo = max(self.h.caps[0], lo or 0)
             hi = min(most, hi or most)
-        if self.h.least and lo is not None:
+        if ours and self.h.least and lo is not None:
             lo = max(lo, self.h.least[RAILS.index(rail)])
         return lo, hi
 
@@ -396,14 +397,30 @@ class Power:
 
     def _write_rails(self, rails):
         """Old values, kept inside today's limits."""
-        ok = True
+        old = {}
         for r, w in rails.items():
-            lo, hi = self.limits(r)
+            lo, hi = self.limits(r, ours=False)
             if w is None or w < (lo or 1):      # seen on a Claw: 0 after a start, and then refused
                 w = self._rail_int(r, "default")
-            if w and not self._rail_write(r, min(hi or w, w)):
-                ok = False
-        return ok
+            if w:
+                old[r] = min(hi or w, w)
+        for attempt in range(3):
+            if attempt:
+                self._listen_again()
+            ok = all([self._rail_write(r, w) for r, w in old.items()])
+            if not self.h.takes_once:
+                return ok
+            time.sleep(self.delay)      # it drops a second value without a word, so look
+            if ok and all(self._rail_int(r, "current") == w for r, w in old.items()):
+                return True
+        return False
+
+    def _listen_again(self):
+        """Some take new watts only once while Custom is on. Leaving it and coming back helps."""
+        if self.h.takes_once and self.mode() == "custom":
+            for mode in (self.pick(LOW), "custom"):
+                self._mode_write(mode)
+                time.sleep(self.delay)
 
     def _start(self, rail):
         """What the driver shows for a rail before anybody asked for something."""
@@ -432,9 +449,8 @@ class Power:
         self._note_asked(rails)
         self.asked = rails.get(STEADY)
         for attempt in range(retries):
-            if attempt and self.h.takes_once and mode == "custom":
-                self._mode_write(self.pick(LOW))      # and back: then it listens once more
-                time.sleep(self.delay)
+            if attempt:
+                self._listen_again()
             if mode and self.mode() != mode:
                 self._mode_write(mode)
                 time.sleep(self.delay)
@@ -641,6 +657,11 @@ class Power:
         v = self.charge_type()
         return (v == "Long_Life" or v == "0" and self.h.charge_zero
                 or bool(v and v.isdecimal() and 0 < int(v) <= CHARGE_TO))
+
+    def charge_stops_at(self):
+        """Percent. From a little below that the battery may go down on purpose, also on the charger."""
+        v = self.charge_type() or ""
+        return int(v) if v.isdecimal() and 0 < int(v) < 100 else CHARGE_TO if self.charge_limited() else 100
 
     def limit_charge(self):
         cur = self.charge_type()

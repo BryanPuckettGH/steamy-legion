@@ -1,5 +1,16 @@
 [
   {
+    "version": "2.9.0",
+    "date": "2026-12-22",
+    "changes": [
+      "New: the app says how long the battery still lasts with what you picked. It is right above the choices, and changes with them.",
+      "New: a message when the battery goes down although the charger is in. Then the charger is too weak for what you picked.",
+      "ROG Ally and MSI Claw: your own fan speeds are never slower than the maker's own when it gets hot.",
+      "Legion Go 2 and Legion Go S: \"Off\" now also brings back watts that you had set in Steam before.",
+      "If the app was ended too early, it puts back what is left over the next time it starts."
+    ]
+  },
+  {
     "version": "2.8.0",
     "date": "2026-12-22",
     "changes": [

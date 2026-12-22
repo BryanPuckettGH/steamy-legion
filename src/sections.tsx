@@ -8,7 +8,7 @@ import { KidGroup } from "./kid";
 import { openTell } from "./newcomer";
 import { AdvancedPower, HeatGroup } from "./power";
 import { diagnosisLines, diagnosisVerdict, sourceName, T } from "./strings";
-import { batteryFlow, deg, Group, Note, Row, Slide, Toggle, VerdictBox, watts, type Act } from "./ui";
+import { batteryFlow, deg, Group, Note, Row, runsDown, Slide, Toggle, VerdictBox, watts, type Act } from "./ui";
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -23,8 +23,15 @@ export function BatterySection({ state, act }: { state: State; act: Act }) {
           <span>
             {x.battery_pct ?? "–"}%, {batteryFlow(x)}
           </span>
+          {runsDown(x) && (
+            <>
+              <span>{B.left}</span>
+              <span>{B.about(state.battery.minutes_left)}</span>
+            </>
+          )}
         </div>
       </Row>
+      {state.battery.weak_charger && <Note warn>{B.weak}</Note>}
       {power.charge_supported && state.supported && (
         <Toggle
           label={B.limit}

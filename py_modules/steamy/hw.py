@@ -68,9 +68,16 @@ class Sys:
         return None if v is None else round(v / scale, digits)
 
     def write(self, path, value):
+        """One try only. A driver may take nothing and not call that an error, and
+        Python's own write() would then try again for ever."""
+        data = str(value).encode()
         try:
-            with open(self.root + path, "w") as f:
-                f.write(str(value))
+            fd = os.open(self.root + path, os.O_WRONLY | os.O_TRUNC)
+            try:
+                if data and not os.write(fd, data):
+                    raise OSError("nothing was taken")
+            finally:
+                os.close(fd)
             return True
         except OSError as e:
             self.log(f"write {path}={value} failed: {e}")
@@ -218,6 +225,17 @@ def battery(s):
     return own[0] if own else "/sys/class/power_supply/BATT"
 
 
+def _battery_energy(s, bat):
+    """(watts, watt-hours) it gives or takes, and still holds. Batteries count in watts or in amperes."""
+    watts, held = s.num(f"{bat}/power_now", 1_000_000, 3), s.num(f"{bat}/energy_now", 1_000_000, 3)
+    volts = s.num(f"{bat}/voltage_now", 1_000_000, 3)
+    if volts:
+        amps, amp_hours = s.num(f"{bat}/current_now", 1_000_000, 3), s.num(f"{bat}/charge_now", 1_000_000, 3)
+        watts = amps * volts if watts is None and amps is not None else watts
+        held = amp_hours * volts if held is None and amp_hours is not None else held
+    return None if watts is None else abs(watts), held
+
+
 def fan_rpm(s):
     """The fastest fan the kernel knows. Only for devices whose fan chip we do not read ourselves."""
     speeds = [s.int(f) for f in s.glob("/sys/class/hwmon/hwmon*/fan*_input")]
@@ -237,7 +255,10 @@ def read_sensors(s):
     freqs = [s.int(f) for f in s.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq")]
     freqs = [f for f in freqs if f]
     status = s.read(f"{bat}/status")
+    now_w, held = _battery_energy(s, bat)
     bat_w = s.num(f"{bath}/power1_input", 1_000_000) if bath else None
+    if bat_w is None and now_w is not None:
+        bat_w = round(now_w, 1)
     if bat_w is not None and status == "Discharging":
         bat_w = -bat_w
     apu_w = s.num(f"{gpu}/power1_input", 1_000_000) if gpu else None
@@ -254,6 +275,7 @@ def read_sensors(s):
         "battery_pct": s.int(f"{bat}/capacity"),
         "battery_status": status,
         "battery_w": bat_w,
+        "battery_wh": None if held is None else round(held, 1),
         "ac_online": plugged_in(s) or status == "Charging",
     }
     # Never trust a sensor that returns nonsense: that counts as "cannot be read".

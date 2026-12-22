@@ -168,6 +168,9 @@ export default definePlugin(() => {
   const onRunsAgain = addEventListener<[]>("fan_runs_again", () => {
     toaster.toast({ title: T.name, body: T.toast.runsAgain, icon });
   });
+  const onWeak = addEventListener<[percent: number]>("weak_charger", () => {
+    toaster.toast({ title: T.toast.weakTitle, body: T.toast.weak, icon, duration: 10000 });
+  });
   const onDiagnosis = addEventListener<[conclusion: string]>("diagnosis_done", () => {
     toaster.toast({ title: T.name, body: T.toast.diagnosis, icon });
   });
@@ -234,6 +237,7 @@ export default definePlugin(() => {
       removeEventListener("saving_started", onSaving);
       removeEventListener("fan_stopped_hot", onStopped);
       removeEventListener("fan_runs_again", onRunsAgain);
+      removeEventListener("weak_charger", onWeak);
       clearInterval(gameTimer);
       stopReplacing();
       hooks.forEach((h) => h.unregister());

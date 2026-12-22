@@ -293,7 +293,10 @@ export const T = {
     faster: "Faster",
     slower: "Slower",
     startFrom: "Start from",
-    guard: (t: number) => `Safety: from ${t}°C the fan always runs at 100%.`,
+    guard: (t: number, s: State) =>
+      s.fan.least_hot
+        ? `Safety: from ${t}°C the fan always runs at 100%, and at 80°C never slower than ${s.handheld.maker} would turn it.`
+        : `Safety: from ${t}°C the fan always runs at 100%.`,
     risky: (s: State, t: number) => `That is very little air at ${t}°C. The ${me(s)} may get hot and games may slow down.`,
     failed: "These speeds could not be saved. Try again.",
     save: "Save and use",
@@ -384,9 +387,20 @@ export const T = {
   battery: {
     title: "Battery and alerts",
     level: "Battery",
-    charging: (w: number) => `charging at ${w.toFixed(1)} W`,
-    using: (w: number) => `using ${Math.abs(w).toFixed(1)} W`,
+    charging: (w: number) => `charging at ${w.toFixed(1)}\u00a0W`,
+    using: (w: number) => `using ${Math.abs(w).toFixed(1)}\u00a0W`,
+    /** When the watts cannot be read. */
+    status: { Charging: "charging", Discharging: "on battery", Full: "full" } as Record<string, string>,
     idle: "not charging",
+    left: "Battery left",
+    about: (minutes: Num) => {
+      if (minutes == null) return "measuring";
+      if (minutes < 10) return "under 10\u00a0min";
+      const m = minutes < 60 ? Math.round(minutes / 5) * 5 : Math.round(minutes / 10) * 10;
+      const [hours, rest] = [Math.floor(m / 60), m % 60];
+      return `about ${[hours && `${hours}\u00a0h`, rest && `${rest}\u00a0min`].filter(Boolean).join(" ")}`;
+    },
+    weak: "The charger gives less than the device uses, so the battery goes down. Pick fewer watts, or use a stronger charger.",
     limit: "Stop charging at about 80%",
     limitHelp: "Good for the battery if it is usually plugged in",
     limitAlready: "The device is already limiting its charge",
@@ -496,6 +510,8 @@ export const T = {
         ? "The fan does not turn. Open Steamy Legion to see what helps."
         : `The fan is standing still at ${Math.round(t)}°C. Close the game and let it cool down.`,
     runsAgain: "The fan is running again.",
+    weakTitle: "The charger is too weak",
+    weak: "The battery goes down although it is plugged in. Pick fewer watts, or use a stronger charger.",
     gaveUpTitle: "The fan is not listening",
     gaveUp: "The firmware has the fan again. Open Steamy Legion to see why.",
   },

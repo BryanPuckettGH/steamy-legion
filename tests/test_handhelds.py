@@ -362,3 +362,118 @@ def test_every_handheld_is_in_the_list_for_people():
         models.update((code, kind) for code, (kind, _) in boards.items())
     assert set(models.values()) == set(handhelds.KNOWN)
     assert [code for code in models if code not in text] == []
+
+
+@pytest.mark.parametrize("code, least", [("RC72LA", 74), ("MS-1T52", 67)])
+def test_hot_is_never_slower_than_the_maker(world, code, least):
+    """An own curve may be as calm as somebody likes, but not where it gets hot."""
+    async def go():
+        w = world(code=code)
+        p = await w.start()
+        await p.set_fan_preset("custom")
+        await p.set_steps([5, 5, 5, 5, 5, 100])
+        w.kernel.heat(80)
+        await w.run(5)
+        fan = (await p.get_state())["fan"]
+        assert fan["least_hot"] == fan["requested"] == least
+        for f in p.fan._fans():
+            curve = dict((w.sys.int(f"{f}_auto_point{i}_temp"), w.sys.int(f"{f}_auto_point{i}_pwm")) for i in range(1, 7))
+            assert curve[80] * 100 / 255 > least - 1.2 and curve[70] < 20
+        await p.set_control("off")
+        await w.run(3)
+        assert p.fan._makers_least() == least      # and theirs came back
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("code", ["83N0", "83L3", "83E1", "RC72LA", "G0A1W"])
+@pytest.mark.parametrize("numbers", [(12, 16, 21), (10, 10, 10)])
+def test_somebody_s_own_watts_come_back(world, code, numbers):
+    """Steam's own slider sets them in Custom, too. A Go 2 takes new watts only once while
+    Custom is on, and drops the next ones without a word."""
+    async def go():
+        w = world(code=code)
+        k = w.kernel
+        k.write(f"{PP}/profile", "custom" if "custom" in k.get(f"{PP}/choices") else "performance")
+        rails = [f"{k.attrs}/{r}/current_value" for r in ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt")]
+        for path, watts in zip(rails, numbers):
+            lo, hi = (int(k.get(path.replace("current", what))) for what in ("min", "max"))
+            k.write(path, min(hi, max(lo, watts)))
+        before = [k.get(path) for path in rails]
+        p = await w.start()
+        for picked in ("aaa", "own", "full", "indie"):
+            await p.set_game_mode(picked)
+            await w.run(8)
+            await p.set_control("off")
+            await w.run(8)
+            assert [k.get(path) for path in rails] == before, picked
+            assert "tdp" not in p.power.originals
+    asyncio.run(go())
+
+
+def test_killed_on_battery_and_started_on_the_charger(world):
+    """Nobody put anything back, and the choices for the charger control nothing."""
+    async def go():
+        w = world(code="83E1")
+        p, before = await w.start(), files(w)
+        await p.set_switch("charger")
+        await p.set_game_mode("full", "battery")
+        await p.set_engine("cpu", "battery", "battery")
+        await p.set_control("off", "charger")
+        await w.run(8)
+        for t in p.tasks:
+            t.cancel()
+        await asyncio.gather(*p.tasks, return_exceptions=True)
+        w.waiting.clear()
+        w.kernel.plug(True)
+        p = await w.start()
+        await w.run(12)
+        assert p.source == "charger" and p.power.originals == {}
+        now, charger = files(w), ("/power_supply/", "/ppt_pl")      # those change with the charger anyway
+        assert [f for f in before if now[f] != before[f] and not any(c in f for c in charger)] == []
+    asyncio.run(go())
+
+
+def test_time_left_and_a_weak_charger(world, monkeypatch):
+    async def go():
+        sent = []
+
+        async def emit(*a):
+            sent.append(a)
+        monkeypatch.setattr(main.decky, "emit", emit)
+        w = world(code="Galileo")
+        bat = w.kernel.bat
+        for name, value in (("current_now", 1_500_000), ("voltage_now", 8_000_000), ("charge_now", 3_000_000)):
+            w.kernel.put(f"{bat}/{name}", value)      # counts in amperes, like the Deck's
+        p = await w.start()
+        await w.run(20)
+        st = await p.get_state()
+        assert (st["sensors"]["battery_w"], st["sensors"]["battery_wh"]) == (-12.0, 24.0)
+        assert st["battery"] == {"minutes_left": 120, "weak_charger": False}
+
+        w.kernel.plug(True)
+        w.kernel.put(f"{bat}/status", "Discharging")       # what it takes is more than what it gets
+        for percent in (60, 59, 58):
+            w.kernel.put(f"{bat}/capacity", percent)
+            await w.run(30)
+        assert not (await p.get_state())["battery"]["weak_charger"]       # a point or two is normal
+        w.kernel.put(f"{bat}/capacity", 57)
+        await w.run(5)
+        assert (await p.get_state())["battery"]["weak_charger"]
+        w.kernel.put(f"{bat}/capacity", 55)
+        await w.run(60)
+        assert [a for a in sent if a[0] == "weak_charger"] == [("weak_charger", 57)]     # once is enough
+        w.kernel.put(f"{bat}/status", "Charging")
+        await w.run(20)
+        st = await p.get_state()
+        assert st["battery"] == {"minutes_left": None, "weak_charger": False}
+
+        # A charge limit was set while the battery was fuller: it goes down on purpose.
+        w.kernel.put(p.power.charge_file(), 80)
+        w.kernel.put(f"{bat}/capacity", 90)
+        await w.run(20)
+        w.kernel.put(f"{bat}/status", "Discharging")
+        for percent in range(89, 75, -1):
+            w.kernel.put(f"{bat}/capacity", percent)
+            await w.run(30)
+        assert not (await p.get_state())["battery"]["weak_charger"]
+    asyncio.run(go())
