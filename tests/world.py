@@ -26,8 +26,11 @@ class World:
             self.sys = self.kernel.attach(main.hw.Sys(str(self.root), log=lambda text: None))
         else:
             self.sys = legion_go(self.root, product=product, mode=mode)
-        for name, value in {"SETTINGS": tmp_path / "s/settings.json", "SETTINGS_ROOT": tmp_path, "RUNTIME": tmp_path / "run"}.items():
-            monkeypatch.setattr(main, name, str(value))
+        for name, value in {"SETTINGS_DIR": tmp_path / "Steamy Power", "RUNTIME_DIR": tmp_path / "data/Steamy Power",
+                            "DIR": tmp_path / "decky/plugins/Steamy Power"}.items():
+            value.mkdir(parents=True, exist_ok=True)
+            monkeypatch.setattr(main.decky, f"DECKY_PLUGIN_{name}", str(value))
+        main.find_folders()
         monkeypatch.setattr(main.hw, "Sys", lambda log=None: self.sys)
         monkeypatch.setattr(main.hw, "EC", lambda log=None: self.ec)
         # A stand-in module: patching the real one would stop asyncio's own clock.

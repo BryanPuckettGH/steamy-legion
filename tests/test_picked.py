@@ -159,7 +159,8 @@ def test_the_other_app_picked(world):
     asyncio.run(go())
 
 
-def test_kid_mode_and_uninstalling(world, monkeypatch):
+@pytest.mark.parametrize("theirs", ["Glowy Legion", "Glowy Lights", "Remappy Buttons"])
+def test_kid_mode_and_uninstalling(world, monkeypatch, theirs):
     async def go():
         w = world(code="83E1")
         p = await w.start()
@@ -169,10 +170,10 @@ def test_kid_mode_and_uninstalling(world, monkeypatch):
         p.kid.unlock("1234")
         assert await p.pick_handheld("toaster") is False
         assert await p.pick_handheld("go2") and p.picked.get() == "go2"
-        monkeypatch.setattr(main.system, "plugins", lambda home: {main.update.SISTER: True})
+        monkeypatch.setattr(main.rename, "installed", lambda home: {theirs: True})
         await p._uninstall()
         assert p.picked.get() == "go2"
-        monkeypatch.setattr(main.system, "plugins", lambda home: {})
+        monkeypatch.setattr(main.rename, "installed", lambda home: {})
         await p._uninstall()
         assert p.picked.get() is None
     asyncio.run(go())
@@ -257,14 +258,16 @@ def test_the_welcome_window_comes_once_per_handheld(world):
 
 @pytest.mark.parametrize("theirs,asked", [('{"welcomed": "83E1"}', True), ('{"welcomed": "83N0"}', False), ("{}", False), ("nonsense", False),
                                           ("[]", False), (None, False)])
-def test_the_other_app_has_asked_already(world, tmp_path, monkeypatch, theirs, asked):
+@pytest.mark.parametrize("name,folder", [("Glowy Legion", "Glowy Legion"), ("Glowy Legion", "Glowy Lights"), ("Glowy Lights", "Glowy Lights"),
+                                         ("Remappy Buttons", "Remappy Buttons")])
+def test_another_app_has_asked_already(world, tmp_path, monkeypatch, theirs, asked, name, folder):
     """Then this one does not ask again which handheld it is."""
     monkeypatch.setattr(main.decky, "DECKY_HOME", str(tmp_path / "decky"))
-    for folder in ("plugins/glowy", "settings/glowy"):
-        (tmp_path / "decky" / folder).mkdir(parents=True)
-    (tmp_path / "decky/plugins/glowy/plugin.json").write_text('{"name": "Glowy Legion"}')
+    for d in ("plugins/glowy", f"settings/{folder}"):
+        (tmp_path / "decky" / d).mkdir(parents=True)
+    (tmp_path / "decky/plugins/glowy/plugin.json").write_text(json.dumps({"name": name}))
     if theirs:
-        (tmp_path / "decky/settings/glowy/settings.json").write_text(theirs)
+        (tmp_path / "decky/settings" / folder / "settings.json").write_text(theirs)
 
     async def go():
         p = await world(code="83E1").start()

@@ -153,8 +153,8 @@ def test_own_values_and_game_choices_are_kept_apart(world):
 def test_settings_of_1_9_are_carried_over(world, tmp_path):
     async def go():
         w = world()
-        (tmp_path / "s").mkdir()
-        (tmp_path / "s/settings.json").write_text(json.dumps({
+        (tmp_path / "Steamy Power").mkdir(exist_ok=True)
+        (tmp_path / "Steamy Power/settings.json").write_text(json.dumps({
             "fan_enabled": True, "power_owner": "app", "power": "indie", "sync_fan": True, "preset": "quiet",
             "steps": [0, 0, 30, 50, 80, 100], "ac_profiles": False, "profiles": {}, "alert_temp": 80}))
         p = await w.start()

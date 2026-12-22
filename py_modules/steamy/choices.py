@@ -100,7 +100,7 @@ class Choices:
         return self["fan_enabled"] and (self.fan_follows or self.control() != "together")
 
     def parts(self):
-        """What Steamy Legion controls with these choices."""
+        """What Steamy Power controls with these choices."""
         parts = {"fan"} if self.drives_fan() else set()
         if self["power_owner"] == "app":
             parts.add("tdp")

@@ -1,6 +1,6 @@
 // The window in which somebody says which handheld this is, for a device that hides its name
-// or says a wrong one. This file is the same in Steamy Legion and Glowy Legion: whatever
-// differs between the two comes in as `PickApp`, and the words come from strings.
+// or says a wrong one. This file is the same in all our apps: whatever
+// differs between them comes in as `PickApp`, and the words come from strings.
 import { ConfirmModal, Focusable, showModal } from "@decky/ui";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { T } from "./strings";

@@ -90,7 +90,7 @@ function KidModal({ start, kid, closeModal, close, done }: { start: "unlock" | "
     setBusy(true);
     (step === "unlock" ? unlock(digits) : choose(digits))
       .catch((e) => {
-        console.error("Steamy Legion: Kid Mode failed", e);
+        console.error("Steamy Power: Kid Mode failed", e);
         setNote(K.failed);
       })
       .finally(() => setBusy(false));

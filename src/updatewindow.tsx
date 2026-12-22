@@ -1,5 +1,5 @@
-// The window behind "Check for updates". This file is the same in Steamy Legion and
-// Glowy Legion: whatever differs between the two comes in as `UpdateApp`, and the words
+// The window behind "Check for updates". This file is the same in all our
+// apps: whatever differs between them comes in as `UpdateApp`, and the words
 // come from strings, in the language of Steam.
 import { ConfirmModal, Focusable, showModal } from "@decky/ui";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";

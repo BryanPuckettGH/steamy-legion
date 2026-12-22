@@ -37,6 +37,7 @@ DSDT = "/sys/firmware/acpi/tables/DSDT"
 # 83N6 it was measured. The last two only count when everything else agrees, see look().
 MODELS = {"83N0": "Legion Go 8ASP2", "83N1": "Legion Go 8AHP2", "83N6": "Legion Go S 8APU1", "83L3": "Legion Go S 8ARP1",
           "83Q2": None, "83Q3": None}
+MOST_WARMER = 15          # within the four seconds of look(). A game that starts heats the chip up this fast
 TIMER = "steamy-legion-fan-check.timer"
 LEASE_S = 7
 STEP_S = 0.5
@@ -180,7 +181,7 @@ class Keeper:
         facts["marks"] = marks
         if any(s["wanted"] for s in seen):
             return "in_use", facts
-        steady = (len({s["chip"] for s in seen}) == 1 and max(s["temp"] for s in seen) - min(s["temp"] for s in seen) <= 2
+        steady = (len({s["chip"] for s in seen}) == 1 and max(s["temp"] for s in seen) - min(s["temp"] for s in seen) <= MOST_WARMER
                   and all(10 <= s["temp"] <= 100 and (s["aim"] == 0 or 1000 <= s["aim"] <= 6000) and s["rpm"] <= 7000 for s in seen))
         enough = all(marks) if MODELS[product] is None else (marks[0] or marks[1]) and marks[1] is not False
         return (None if steady and enough else "not_recognized"), facts

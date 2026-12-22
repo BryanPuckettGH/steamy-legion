@@ -7,6 +7,7 @@ import subprocess
 import time
 
 from .anyreport import sensor_name
+from .rename import installed
 
 # name -> what it also tries to control
 RIVALS = {
@@ -38,36 +39,17 @@ def _norm(name):
     return "".join(c for c in name.lower() if c.isalnum())
 
 
-def _named(decky_home):
-    """(folder, name) of every plugin in Decky."""
-    root = os.path.join(decky_home, "plugins")
-    for folder in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+def noted(decky_home, names, key):
+    """One choice from the settings of another app of ours, or None if it is not installed.
+    `names`: all it ever had, the newest first."""
+    if installed(decky_home).keys().isdisjoint(names):
+        return None
+    for name in names:
         try:
-            with open(os.path.join(root, folder, "plugin.json"), encoding="utf-8") as f:
-                yield folder, str(json.load(f)["name"])
-        except (OSError, ValueError, KeyError, TypeError):
+            with open(os.path.join(decky_home, "settings", name, "settings.json"), encoding="utf-8") as f:
+                return json.load(f).get(key)
+        except (OSError, ValueError, AttributeError):
             continue
-
-
-def plugins(decky_home):
-    """{name: whether it is on} for every plugin in Decky."""
-    try:
-        with open(os.path.join(decky_home, "settings", "loader.json")) as f:
-            disabled = {_norm(n) for n in json.load(f).get("disabled_plugins", [])}
-    except (OSError, ValueError, AttributeError, TypeError):
-        disabled = set()
-    return {name: _norm(name) not in disabled for _, name in _named(decky_home)}
-
-
-def noted(decky_home, plugin, key):
-    """One choice from the settings of another plugin, or None."""
-    for folder, name in _named(decky_home):
-        if name == plugin:
-            try:
-                with open(os.path.join(decky_home, "settings", folder, "settings.json"), encoding="utf-8") as f:
-                    return json.load(f).get(key)
-            except (OSError, ValueError, AttributeError):
-                return None
     return None
 
 
@@ -75,7 +57,7 @@ def conflicts(s, decky_home):
     """Installed and not disabled in Decky, plus Handheld Daemon if it is running."""
     known = {_norm(k): (k, v) for k, v in RIVALS.items()}
     out = []
-    for name, on in plugins(decky_home).items():
+    for name, on in installed(decky_home).items():
         if on and _norm(name) in known:
             label, what = known[_norm(name)]
             out.append({"name": label, "controls": what})
@@ -258,7 +240,7 @@ def save_report(home, *parts):
     """Writes the report to the desktop, and gives it to the person who uses the device."""
     folder = os.path.join(home, "Desktop")
     folder = folder if os.path.isdir(folder) else home
-    base = os.path.join(folder, time.strftime("steamy-legion-report-%Y%m%d-%H%M%S"))
+    base = os.path.join(folder, time.strftime("steamy-power-report-%Y%m%d-%H%M%S"))
     text = report(*parts)
     for n in ("", *(f"-{i}" for i in range(2, 100))):      # two in the same second
         path = f"{base}{n}.txt"
@@ -274,7 +256,7 @@ def save_report(home, *parts):
 
 
 def report(data, events, history, extra=()):
-    out = ["Steamy Legion report", time.strftime("%Y-%m-%d %H:%M:%S"), ""]
+    out = ["Steamy Power report", time.strftime("%Y-%m-%d %H:%M:%S"), ""]
     for title, section in data.items():
         out.append(f"== {title}")
         if isinstance(section, dict):

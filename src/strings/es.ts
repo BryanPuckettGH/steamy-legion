@@ -3,7 +3,7 @@ import type { Strings } from "./en";
 
 export const es: Strings = {
   locale: "es",
-  name: "Steamy Legion",
+  name: "Steamy Power",
   loading: "Leyendo tu consola…",
   done: "Listo",
   cancel: "Cancelar",
@@ -23,7 +23,7 @@ export const es: Strings = {
   metrics: { cpu: "Procesador", gpu: "Gráficos", fan: "Ventilador", battery: "Batería", power: "Potencia", board: "Placa", ssd: "SSD", limit: "límite", asked: "pedido" },
 
   newcomer: {
-    unknown: "Steamy Legion aún no conoce esta consola, así que no cambia nada en ella.",
+    unknown: "Steamy Power aún no conoce esta consola, así que no cambia nada en ella.",
     unknownHelp: (me) => `Se llama a sí misma «${me}». Si sabes cuál es, elígela. Si no está en la lista, cuéntanoslo y quizá se añada.`,
     pick: "Elegir tu consola",
     picked: (me) => `Has elegido ${me} tú mismo.`,
@@ -47,14 +47,14 @@ export const es: Strings = {
     how: "Apunta al código con la cámara del móvil. Se abre un formulario corto. Necesitas una cuenta gratuita de GitHub.",
     report: "El informe de esta consola ayuda mucho. No contiene número de serie, nombres ni juegos.",
     here: "Abrirlo aquí",
-    link: "github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml",
+    link: "github.com/BryanPuckettGH/steamy-power/issues/new?template=handheld.yml",
   },
 
   noPower: {
     system: (me) => `En este sistema no se puede ajustar la potencia de tu ${me}.`,
     systemWhy: "Esta versión de Linux no tiene un control para eso. Quizá llegue con una actualización de SteamOS. Todo lo demás funciona.",
     model: (me) => `Aún no se puede ajustar la potencia de tu ${me}.`,
-    modelWhy: "Steamy Legion todavía no puede hacerlo en este modelo. Las temperaturas y la batería funcionan, y los gráficos y el procesador están en Avanzado.",
+    modelWhy: "Steamy Power todavía no puede hacerlo en este modelo. Las temperaturas y la batería funcionan, y los gráficos y el procesador están en Avanzado.",
   },
   noWatts: "Esta versión de Linux no puede poner los vatios exactos aquí. Recibes la opción más parecida.",
 
@@ -118,9 +118,9 @@ export const es: Strings = {
     yourFan: "Tú eliges el ventilador.",
     yourPower: "Tú eliges la potencia.",
     yourBoth: "Tú eliges el ventilador y la potencia.",
-    offBoth: (me) => `Tu ${me} maneja sola el ventilador y la potencia. Elige «Junto» para que lo haga Steamy Legion.`,
+    offBoth: (me) => `Tu ${me} maneja sola el ventilador y la potencia. Elige «Junto» para que lo haga Steamy Power.`,
     offFan: (me) => `Tu ${me} maneja sola el ventilador. Elige «A mano» para cambiarlo.`,
-    offPower: "Steamy Legion no cambia nada. Elige «Por juego» o «A mano» para empezar.",
+    offPower: "Steamy Power no cambia nada. Elige «Por juego» o «A mano» para empezar.",
   },
 
   modes: {
@@ -316,7 +316,7 @@ export const es: Strings = {
     turnOff: "Quitar la velocidad máxima",
     keepOff: "No dejar que vuelva",
     keepOffHelp: "Si se enciende sola otra vez, por ejemplo tras un reinicio, esto la apaga en unos segundos. Nunca por encima de 80°C.",
-    keepOffLost: "La velocidad máxima vuelve una y otra vez, así que Steamy Legion ha dejado de intentarlo por ahora. Guarda un informe en Ayuda.",
+    keepOffLost: "La velocidad máxima vuelve una y otra vez, así que Steamy Power ha dejado de intentarlo por ahora. Guarda un informe en Ayuda.",
     overrideOn: "La velocidad máxima de Lenovo está puesta. Por eso el ventilador hace tanto ruido. Quítala abajo.",
     report: "Guardar un informe",
     reportHelp: "Un archivo de texto con todo sobre el ventilador, para quien te ayude.",
@@ -332,8 +332,8 @@ export const es: Strings = {
     },
     modes: { "low-power": "Silencioso", balanced: "Equilibrado", performance: "Rendimiento", custom: "Personalizado", unknown: "desconocido" },
     modeLights: { "low-power": "Silencioso (luz azul)", balanced: "Equilibrado (luz blanca)", performance: "Rendimiento (luz roja)", custom: "Personalizado (luz morada)" },
-    changedByUs: (mode, ago) => `Steamy Legion lo cambió hace ${ago}. Antes era ${mode}.`,
-    changedByOther: (mode, ago) => `SteamOS, el firmware u otra herramienta lo cambió hace ${ago}, no Steamy Legion. Antes era ${mode}.`,
+    changedByUs: (mode, ago) => `Steamy Power lo cambió hace ${ago}. Antes era ${mode}.`,
+    changedByOther: (mode, ago) => `SteamOS, el firmware u otra herramienta lo cambió hace ${ago}, no Steamy Power. Antes era ${mode}.`,
     seconds: (n) => `${n} segundos`,
     minutes: (n) => `${n} minutos`,
     hours: (n) => `${n} horas`,
@@ -492,7 +492,7 @@ export const es: Strings = {
     needsCustomHelp: "Pon la potencia total en cualquier cosa menos Automático, y hará caso.",
     refused: "El chip del ventilador no ha aceptado la velocidad nueva.",
     refusedHelp: "El firmware lleva el ventilador. Reinicia la consola e inténtalo otra vez.",
-    contested: "Algo le quita el ventilador a Steamy Legion todo el rato.",
+    contested: "Algo le quita el ventilador a Steamy Power todo el rato.",
     contestedHelp: "Desactiva otras herramientas de ventilador o potencia e inténtalo otra vez. Por ahora el firmware lleva el ventilador.",
     error: "El control del ventilador ha tenido un error y se ha parado.",
     errorHelp: "El firmware lleva el ventilador. Guarda un informe abajo.",
@@ -507,7 +507,7 @@ export const es: Strings = {
     windows: "¿También usas Windows? Legion Space y otras herramientas de allí pueden dejarla puesta.",
     works: "El ventilador va silencioso y obedece.",
     worksHelp: "El control funciona ahora mismo. Si vuelve el ruido, repite la prueba mientras hace ruido.",
-    fixes: "El firmware lleva el ventilador demasiado rápido, y Steamy Legion puede frenarlo.",
+    fixes: "El firmware lleva el ventilador demasiado rápido, y Steamy Power puede frenarlo.",
     fixesHelp: "Elige una de las opciones de arriba.",
     stuck: "Encontrado: la velocidad máxima de Lenovo se había quedado puesta.",
     stuckHelp: (from, to) => `Ya está quitada, y el ventilador ha pasado de ${from} a ${to} RPM.`,
@@ -523,7 +523,7 @@ export const es: Strings = {
     nothing: (rpm) => `Nada cambia este ventilador. Se ha quedado cerca de ${rpm} RPM en todas las pruebas.`,
     nothingHelp: "Ni las velocidades, ni la velocidad máxima, ni los modos de potencia han cambiado nada, así que el chip del ventilador no acepta órdenes. Si el ventilador va silencioso en la BIOS, está bien, y algo deja así el chip mientras arranca el sistema. El informe guardado muestra qué se le dijo al chip.",
     ignored: "El ventilador reacciona a algunas cosas, pero no a su tabla de velocidades.",
-    ignoredHelp: "El ventilador funciona, pero la manera de llevarlo de Steamy Legion no funciona en esta consola. Un informe de otra Legion Go silenciosa mostraría si es esta consola o esta BIOS.",
+    ignoredHelp: "El ventilador funciona, pero la manera de llevarlo de Steamy Power no funciona en esta consola. Un informe de otra Legion Go silenciosa mostraría si es esta consola o esta BIOS.",
     early: "La prueba ha terminado antes de tiempo. Todo está como estaba.",
     earlyWhy: {
       temperature: "La consola se ha calentado demasiado. Deja que se enfríe e inténtalo otra vez.",
@@ -550,8 +550,8 @@ export const es: Strings = {
     savingTitle: (percent) => `Batería al ${percent}%: guarda tu partida`,
     saving: "Todo está al mínimo para darte más tiempo. Enchufa el cargador para volver.",
     hot: (t) => `Tu consola lleva 10 segundos a ${t}°C. Prueba una opción con menos vatios.`,
-    diagnosis: "La prueba del ventilador ha terminado y hay un informe guardado. Abre Steamy Legion para leerlo.",
-    broken: "El ventilador no gira. Abre Steamy Legion para ver qué ayuda.",
+    diagnosis: "La prueba del ventilador ha terminado y hay un informe guardado. Abre Steamy Power para leerlo.",
+    broken: "El ventilador no gira. Abre Steamy Power para ver qué ayuda.",
     stopped: (t) => `El ventilador está parado a ${t}°C. Cierra el juego y deja que se enfríe.`,
     runsAgain: "El ventilador vuelve a girar.",
     calmed: (from, to) => `Tras el reposo, el ventilador se había quedado a ${from} RPM. Ahora va a ${to} RPM.`,
@@ -560,7 +560,7 @@ export const es: Strings = {
     weakTitle: "El cargador es demasiado débil",
     weak: "La batería baja aunque está enchufada. Elige menos vatios o usa un cargador más potente.",
     gaveUpTitle: "El ventilador no hace caso",
-    gaveUp: "El firmware vuelve a llevar el ventilador. Abre Steamy Legion para ver por qué.",
+    gaveUp: "El firmware vuelve a llevar el ventilador. Abre Steamy Power para ver por qué.",
   },
 
   about: {
@@ -581,9 +581,9 @@ export const es: Strings = {
     translated: "Traducido por ordenador. ¿Algo suena raro? Cuéntanoslo en GitHub.",
     thanks: "Gratis y de código abierto, licencia BSD de 3 cláusulas. Se basa en ideas y código de Legion of Fans, de marcodifatta, de SimpleDeckyTDP, de Aarron Lee, y de Legion Go 2 Companion, de Rayek, y en lo que se midió para Decky Ally Companion en consolas reales. No está hecha por Valve ni por el fabricante de ninguna consola.",
   },
-  sister: {
-    name: "Glowy Legion",
-    what: "Luces de los sticks, botones y vídeos de inicio",
+  others: {
+    names: { glowy: "Glowy Lights", remappy: "Remappy Buttons" },
+    what: { glowy: "Luces de los sticks y vídeos de inicio", remappy: "Botones traseros, vibración y panel táctil" },
     whatDark: "Vídeos de inicio y micrófono",
     get: "Instalar",
     open: "Abrir",
@@ -591,7 +591,12 @@ export const es: Strings = {
     busy: "Descargando",
     notOpen: "Aún está arrancando. Inténtalo en un momento.",
   },
-  credit: { by: "Creado por Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-legion" },
+  renamed: {
+    two: "La aplicación está dos veces, una con su nombre antiguo. La antigua se está quitando. Tus ajustes se quedan.",
+    stuck: "La aplicación está dos veces. Abre los ajustes de Decky, luego Plugins, y desinstala Steamy Legion. Tus ajustes se quedan.",
+    list: "En la lista de Decky pone Steamy Legion hasta que reinicies tu consola.",
+  },
+  credit: { by: "Creado por Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-power" },
   coffee: {
     title: "Invítame a un café",
     text: "Esta aplicación es gratis. Para dar las gracias, apunta al código con la cámara del móvil.",
@@ -600,7 +605,7 @@ export const es: Strings = {
 
   kid: {
     title: "Modo infantil",
-    about: "Bloquea con un PIN todos los ajustes de esta aplicación, y los de Glowy Legion si la tienes. Se juega como siempre, y el ventilador sigue igual de seguro.",
+    about: "Bloquea con un PIN todos los ajustes de esta aplicación, y los de Glowy Lights y Remappy Buttons si las tienes. Se juega como siempre, y el ventilador sigue igual de seguro.",
     cannot: "No puede impedir que alguien quite la aplicación en Decky o use el modo Escritorio. Al quitar la aplicación también se borra el PIN.",
     on: "El modo infantil está activado",
     onHelp: "Escribe el PIN para cambiar ajustes",
@@ -621,7 +626,7 @@ export const es: Strings = {
     lockIt: "Bloquear ya",
     wrong: "No era correcto. Inténtalo otra vez.",
     wait: (left) => `Demasiados intentos. Espera ${left}.`,
-    forgot: "¿Has olvidado el PIN? Pide a una persona adulta que desinstale Steamy Legion en los ajustes de Decky y la instale de nuevo. Los ajustes que hayas guardado se pueden recuperar después.",
+    forgot: "¿Has olvidado el PIN? Pide a una persona adulta que desinstale Steamy Power en los ajustes de Decky y la instale de nuevo. Los ajustes que hayas guardado se pueden recuperar después.",
     different: "No eran iguales. Empieza otra vez.",
     failed: "No ha funcionado. Inténtalo otra vez.",
   },

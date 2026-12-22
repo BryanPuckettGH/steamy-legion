@@ -1,15 +1,16 @@
 import { ConfirmModal, Focusable, Navigation, showModal } from "@decky/ui";
 import type { ReactNode } from "react";
 import { FaBolt, FaFan, FaGithub, FaLifeRing } from "react-icons/fa";
-import { GlowyLogo, SteamyLogo } from "./logo";
+import { GlowyLogo, RemappyLogo, SteamyLogo } from "./logo";
 import { CoffeeCard } from "./coffee";
-import type { State } from "./api";
-import { aboutDevice, aboutPoints, sisterDoes } from "./say";
+import type { Other, State } from "./api";
+import { aboutDevice, aboutPoints, otherDoes } from "./say";
 import { T } from "./strings";
 import { Styles } from "./styles";
-import { useSister } from "./update";
+import { others, useOther } from "./update";
 
 const A = T.about;
+const LOGOS: Record<Other, ReactNode> = { glowy: <GlowyLogo size={36} />, remappy: <RemappyLogo size={36} /> };
 const ICONS: ReactNode[] = [<FaFan />, <FaBolt />, <FaLifeRing />];
 
 /** Closes whatever is open and shows the page in Steam's browser. */
@@ -18,17 +19,25 @@ export function openWeb(address: string) {
   Navigation.NavigateToExternalWeb(`https://${address}`);
 }
 
-/** The other app: get it, or open it. */
-export function SisterCard({ state, before }: { state: State; before?: () => void }) {
-  const { press, label, note } = useSister(state.sister, before);
+/** Our other apps: get them, or open them. */
+export const OtherApps = ({ state, before }: { state: State; before?: () => void }) => (
+  <>
+    {others(state).map((o) => (
+      <OtherApp key={o} which={o} state={state} before={before} />
+    ))}
+  </>
+);
+
+function OtherApp({ which, state, before }: { which: Other; state: State; before?: () => void }) {
+  const { press, label, note } = useOther(which, state.others[which], before);
   return (
     <>
       <Focusable className="sl-sec-head sl-sec" onActivate={press} onClick={press}>
         <span className="sl-sec-title">
-          <GlowyLogo size={36} />
+          {LOGOS[which]}
           <span>
-            {T.sister.name}
-            <small className="sl-sister">{sisterDoes(state)}</small>
+            {T.others.names[which]}
+            <small className="sl-sister">{otherDoes(state, which)}</small>
           </span>
         </span>
         <span className="sl-chip" style={{ flex: "none" }}>{label}</span>
@@ -69,7 +78,7 @@ function AboutModal({ state, closeModal, close }: { state: State; closeModal?: (
           ))}
         </div>
         <div className="sl-metric-label">{A.sister}</div>
-        <SisterCard state={state} before={leave} />
+        <OtherApps state={state} before={leave} />
         <CoffeeCard wide before={leave} />
         <Focusable className="sl-credit sl-credit-card" onActivate={visit} onClick={visit}>
           <FaGithub size={22} />

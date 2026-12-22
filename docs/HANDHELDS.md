@@ -1,8 +1,8 @@
 # Handhelds
 
-Steamy Legion was made on an original Legion Go. It now recognizes other handhelds too, and shows only the controls that work there.
+Steamy Power was made on an original Legion Go. It now recognizes other handhelds too, and shows only the controls that work there.
 
-**Only the Legion Go was ever tried for real.** For the others, everything comes from the Linux drivers, from SteamOS's own settings program and from what owners and other makers measured, and it was tested on pretend versions of them. If you own one, [tell us how it went](https://github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml). It takes two minutes, and this table gets better.
+**Only the Legion Go was ever tried for real.** For the others, everything comes from the Linux drivers, from SteamOS's own settings program and from what owners and other makers measured, and it was tested on pretend versions of them. If you own one, [tell us how it went](https://github.com/BryanPuckettGH/steamy-power/issues/new?template=handheld.yml). It takes two minutes, and this table gets better.
 
 ## Fan and power
 
@@ -46,9 +46,9 @@ It asks for two speeds, one after the other, and measures whether the fan gets t
 
 ## Temperatures and battery only
 
-These are recognized, but their Linux drivers have no switch for the watts, and Steamy Legion only uses such switches: GPD Win 3, Win 4, Win 5, Win Mini and Win Max 2, AYANEO, AOKZOE, ONEXPLAYER and OneXFly, AYN Loki. You get the temperatures, the warnings, the charge limit where there is one, and the graphics and processor settings. [SimpleDeckyTDP](https://github.com/aarron-lee/SimpleDeckyTDP) can set the watts on many of them.
+These are recognized, but their Linux drivers have no switch for the watts, and Steamy Power only uses such switches: GPD Win 3, Win 4, Win 5, Win Mini and Win Max 2, AYANEO, AOKZOE, ONEXPLAYER and OneXFly, AYN Loki. You get the temperatures, the warnings, the charge limit where there is one, and the graphics and processor settings. [SimpleDeckyTDP](https://github.com/aarron-lee/SimpleDeckyTDP) can set the watts on many of them.
 
-On a handheld that is not in these lists, Steamy Legion changes nothing at all. It shows the temperatures and can save a report.
+On a handheld that is not in these lists, Steamy Power changes nothing at all. It shows the temperatures and can save a report.
 
 ## When the app shows the wrong handheld
 
@@ -63,8 +63,8 @@ It reads the name that the BIOS gives. If somebody changed that, or if your hand
 - **Quieter is not a promise.** On most handhelds the maker decides how slowly the fan turns. On a ROG Ally or an MSI Claw, Automatic is usually the quietest, and the other choices are there to keep it cooler. If your own speeds turn out louder than Automatic, the app tells you. From 80°C they always run at a safe speed, about two thirds of full speed or more, whatever you picked.
 - **Legion Go S with your own watts.** The fan is louder then: one owner measured 3,390 RPM with own watts and 3,100 RPM in Lenovo's Balanced mode, both at about 21 W. The choices by game use Lenovo's modes.
 - **Low battery.** At about 20% a Legion Go 2 or Legion Go S holds the watts itself. The app says so and waits.
-- **Steam Deck.** While games download with the screen off, SteamOS keeps the watts very low and the fan slow. Steamy Legion writes nothing then.
-- **Steam's own slider.** Leave the TDP limit in Steam's performance menu off while Steamy Legion sets the power. Two apps that set the same thing disagree.
+- **Steam Deck.** While games download with the screen off, SteamOS keeps the watts very low and the fan slow. Steamy Power writes nothing then.
+- **Steam's own slider.** Leave the TDP limit in Steam's performance menu off while Steamy Power sets the power. Two apps that set the same thing disagree.
 - **ROG Ally after sleep.** Owners report two faults: a fan at full speed although it is cool, and a handheld that stays at a few watts. The app tries to end both, and tells you when it cannot. Nothing of this is tried on a real one yet. With Off it does nothing.
 - **ROG Ally that stops charging at 80%.** SteamOS writes a 0 when Steam's charge limit is off, and an Ally takes that as about 80%. When the app sees it, a switch appears under Battery and alerts: Always charge to 100%.
 

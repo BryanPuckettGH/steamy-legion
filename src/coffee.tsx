@@ -1,4 +1,4 @@
-// The same file in Steamy Legion and Glowy Legion: change both together.
+// The same file in Steamy Power, Glowy Lights and Remappy Buttons: change all together.
 import { ConfirmModal, Focusable, showModal } from "@decky/ui";
 import { COFFEE_QR } from "./coffee-qr";
 import { T } from "./strings";

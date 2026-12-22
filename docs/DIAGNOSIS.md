@@ -34,14 +34,14 @@ What else it settles:
 
 - The addresses for the override and the table are right on N3CN40WW. BIOS and fan chip firmware versions match (1.40).
 - A sleep from 19:14 to 19:27 did not clear the override, and it was still on after several restarts and BIOS visits. What set it is unknown. On Windows, Legion Space's Full Fan Speed is one way, and at least two other Windows fan tools for this model use the same setting by themselves. Any tool that is stopped or removed while it is on leaves it on.
-- Full speed is not the same number everywhere: another owner [measured](https://github.com/shinks/legion-go-fan-bazzite) 7,986 to 8,325 RPM. So Steamy Legion reads the setting itself and does not guess from the speed.
+- Full speed is not the same number everywhere: another owner [measured](https://github.com/shinks/legion-go-fan-bazzite) 7,986 to 8,325 RPM. So Steamy Power reads the setting itself and does not guess from the speed.
 - Lenovo's own idle speed is about 3,200 RPM in every mode at 45°C, so the plugin's Quiet is quieter than the firmware.
 - SteamOS's own file on the device prefers Custom. After choosing Balanced in Steam's performance menu and in the BIOS, the next start stayed white.
 - The sleep and awake flags were normal, so the idea about them below is not needed to explain the noise.
 
 After the fix the fan stayed calm through two full power offs and a sleep, by ear. With the plugin's fan control off it runs at about 3,600 RPM, which is Lenovo's own curve.
 
-Still open: does the table also work in Quiet, Balanced and Performance mode. So far it was only measured in Custom. If it does not, Steamy Legion (1.6.0 and later) notices and uses Custom with the same watts.
+Still open: does the table also work in Quiet, Balanced and Performance mode. So far it was only measured in Custom. If it does not, the app (1.6.0 and later) notices and uses Custom with the same watts.
 
 ## Reading of the first report (loud unit, December 21, 2026)
 

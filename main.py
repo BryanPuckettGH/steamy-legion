@@ -1,4 +1,4 @@
-"""Steamy Legion: honest fan and power control for handhelds, made on the original Legion Go.
+"""Steamy Power: honest fan and power control for handhelds, made on the original Legion Go.
 
 This file is the glue between Decky, the panel and py_modules/steamy. The fan
 loop and the power loop are separate tasks, so slow TDP writes never delay the fan.
@@ -17,7 +17,7 @@ import time
 from collections import deque
 
 import decky
-from steamy import anyreport, devices, fantest, goodbye, handhelds, hw, settings as cfg, system, update
+from steamy import anyreport, devices, fantest, goodbye, handhelds, hw, rename, settings as cfg, system, update
 from steamy.backups import Backups
 from steamy.choices import EMPTY, SAVING, SOURCES, SWITCHES, Choices, situation
 from steamy.curvefan import SLOWEST, CurveFan
@@ -29,9 +29,8 @@ from steamy.saver import EXTRAS, Saver
 
 goodbye.patch()       # before anything else, so that _unload gets its turn whenever Decky stops us
 
-SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
-SETTINGS_ROOT = os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR)
-RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
+NAME, OLD_NAME = update.OURS.name, update.OURS.old
+SETTINGS = SETTINGS_ROOT = RUNTIME = None      # see find_folders
 CHECK_EVERY_S = 5
 CHECK_SELDOM_S = 60   # where the watts can fall back by themselves in the middle of a game
 LOOK_S, LOOK_OPEN_S = 30, 2     # how often the watts are read, and how often while the panel is open
@@ -67,6 +66,25 @@ DOWNLOADS_S = 10     # while SteamOS holds the watts for downloads, ask this oft
 REPEAT_S = (1, 3, 6)  # and Lenovo's puts its own watts in again a little later, while the files still show ours
 
 
+def find_folders():
+    global SETTINGS, SETTINGS_ROOT, RUNTIME
+    given = decky.DECKY_PLUGIN_SETTINGS_DIR
+    SETTINGS_ROOT = os.path.dirname(given)
+    SETTINGS = os.path.join(rename.folder(given, NAME, OLD_NAME), "settings.json")
+    RUNTIME = rename.folder(decky.DECKY_PLUGIN_RUNTIME_DIR, NAME, OLD_NAME, move=True)
+
+
+def decky_name():
+    """The name Decky knows this copy by. It is the old one until Decky starts again."""
+    return getattr(decky, "DECKY_PLUGIN_NAME", NAME)
+
+
+def others():
+    """{key: True, False (off in Decky) or None (not installed)} for our other apps."""
+    there = rename.installed(decky.DECKY_HOME)
+    return {a.key: next((there[n] for n in a.names if n in there), None) for a in update.OTHERS}
+
+
 def override_mark():
     return os.path.join(RUNTIME, "override-test")
 
@@ -91,11 +109,18 @@ def setting(call):
 
 class Plugin:
     ended = False                     # Decky stops this app
+    waits = False                     # the same app still runs under its other name
     changing = None                   # the task that starts it over, see _start_over
 
     # ------------------------------------------------------------ start / stop
     async def _main(self):
         self.stopping = False
+        root = os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR)
+        self.waits = True
+        await rename.alone(decky.DECKY_HOME, decky_name(), NAME, OLD_NAME,
+                           [KidMode(root).path, os.path.join(root, devices.PICKED)])
+        self.waits = False
+        find_folders()
         self.log = system.History(os.path.join(RUNTIME, "history.jsonl"))
         self.diag = None
         self.diag_task = None         # the diagnosis of the 83E1, or the fan test of another one
@@ -122,6 +147,7 @@ class Plugin:
         self.limit_ignored = False    # the watts were accepted, but the chip uses more
         self.seen_watts = {}          # (mode, plugged in): what the device itself said, where it can
         self.update = {"latest": None, "at": None}   # newest version on GitHub
+        self.out = ["glowy"]                         # our other apps that can be had already
         self.states = system.ChipStates(os.path.join(RUNTIME, "chip-states.json"))
         self.sys = hw.Sys(log=decky.logger.error)
         self.settings = cfg.load(SETTINGS)
@@ -142,7 +168,7 @@ class Plugin:
         self.heat = HeatCap(self._event, hand.presets["middle"].watts[0] if hand.takes_watts else 15)
         self.kid = KidMode(SETTINGS_ROOT, boottime)
         self.updating_at = None
-        self.backups = Backups("Steamy Legion", self.info["model"], decky.DECKY_USER_HOME)
+        self.backups = Backups(NAME, self.info["model"], decky.DECKY_USER_HOME, old=OLD_NAME)
         self._known_handheld()
         self.saver = Saver(self.sys, os.path.join(RUNTIME, "battery-saver.json"), decky.logger.error)
         self.sensors, self.history = {}, deque(maxlen=300)
@@ -247,6 +273,7 @@ class Plugin:
     async def _unload(self):
         self.ended = True
         await self._stop()
+        rename.settle(decky.DECKY_PLUGIN_DIR, decky.DECKY_HOME, NAME, OLD_NAME)
 
     async def _stop(self):
         """Decky allows five seconds. The fan goes first."""
@@ -273,10 +300,12 @@ class Plugin:
     async def _uninstall(self):
         # Installing the app again is the way out for a forgotten PIN. An update must
         # not be one, but Decky calls this for an update too.
+        if self.waits:           # the other copy of this app goes on
+            return
         updating = getattr(self, "updating_at", None)
         if hasattr(self, "kid") and (updating is None or time.monotonic() - updating > UPDATING_S):
             self.kid.forget()
-            if system.plugins(decky.DECKY_HOME).get(update.SISTER) is None:
+            if set(others().values()) == {None}:
                 self.picked.put(None)
         await self._unload()
         self.power.restore("charge")
@@ -1039,13 +1068,15 @@ class Plugin:
         }
 
     async def get_state(self, source=None):
+        if self.waits:
+            return None
         self._asked_at = time.monotonic()
         if self.picked.get() != self.pick:      # the other app has the same list
             self._start_over()
         source = self._which(source)
         shown = self._choices(self._data(source))
         key, prof = shown.profile()
-        sets = self.settings["sets"]
+        sets, there = self.settings["sets"], others()
         st = dict(self.stats)
         st["temp_avg"] = round(st.pop("temp_sum") / st["samples"], 1) if st["samples"] else None
         return {
@@ -1067,7 +1098,7 @@ class Plugin:
                        "split": source in SOURCES and all(sets[k] for k in SOURCES)},
             "kid": self.kid.view(),
             # The sister app: None when it is not installed, else whether it is on.
-            "sister": system.plugins(decky.DECKY_HOME).get(update.SISTER),
+            "others": there, "out": self.out, "sister": there["glowy"],      # older pages only know the second one
             "saving": {"on": self.saving, "stopped": self.saving_stopped,
                        "waiting": self.saver.waiting(self._extras())},
             "battery": {"minutes_left": self._minutes_left(), "weak_charger": self.weak_charger},
@@ -1267,9 +1298,10 @@ class Plugin:
         return self.info["model"] or "?"
 
     def _welcome(self):
-        """`asked`: the other app has been told already which handheld this is."""
+        """`asked`: one of the other apps has been told already which handheld this is."""
         new = self.settings["welcomed"] != self._own_name()
-        return {"welcome": new, "asked": new and system.noted(decky.DECKY_HOME, update.SISTER, "welcomed") == self._own_name()}
+        asked = new and any(system.noted(decky.DECKY_HOME, a.names, "welcomed") == self._own_name() for a in update.OTHERS)
+        return {"welcome": new, "asked": asked}
 
     async def welcomed(self):
         """The welcome window was read, and comes back only on another handheld."""
@@ -1555,6 +1587,7 @@ class Plugin:
             self.update["at"] = t
             try:
                 self.update["latest"] = await asyncio.to_thread(update.latest)
+                await asyncio.to_thread(self._look_for_new_apps)
             except update.UpdateError as e:
                 error = str(e)
         latest = self.update["latest"]
@@ -1562,10 +1595,19 @@ class Plugin:
         changes = await asyncio.to_thread(update.changes, version, latest) if now and available else []
         return {"latest": latest, "available": available, "error": error, "changes": changes}
 
+    def _look_for_new_apps(self):
+        """Offers one of our apps as soon as its first real version is on GitHub."""
+        for app in update.OTHERS:
+            try:
+                if app.key not in self.out and update.parse(update.latest(update.fetcher(app))) >= (1, 0, 0):
+                    self.out.append(app.key)
+            except update.UpdateError:
+                pass      # not there yet, and that is no problem
+
     async def download_update(self):
         """Downloads and checks the new version. Decky does the installing."""
         try:
-            r = await asyncio.to_thread(update.download, RUNTIME, getattr(decky, "DECKY_PLUGIN_VERSION", "?"))
+            r = await asyncio.to_thread(update.download, RUNTIME, getattr(decky, "DECKY_PLUGIN_VERSION", "?"), decky_name())
         except update.UpdateError as e:
             self._event("update_failed", why=str(e))
             return {"error": str(e)}
@@ -1573,16 +1615,16 @@ class Plugin:
         self.updating_at = time.monotonic()
         return r
 
-    async def download_sister(self):
-        """The same for Glowy Legion, for the first time."""
+    async def download_sister(self, which="glowy"):
+        """The same for one of the other apps, for the first time."""
         if self.kid.locked():
             return {"error": "locked"}
         try:
-            r = await asyncio.to_thread(update.download, RUNTIME, None, None, update.SISTER)
+            r = await asyncio.to_thread(functools.partial(update.download, RUNTIME, None, app=update.APPS[which]))
         except update.UpdateError as e:
-            self._event("sister_failed", why=str(e))
+            self._event("sister_failed", which=which, why=str(e))
             return {"error": str(e)}
-        self._event("sister_downloaded", version=r["version"])
+        self._event("sister_downloaded", which=which, version=r["version"])
         return r
 
     async def save_report(self):

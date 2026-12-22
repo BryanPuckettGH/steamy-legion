@@ -1,5 +1,5 @@
 """Valve's own fan program for the Steam Deck, with one thing added: the fan never turns
-slower than Steamy Legion asks for. Everything else stays Valve's, also when it is hot.
+slower than Steamy Power asks for. Everything else stays Valve's, also when it is hot.
 
 While somebody uses that, Valve's own service starts this file (see deckfan.py). It stands
 in /run, runs without the app, and becomes plain Valve again seven seconds after the app
@@ -55,7 +55,7 @@ def main():
         valves = space["Fan"].set_speed
         space["Fan"].set_speed = lambda self, speed: valves(self, max(speed, wish()))
     except Exception as e:
-        print(f"Steamy Legion: {type(e).__name__}: {e}. The fan stays with Valve's program.", flush=True)
+        print(f"Steamy Power: {type(e).__name__}: {e}. The fan stays with Valve's program.", flush=True)
         os.execv(VALVE, sys.argv)
     exec(start, space)      # from here on it runs, stops and fails as Valve's program does
 

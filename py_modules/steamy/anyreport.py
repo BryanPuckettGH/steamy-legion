@@ -1,7 +1,7 @@
 """What a handheld offers, read from its own files. For a report from any model,
 also one that nobody here has ever seen.
 
-Used unchanged by Steamy Legion and Glowy Legion. It only reads, and only files on
+Used unchanged by Steamy Power, Glowy Lights and Remappy Buttons. It only reads, and only files on
 this list, so nothing personal can slip in: no serial numbers, network names,
 addresses, user names or game lists. A part that cannot be read never stops the rest.
 """

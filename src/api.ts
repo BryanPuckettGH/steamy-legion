@@ -213,10 +213,15 @@ export type State = {
   legion_button: "left" | "right" | null;
   chip_states: { loud?: string; quiet?: string };
   source: { in_use: Source; shown: Source; follows: boolean; split: boolean; live: boolean; by: SwitchBy };
-  sister: boolean | null;
+  /** null: not installed. false: off in Decky. */
+  others: Record<Other, boolean | null>;
+  out: Other[];            // the ones that are on GitHub already
   kid: { on: boolean; locked: boolean; open_s: number; wait_s: number; forgot: boolean };
   saving: { on: boolean; stopped: boolean; waiting: string[] };
 };
+
+/** Our other apps. */
+export type Other = "glowy" | "remappy";
 
 export type HistoryPoint = [number, Num, Num, Num];
 
@@ -241,7 +246,7 @@ export const api = {
   setEngine: callable<[part: "gpu" | "cpu", value: string, source: Source], boolean>("set_engine"),
   checkUpdate: callable<[now: boolean], Found>("check_update"),
   downloadUpdate: callable<[], UpdateFile>("download_update"),
-  downloadSister: callable<[], UpdateFile>("download_sister"),
+  downloadOther: callable<[which: Other], UpdateFile>("download_sister"),
   startDiagnosis: callable<[], string>("start_diagnosis"),
   stopDiagnosis: callable<[], boolean>("stop_diagnosis"),
   setFullSpeed: callable<[on: boolean], boolean>("set_full_speed"),

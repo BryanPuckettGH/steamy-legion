@@ -35,7 +35,7 @@ function SwitchModal({ first, closeModal, close, done }: { first: State; closeMo
     try {
       setFailed(!(await p));
     } catch (e) {
-      console.error("Steamy Legion: not saved", e);
+      console.error("Steamy Power: not saved", e);
       setFailed(true);
     }
     await refresh();

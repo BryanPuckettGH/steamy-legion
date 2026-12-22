@@ -6,7 +6,7 @@ closed line without a pause, so `_unload` never gets its turn, and after five se
 Decky ends the app by force (decky-loader issues 975 and 983). With this patch it waits
 quietly instead. Decky itself is not touched, only the copy of it in this app's process.
 
-Used unchanged by Steamy Legion and Glowy Legion. Call it as soon as main.py is loaded.
+Used unchanged by Steamy Power, Glowy Lights and Remappy Buttons. Call it as soon as main.py is loaded.
 """
 
 import asyncio

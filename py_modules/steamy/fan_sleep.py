@@ -62,7 +62,7 @@ class SleepSafety:
                 b'org.freedesktop.login1.Manager',
                 b'Inhibit',
                 b'ssss',
-                [b'sleep', b'Steamy Legion', b'Gives the fan back to Lenovo before sleep', b'delay'],
+                [b'sleep', b'Steamy Power', b'Gives the fan back to Lenovo before sleep', b'delay'],
                 self._keep_fd,
             )
             # A sleep already preparing before AddMatch must also fail closed.

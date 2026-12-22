@@ -16,10 +16,11 @@ from . import deck_program, system
 from .fan import MAX_ATTEMPTS, Fan
 
 SERVICE = "jupiter-fan-control.service"
+# These keep the first name of the app, so that every version finds what an older one left behind.
 FOLDER = "/run/steamy-legion"
 PROGRAM = f"{FOLDER}/deck_program.py"
 DROP_IN = f"/run/systemd/system/{SERVICE}.d/steamy-legion.conf"
-UNIT = f"""# Written by Steamy Legion while it makes the fan faster. Gone after a restart.
+UNIT = f"""# Written by Steamy Power while it makes the fan faster. Gone after a restart.
 [Service]
 ExecStart=
 ExecStart=/usr/bin/python3 -I -u {PROGRAM}

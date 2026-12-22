@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.0.0",
+    "date": "2026-12-22",
+    "changes": [
+      "Steamy Legion has a new name: Steamy Power. The old one sounded as if it were only for the Legion Go. Your settings, your backups and the PIN stay as they are.",
+      "Decky's own list shows the new name after the next restart of your handheld.",
+      "Glowy Legion becomes Glowy Lights, and there will be a third app: Remappy Buttons, for back buttons, vibration and the touchpad. You can get it from here as soon as it is ready."
+    ]
+  },
+  {
     "version": "2.13.0",
     "date": "2026-12-22",
     "changes": [

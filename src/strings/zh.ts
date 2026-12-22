@@ -3,7 +3,7 @@ import type { Strings } from "./en";
 
 export const zh: Strings = {
   locale: "zh-CN",
-  name: "Steamy Legion",
+  name: "Steamy Power",
   loading: "正在读取掌机…",
   done: "完成",
   cancel: "取消",
@@ -23,7 +23,7 @@ export const zh: Strings = {
   metrics: { cpu: "处理器", gpu: "显卡", fan: "风扇", battery: "电池", power: "功率", board: "主板", ssd: "固态硬盘", limit: "上限", asked: "目标" },
 
   newcomer: {
-    unknown: "Steamy Legion 还不认识这台设备，所以什么都不会改。",
+    unknown: "Steamy Power 还不认识这台设备，所以什么都不会改。",
     unknownHelp: (me) => `它称自己为“${me}”。如果你知道是哪一款，就选它。如果列表里没有，请告诉我们，也许以后会加上。`,
     pick: "选择你的掌机",
     picked: (me) => `你自己选择了 ${me}。`,
@@ -47,14 +47,14 @@ export const zh: Strings = {
     how: "用手机相机对准二维码，会打开一个简短的表单。你需要一个免费的 GitHub 账号。",
     report: "这台掌机的报告很有帮助。里面没有序列号、姓名和游戏。",
     here: "在这里打开",
-    link: "github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml",
+    link: "github.com/BryanPuckettGH/steamy-power/issues/new?template=handheld.yml",
   },
 
   noPower: {
     system: (me) => `在这个系统上没法设置 ${me} 的功率。`,
     systemWhy: "这个版本的 Linux 没有对应的开关。SteamOS 以后的更新也许会带来。其他功能都能用。",
     model: (me) => `还没法设置 ${me} 的功率。`,
-    modelWhy: "Steamy Legion 在这个机型上还做不到。温度和电池都能用，显卡和处理器在“高级”里。",
+    modelWhy: "Steamy Power 在这个机型上还做不到。温度和电池都能用，显卡和处理器在“高级”里。",
   },
   noWatts: "这个版本的 Linux 在这里不能设置准确的瓦数，所以你得到的是最接近的一档。",
 
@@ -118,9 +118,9 @@ export const zh: Strings = {
     yourFan: "风扇由你自己选。",
     yourPower: "功率由你自己选。",
     yourBoth: "风扇和功率都由你自己选。",
-    offBoth: (me) => `你的 ${me} 自己管理风扇和功率。选“一起”，就交给 Steamy Legion。`,
+    offBoth: (me) => `你的 ${me} 自己管理风扇和功率。选“一起”，就交给 Steamy Power。`,
     offFan: (me) => `你的 ${me} 自己管理风扇。想改的话，选“自己选”。`,
-    offPower: "Steamy Legion 什么都不改。选“按游戏”或“自己选”来开始。",
+    offPower: "Steamy Power 什么都不改。选“按游戏”或“自己选”来开始。",
   },
 
   modes: {
@@ -316,7 +316,7 @@ export const zh: Strings = {
     turnOff: "关闭全速",
     keepOff: "让全速保持关闭",
     keepOffHelp: "如果它自己又打开，比如重启之后，几秒钟内就会被关掉。高于 80°C 时绝不会关。",
-    keepOffLost: "全速一直自己回来，所以 Steamy Legion 暂时不再关它。请在“帮助”里保存一份报告。",
+    keepOffLost: "全速一直自己回来，所以 Steamy Power 暂时不再关它。请在“帮助”里保存一份报告。",
     overrideOn: "Lenovo 的全速设置开着，所以风扇这么响。请在下面关掉它。",
     report: "保存报告",
     reportHelp: "一个包含所有风扇信息的文本文件，给帮你的人看。",
@@ -332,8 +332,8 @@ export const zh: Strings = {
     },
     modes: { "low-power": "安静", balanced: "均衡", performance: "性能", custom: "自定义", unknown: "未知" },
     modeLights: { "low-power": "安静（蓝灯）", balanced: "均衡（白灯）", performance: "性能（红灯）", custom: "自定义（紫灯）" },
-    changedByUs: (mode, ago) => `${ago}前由 Steamy Legion 更改，之前是${mode}。`,
-    changedByOther: (mode, ago) => `${ago}前由 SteamOS、固件或别的工具更改，不是 Steamy Legion。之前是${mode}。`,
+    changedByUs: (mode, ago) => `${ago}前由 Steamy Power 更改，之前是${mode}。`,
+    changedByOther: (mode, ago) => `${ago}前由 SteamOS、固件或别的工具更改，不是 Steamy Power。之前是${mode}。`,
     seconds: (n) => `${n} 秒`,
     minutes: (n) => `${n} 分钟`,
     hours: (n) => `${n} 小时`,
@@ -491,7 +491,7 @@ export const zh: Strings = {
     needsCustomHelp: "把总功率设成“自动”以外的任何一项，风扇就会听话。",
     refused: "风扇芯片拒绝了新的转速。",
     refusedHelp: "风扇由固件管理。请重启掌机，再试一次。",
-    contested: "有东西一直从 Steamy Legion 手里抢走风扇。",
+    contested: "有东西一直从 Steamy Power 手里抢走风扇。",
     contestedHelp: "请关掉其他风扇或功率工具，再试一次。现在风扇由固件管理。",
     error: "风扇控制出错，已停止。",
     errorHelp: "风扇由固件管理。请在下面保存报告。",
@@ -506,7 +506,7 @@ export const zh: Strings = {
     windows: "你也用 Windows 吗？那边的 Legion Space 和别的风扇工具可能会让它一直开着。",
     works: "风扇很安静，也听指挥。",
     worksHelp: "现在控制是有效的。如果又响起来，请在响的时候再测一次。",
-    fixes: "固件让风扇转得太快，Steamy Legion 能让它慢下来。",
+    fixes: "固件让风扇转得太快，Steamy Power 能让它慢下来。",
     fixesHelp: "在上面选一项就行。",
     stuck: "找到了：Lenovo 的全速设置卡在打开状态。",
     stuckHelp: (from, to) => `现在已关闭，风扇从 ${from} 降到 ${to} RPM。`,
@@ -522,7 +522,7 @@ export const zh: Strings = {
     nothing: (rpm) => `怎么调，风扇都没有变化。每次测试都在 ${rpm} RPM 左右。`,
     nothingHelp: "转速表、全速设置和功率模式都没有作用，说明风扇芯片不接受命令。如果在 BIOS 里风扇是安静的，风扇本身就没问题，是系统启动时有东西让芯片变成这样。保存的报告里写着芯片收到了什么。",
     ignored: "风扇对有些设置有反应，但不理会转速表。",
-    ignoredHelp: "风扇本身是好的，只是 Steamy Legion 的控制方式在这台上不起作用。如果有另一台安静的 Legion Go 的报告，就能看出是这台的问题，还是这个 BIOS 的问题。",
+    ignoredHelp: "风扇本身是好的，只是 Steamy Power 的控制方式在这台上不起作用。如果有另一台安静的 Legion Go 的报告，就能看出是这台的问题，还是这个 BIOS 的问题。",
     early: "测试提前结束了。全部恢复了原样。",
     earlyWhy: {
       temperature: "掌机太热了。等它凉下来再试。",
@@ -549,8 +549,8 @@ export const zh: Strings = {
     savingTitle: (percent) => `电量 ${percent}%：请保存游戏`,
     saving: "全部调到了最低，让你多一点时间。插上充电器就会恢复。",
     hot: (t) => `掌机已经连续 10 秒 ${t}°C。试试瓦数低一点的选择。`,
-    diagnosis: "风扇测试已完成，报告已保存。打开 Steamy Legion 查看。",
-    broken: "风扇不转。打开 Steamy Legion 看看怎么办。",
+    diagnosis: "风扇测试已完成，报告已保存。打开 Steamy Power 查看。",
+    broken: "风扇不转。打开 Steamy Power 看看怎么办。",
     stopped: (t) => `已经 ${t}°C，风扇却没有转。请关闭游戏，让它凉下来。`,
     runsAgain: "风扇又转起来了。",
     calmed: (from, to) => `睡眠唤醒后，风扇卡在了 ${from} RPM。现在是 ${to} RPM。`,
@@ -559,7 +559,7 @@ export const zh: Strings = {
     weakTitle: "充电器功率不够",
     weak: "插着电，电量还在下降。请选低一点的瓦数，或换一个更强的充电器。",
     gaveUpTitle: "风扇不听指挥",
-    gaveUp: "风扇又由固件管理了。打开 Steamy Legion 看看原因。",
+    gaveUp: "风扇又由固件管理了。打开 Steamy Power 看看原因。",
   },
 
   about: {
@@ -576,13 +576,13 @@ export const zh: Strings = {
     matters: "关键时刻帮一把",
     mattersFan: "找出风扇很响的原因，电池快没电时帮你保存游戏。",
     mattersHot: "太热时提醒你，电池快没电时帮你保存游戏。",
-    sister: "天生一对",
+    sister: "一起用更好",
     translated: "由电脑翻译。哪里读着奇怪？请在 GitHub 上告诉我们。",
     thanks: "免费开源，BSD 三条款许可证。参考了 marcodifatta 的 Legion of Fans、Aarron Lee 的 SimpleDeckyTDP 和 Rayek 的 Legion Go 2 Companion 的想法和代码，以及 Decky Ally Companion 的作者在自己掌机上测得的数据。不是 Valve 或任何掌机厂商的产品。",
   },
-  sister: {
-    name: "Glowy Legion",
-    what: "摇杆灯、按键和开机动画",
+  others: {
+    names: { glowy: "Glowy Lights", remappy: "Remappy Buttons" },
+    what: { glowy: "摇杆灯和开机动画", remappy: "背键、振动和触摸板" },
     whatDark: "开机动画和麦克风",
     get: "安装",
     open: "打开",
@@ -590,7 +590,12 @@ export const zh: Strings = {
     busy: "正在下载",
     notOpen: "它还在启动。请稍后再试。",
   },
-  credit: { by: "作者：Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-legion" },
+  renamed: {
+    two: "这个应用装了两份，其中一份是旧名称。旧的正在移除，你的设置会保留。",
+    stuck: "这个应用装了两份。请打开 Decky 的设置，进入插件，卸载 Steamy Legion。你的设置会保留。",
+    list: "重启设备之前，Decky 自己的列表里还显示 Steamy Legion。",
+  },
+  credit: { by: "作者：Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-power" },
   coffee: {
     title: "请我喝杯咖啡",
     text: "这个应用是免费的。想说声谢谢，就用手机相机对准二维码。",
@@ -599,7 +604,7 @@ export const zh: Strings = {
 
   kid: {
     title: "儿童模式",
-    about: "用一个 PIN 锁住这个应用的所有设置，装了 Glowy Legion 的话也一起锁。游戏照常玩，风扇也一样安全。",
+    about: "用一个 PIN 锁住这个应用的所有设置，装了 Glowy Lights 和 Remappy Buttons 的话也一起锁。游戏照常玩，风扇也一样安全。",
     cannot: "它拦不住别人在 Decky 里删掉应用，或使用桌面模式。删掉应用也会清除 PIN。",
     on: "儿童模式已打开",
     onHelp: "输入 PIN 才能更改设置",
@@ -620,7 +625,7 @@ export const zh: Strings = {
     lockIt: "马上锁定",
     wrong: "不对。请再试一次。",
     wait: (left) => `试得太多了。请等 ${left}。`,
-    forgot: "忘了 PIN？请大人在 Decky 的设置里卸载 Steamy Legion，再重新安装。之后可以恢复你保存过的设置。",
+    forgot: "忘了 PIN？请大人在 Decky 的设置里卸载 Steamy Power，再重新安装。之后可以恢复你保存过的设置。",
     different: "两次不一样。请重新开始。",
     failed: "没有成功。请再试一次。",
   },

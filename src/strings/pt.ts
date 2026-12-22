@@ -3,7 +3,7 @@ import type { Strings } from "./en";
 
 export const pt: Strings = {
   locale: "pt-BR",
-  name: "Steamy Legion",
+  name: "Steamy Power",
   loading: "Lendo seu console…",
   done: "Pronto",
   cancel: "Cancelar",
@@ -23,7 +23,7 @@ export const pt: Strings = {
   metrics: { cpu: "Processador", gpu: "Gráficos", fan: "Ventoinha", battery: "Bateria", power: "Potência", board: "Placa", ssd: "SSD", limit: "limite", asked: "pedido" },
 
   newcomer: {
-    unknown: "O Steamy Legion ainda não conhece este console, então não muda nada nele.",
+    unknown: "O Steamy Power ainda não conhece este console, então não muda nada nele.",
     unknownHelp: (me) => `Ele chama a si mesmo de "${me}". Se você sabe qual é, escolha. Se não estiver na lista, conte para nós, e talvez ele seja incluído.`,
     pick: "Escolher seu console",
     picked: (me) => `Você mesmo escolheu ${me}.`,
@@ -47,14 +47,14 @@ export const pt: Strings = {
     how: "Aponte a câmera do celular para o código. Um formulário curto abre. Você precisa de uma conta grátis no GitHub.",
     report: "O relatório deste console ajuda muito. Nele não há número de série, nomes nem jogos.",
     here: "Abrir aqui",
-    link: "github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml",
+    link: "github.com/BryanPuckettGH/steamy-power/issues/new?template=handheld.yml",
   },
 
   noPower: {
     system: (me) => `Não dá para ajustar a potência do seu ${me} neste sistema.`,
     systemWhy: "Esta versão do Linux não tem um controle para isso. Talvez venha em uma atualização do SteamOS. Todo o resto funciona.",
     model: (me) => `Ainda não dá para ajustar a potência do seu ${me}.`,
-    modelWhy: "O Steamy Legion ainda não consegue fazer isso neste modelo. As temperaturas e a bateria funcionam, e os gráficos e o processador estão em Avançado.",
+    modelWhy: "O Steamy Power ainda não consegue fazer isso neste modelo. As temperaturas e a bateria funcionam, e os gráficos e o processador estão em Avançado.",
   },
   noWatts: "Esta versão do Linux não consegue ajustar os watts exatos aqui, então você recebe a opção mais próxima.",
 
@@ -118,9 +118,9 @@ export const pt: Strings = {
     yourFan: "Você escolhe a ventoinha.",
     yourPower: "Você escolhe a potência.",
     yourBoth: "Você escolhe a ventoinha e a potência.",
-    offBoth: (me) => `Seu ${me} cuida sozinho da ventoinha e da potência. Escolha “Junto” para o Steamy Legion cuidar disso.`,
+    offBoth: (me) => `Seu ${me} cuida sozinho da ventoinha e da potência. Escolha “Junto” para o Steamy Power cuidar disso.`,
     offFan: (me) => `Seu ${me} cuida sozinho da ventoinha. Escolha “Do seu jeito” para mudar isso.`,
-    offPower: "O Steamy Legion não muda nada. Escolha “Por jogo” ou “Do seu jeito” para começar.",
+    offPower: "O Steamy Power não muda nada. Escolha “Por jogo” ou “Do seu jeito” para começar.",
   },
 
   modes: {
@@ -316,7 +316,7 @@ export const pt: Strings = {
     turnOff: "Desligar a velocidade máxima",
     keepOff: "Manter desligada",
     keepOffHelp: "Se ela ligar sozinha de novo, por exemplo depois de reiniciar, isto a desliga em segundos. Nunca acima de 80°C.",
-    keepOffLost: "A velocidade máxima volta toda hora, então o Steamy Legion parou de insistir por enquanto. Salve um relatório em Ajuda.",
+    keepOffLost: "A velocidade máxima volta toda hora, então o Steamy Power parou de insistir por enquanto. Salve um relatório em Ajuda.",
     overrideOn: "A velocidade máxima da Lenovo está ligada. É por isso que a ventoinha faz tanto barulho. Desligue abaixo.",
     report: "Salvar um relatório",
     reportHelp: "Um arquivo de texto com tudo sobre a ventoinha, para quem ajuda você.",
@@ -332,8 +332,8 @@ export const pt: Strings = {
     },
     modes: { "low-power": "Silencioso", balanced: "Equilibrado", performance: "Desempenho", custom: "Personalizado", unknown: "desconhecido" },
     modeLights: { "low-power": "Silencioso (luz azul)", balanced: "Equilibrado (luz branca)", performance: "Desempenho (luz vermelha)", custom: "Personalizado (luz roxa)" },
-    changedByUs: (mode, ago) => `O Steamy Legion mudou há ${ago}. Antes era ${mode}.`,
-    changedByOther: (mode, ago) => `O SteamOS, o firmware ou outra ferramenta mudou há ${ago}, não o Steamy Legion. Antes era ${mode}.`,
+    changedByUs: (mode, ago) => `O Steamy Power mudou há ${ago}. Antes era ${mode}.`,
+    changedByOther: (mode, ago) => `O SteamOS, o firmware ou outra ferramenta mudou há ${ago}, não o Steamy Power. Antes era ${mode}.`,
     seconds: (n) => `${n} segundos`,
     minutes: (n) => `${n} minutos`,
     hours: (n) => `${n} horas`,
@@ -492,7 +492,7 @@ export const pt: Strings = {
     needsCustomHelp: "Coloque a potência total em qualquer coisa menos Automático, e ela obedece.",
     refused: "O chip da ventoinha recusou a nova velocidade.",
     refusedHelp: "O firmware cuida da ventoinha. Reinicie o console e tente de novo.",
-    contested: "Algo fica tirando a ventoinha do Steamy Legion.",
+    contested: "Algo fica tirando a ventoinha do Steamy Power.",
     contestedHelp: "Desligue outras ferramentas de ventoinha ou potência e tente de novo. Por enquanto o firmware cuida da ventoinha.",
     error: "O controle da ventoinha teve um erro e parou.",
     errorHelp: "O firmware cuida da ventoinha. Salve um relatório abaixo.",
@@ -507,7 +507,7 @@ export const pt: Strings = {
     windows: "Você também usa Windows? O Legion Space e outras ferramentas de lá podem deixar isso ligado.",
     works: "A ventoinha está silenciosa e obedece.",
     worksHelp: "O controle funciona agora. Se o barulho voltar, faça este teste de novo enquanto ela estiver barulhenta.",
-    fixes: "O firmware gira a ventoinha rápido demais, e o Steamy Legion consegue frear.",
+    fixes: "O firmware gira a ventoinha rápido demais, e o Steamy Power consegue frear.",
     fixesHelp: "Escolha uma das opções lá em cima.",
     stuck: "Achamos: a velocidade máxima da Lenovo tinha ficado presa.",
     stuckHelp: (from, to) => `Agora está desligada, e a ventoinha foi de ${from} para ${to} RPM.`,
@@ -523,7 +523,7 @@ export const pt: Strings = {
     nothing: (rpm) => `Nada muda esta ventoinha. Ela ficou perto de ${rpm} RPM em todos os testes.`,
     nothingHelp: "As velocidades, a velocidade máxima e os modos de potência não mudaram nada, então o chip da ventoinha não aceita ordens. Se a ventoinha fica silenciosa na BIOS, ela está boa, e algo deixa o chip assim enquanto o sistema inicia. O relatório salvo mostra o que foi dito ao chip.",
     ignored: "A ventoinha reage a algumas coisas, mas não à tabela de velocidades.",
-    ignoredHelp: "Então a ventoinha funciona, mas o jeito do Steamy Legion de controlar não funciona neste console. Um relatório de outro Legion Go silencioso mostraria se é este console ou esta BIOS.",
+    ignoredHelp: "Então a ventoinha funciona, mas o jeito do Steamy Power de controlar não funciona neste console. Um relatório de outro Legion Go silencioso mostraria se é este console ou esta BIOS.",
     early: "O teste parou antes da hora. Tudo voltou a ser como era.",
     earlyWhy: {
       temperature: "O console esquentou demais. Deixe esfriar e tente de novo.",
@@ -550,8 +550,8 @@ export const pt: Strings = {
     savingTitle: (percent) => `Bateria em ${percent}%: salve seu jogo`,
     saving: "Tudo está no mínimo para dar mais tempo a você. Conecte o carregador para voltar.",
     hot: (t) => `Seu console está a ${t}°C há 10 segundos. Tente uma escolha com menos watts.`,
-    diagnosis: "O teste da ventoinha terminou e um relatório foi salvo. Abra o Steamy Legion para ler.",
-    broken: "A ventoinha não gira. Abra o Steamy Legion para ver o que ajuda.",
+    diagnosis: "O teste da ventoinha terminou e um relatório foi salvo. Abra o Steamy Power para ler.",
+    broken: "A ventoinha não gira. Abra o Steamy Power para ver o que ajuda.",
     stopped: (t) => `A ventoinha está parada a ${t}°C. Feche o jogo e deixe esfriar.`,
     runsAgain: "A ventoinha voltou a girar.",
     calmed: (from, to) => `Depois do repouso, a ventoinha ficou presa em ${from} RPM. Agora está a ${to} RPM.`,
@@ -560,7 +560,7 @@ export const pt: Strings = {
     weakTitle: "O carregador é fraco demais",
     weak: "A bateria cai mesmo na tomada. Escolha menos watts ou use um carregador mais forte.",
     gaveUpTitle: "A ventoinha não obedece",
-    gaveUp: "O firmware cuida da ventoinha de novo. Abra o Steamy Legion para ver por quê.",
+    gaveUp: "O firmware cuida da ventoinha de novo. Abra o Steamy Power para ver por quê.",
   },
 
   about: {
@@ -577,13 +577,13 @@ export const pt: Strings = {
     matters: "Ajuda na hora certa",
     mattersFan: "Descobre por que uma ventoinha faz barulho, e ajuda você a salvar seu jogo quando a bateria está quase vazia.",
     mattersHot: "Avisa quando esquenta, e ajuda você a salvar seu jogo quando a bateria está quase vazia.",
-    sister: "Feitos um para o outro",
+    sister: "Feitos para andar juntos",
     translated: "Traduzido por computador. Algo soa estranho? Conte no GitHub.",
     thanks: "Grátis e de código aberto, licença BSD de 3 cláusulas. Baseado em ideias e código do Legion of Fans, de marcodifatta, do SimpleDeckyTDP, de Aarron Lee, e do Legion Go 2 Companion, de Rayek, e no que foi medido para o Decky Ally Companion em consoles de verdade. Não é feito pela Valve nem pelo fabricante de nenhum console.",
   },
-  sister: {
-    name: "Glowy Legion",
-    what: "Luzes dos analógicos, botões e vídeos de início",
+  others: {
+    names: { glowy: "Glowy Lights", remappy: "Remappy Buttons" },
+    what: { glowy: "Luzes dos analógicos e vídeos de início", remappy: "Botões traseiros, vibração e touchpad" },
     whatDark: "Vídeos de início e microfone",
     get: "Instalar",
     open: "Abrir",
@@ -591,7 +591,12 @@ export const pt: Strings = {
     busy: "Baixando",
     notOpen: "Ainda está iniciando. Tente de novo em um instante.",
   },
-  credit: { by: "Criado por Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-legion" },
+  renamed: {
+    two: "O app está aqui duas vezes, uma com o nome antigo. O antigo está sendo removido. Seus ajustes ficam.",
+    stuck: "O app está aqui duas vezes. Abra as configurações do Decky, depois Plugins, e desinstale o Steamy Legion. Seus ajustes ficam.",
+    list: "A lista do Decky mostra Steamy Legion até você reiniciar o console.",
+  },
+  credit: { by: "Criado por Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-power" },
   coffee: {
     title: "Me pague um café",
     text: "Este app é grátis. Para agradecer, aponte a câmera do celular para o código.",
@@ -600,7 +605,7 @@ export const pt: Strings = {
 
   kid: {
     title: "Modo infantil",
-    about: "Bloqueia com um PIN todos os ajustes deste app, e do Glowy Legion se você tiver. Jogar continua igual, e a ventoinha continua segura do mesmo jeito.",
+    about: "Bloqueia com um PIN todos os ajustes deste app, e do Glowy Lights e do Remappy Buttons se você tiver. Jogar continua igual, e a ventoinha continua segura do mesmo jeito.",
     cannot: "Ele não impede que alguém tire o app no Decky ou use o modo Desktop. Tirar o app também apaga o PIN.",
     on: "O modo infantil está ligado",
     onHelp: "Digite o PIN para mudar ajustes",
@@ -621,7 +626,7 @@ export const pt: Strings = {
     lockIt: "Bloquear agora",
     wrong: "Não estava certo. Tente de novo.",
     wait: (left) => `Tentativas demais. Espere ${left}.`,
-    forgot: "Esqueceu o PIN? Peça a uma pessoa adulta para desinstalar o Steamy Legion nas configurações do Decky e instalar de novo. Os ajustes que você salvou podem ser recuperados depois.",
+    forgot: "Esqueceu o PIN? Peça a uma pessoa adulta para desinstalar o Steamy Power nas configurações do Decky e instalar de novo. Os ajustes que você salvou podem ser recuperados depois.",
     different: "Não eram iguais. Comece de novo.",
     failed: "Não funcionou. Tente de novo.",
   },

@@ -11,14 +11,14 @@ import time
 from . import fan_ports, system
 from .fan import GUARD_C, MAX_ATTEMPTS, Fan, interp, left_on
 
-FOLDER = "/run/steamy-legion/keeper"
+FOLDER = "/run/steamy-legion/keeper"      # the first name of the app, see deckfan.py
 FILES = ("fan_keeper.py", "fan_ports.py", "fan_sleep.py", "lenovo_map.py")
 RUN = f"/usr/bin/python3 -I -B -u {FOLDER}/fan_keeper.py"
 UNITS = "/run/systemd/system"
 KEEPER, CHECK, TIMER = "steamy-legion-fan.service", "steamy-legion-fan-check.service", "steamy-legion-fan-check.timer"
 TEXTS = {
     KEEPER: f"""[Unit]
-Description=Steamy Legion: steers the fan, and gives it back
+Description=Steamy Power: steers the fan, and gives it back
 StartLimitIntervalSec=0
 
 [Service]
@@ -33,7 +33,7 @@ Restart=no
 OOMScoreAdjust=-900
 """,
     CHECK: f"""[Unit]
-Description=Steamy Legion: gives the fan back if nobody steers it any more
+Description=Steamy Power: gives the fan back if nobody steers it any more
 StartLimitIntervalSec=0
 
 [Service]
@@ -41,7 +41,7 @@ Type=oneshot
 ExecStart={RUN} undo
 """,
     TIMER: """[Unit]
-Description=Steamy Legion: looks whether somebody still steers the fan
+Description=Steamy Power: looks whether somebody still steers the fan
 
 [Timer]
 OnActiveSec=15

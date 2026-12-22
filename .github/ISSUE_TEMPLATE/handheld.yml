@@ -42,6 +42,6 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of Steamy Legion
+      label: Version of Steamy Power
       description: At the bottom of the app, next to "About this app".
       placeholder: 2.8.0

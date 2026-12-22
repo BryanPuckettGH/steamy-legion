@@ -1,14 +1,14 @@
 <img src="docs/images/logo.svg" width="96" align="right" alt="">
 
-# Steamy Legion
+# Steamy Power
 
-**Fan and power for handhelds on SteamOS, in plain words.** A [Decky Loader](https://decky.xyz/) plugin, made on the original Lenovo Legion Go.
+**Fan and power for handhelds on SteamOS, in plain words.** A [Decky Loader](https://decky.xyz/) plugin, made on the original Lenovo Legion Go. Until December 2026 it was called Steamy Legion.
 
 Pick the kind of game you play, and the power, the fan and the light follow. If your Legion Go roars for no reason, one button finds out why. It only says "fixed" when the measured fan speed agrees.
 
 [**Install**](#install) · [**Which handhelds**](#which-handhelds) · [**What it does**](#what-it-does) · [**Fan too loud?**](#fan-too-loud) · [**Get help**](#get-help)
 
-![Steamy Legion on a Legion Go, a ROG Ally X and a Steam Deck](docs/images/panel.png)
+![Steamy Power on a Legion Go, a ROG Ally X and a Steam Deck](docs/images/panel.png)
 
 *The pictures come from pretend handhelds on a computer, not from real ones.*
 
@@ -32,7 +32,7 @@ It is made for SteamOS. Bazzite should work too, but that was only tried on pret
 
 **"Not yet" means exactly that:** it is built from the Linux drivers and from what owners measured, and tested on pretend versions of those handhelds. The app says so too. On a handheld it does not know, it changes nothing.
 
-Do you own one of these? [Two minutes of your time](https://github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml) turn a "Not yet" into a "Yes". The watts for each model are in [docs/HANDHELDS.md](docs/HANDHELDS.md).
+Do you own one of these? [Two minutes of your time](https://github.com/BryanPuckettGH/steamy-power/issues/new?template=handheld.yml) turn a "Not yet" into a "Yes". The watts for each model are in [docs/HANDHELDS.md](docs/HANDHELDS.md).
 
 ## Install
 
@@ -41,18 +41,20 @@ You need [Decky Loader](https://decky.xyz/). If another app sets your fan or pow
 **With one command** (Desktop Mode, Konsole)
 
 ```bash
-curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-legion/main/install.sh | bash
+curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-power/main/install.sh | bash
 ```
 
 **From the zip**, with nothing to type
 
-1. On the handheld, open [download/SteamyLegion.zip](download/SteamyLegion.zip) and press the download button. Do not unzip it.
+1. On the handheld, open [download/SteamyPower.zip](download/SteamyPower.zip) and press the download button. Do not unzip it.
 2. In Game Mode open Decky, go to its settings, General, and turn on Developer mode.
 3. In the new Developer tab choose **Install Plugin from ZIP File** and pick the file.
 
 Everything is off at first, and nothing on the device has changed yet.
 
 **Updates** come from inside the app. When there is a new version, an **Update** button is at the top: press it to see what changed, then update. Your settings are kept.
+
+**You have Steamy Legion?** Update it in the app as always. It is the same app with a new name, and all your settings, backups and the PIN stay. Decky's own list says Steamy Legion until you restart the handheld.
 
 ## What it does
 
@@ -103,10 +105,10 @@ It takes 1 or 2 minutes. No test, no change: until it has passed, the fan stays 
 - **Graphics and processor**, for those who want them, under Advanced.
 - **Battery:** how long it still lasts with what you picked, a message when the charger is too weak for it, and a charge limit that you can lift for one full charge.
 - **Heat:** a warning when it gets hot, and lower watts when it stays hot.
-- **Six languages:** English, Spanish, German, French, Portuguese and Chinese. The app follows the language of Steam. A computer translated them, so [corrections are welcome](https://github.com/BryanPuckettGH/steamy-legion/issues/new/choose).
+- **Six languages:** English, Spanish, German, French, Portuguese and Chinese. The app follows the language of Steam. A computer translated them, so [corrections are welcome](https://github.com/BryanPuckettGH/steamy-power/issues/new/choose).
 - **Kid Mode:** a four digit PIN in front of every setting. It cannot stop someone from removing the app or using Desktop Mode. Forgot the PIN? Uninstall the app in Decky's settings and install it again.
 - **Save and restore settings** as named files on the desktop, an SD card or a USB drive.
-- **[Glowy Legion](https://github.com/BryanPuckettGH/glowy-legion)** is the other half: lights, buttons and startup movies. Each app can install and open the other, and one PIN covers both.
+- **Made to go together:** [Glowy Lights](https://github.com/BryanPuckettGH/glowy-lights) for stick lights and startup movies, and [Remappy Buttons](https://github.com/BryanPuckettGH/remappy-buttons) for back buttons, vibration and the touchpad. The apps can install and open each other, and one PIN covers all of them.
 
 ## Fan too loud?
 
@@ -117,7 +119,7 @@ To check yours: close any game, open **Help** and press **Find out why the fan i
 | It says | It means |
 |---|---|
 | The fan is quiet and does what it is told | Software control works. Run it again when the noise is back |
-| Steamy Legion can slow it down | Pick one of the choices at the top |
+| Steamy Power can slow it down | Pick one of the choices at the top |
 | Lenovo's full speed setting was stuck on | Found and turned off |
 | Lenovo's full speed setting turns itself back on | The firmware or another tool sets it again |
 | The fan chip thinks it is hot | One of the chip's own sensors is the likely problem. No plugin can safely correct that |
@@ -129,7 +131,7 @@ This check is for the original Legion Go (83E1) only. A small recorder also runs
 
 ## Get help
 
-- **Something is wrong, or you have a handheld with "Not yet":** open **Help** in the app and save a report. It lands on your desktop as a text file, with no serial number, no names and no games in it. Then [open an issue](https://github.com/BryanPuckettGH/steamy-legion/issues/new/choose). The app also shows a code you can scan with a phone.
+- **Something is wrong, or you have a handheld with "Not yet":** open **Help** in the app and save a report. It lands on your desktop as a text file, with no serial number, no names and no games in it. Then [open an issue](https://github.com/BryanPuckettGH/steamy-power/issues/new/choose). The app also shows a code you can scan with a phone.
 - **The Decky button is gone:** Steam changed in December 2026, and the new one needs Decky 4.0.0 or newer. Update Steam, then [install Decky again](https://decky.xyz/) over the old one.
 - **Something feels off:** pick **Off**. Everything goes back to how it was.
 
@@ -152,10 +154,10 @@ Use it at your own risk. It is not made by or connected with Lenovo, ASUS, Valve
 pnpm install
 pnpm test          # needs python3 and pytest
 pnpm run typecheck
-pnpm run package   # download/SteamyLegion.zip
+pnpm run package   # the two zips in download/
 ```
 
-`download/SteamyLegion.zip` is built by hand with the last command and committed. Raise the version in `package.json` with each new one, and say what changed in `changes.json`, in plain words: once it is on `main`, every installed copy offers it as an update. GitHub runs the tests on every push, and one of them fails if the zip was not rebuilt.
+`download/SteamyPower.zip` is built by hand with the last command and committed, and so is `download/SteamyLegion.zip`: the same app under its old name, because copies installed under it accept nothing else (`rename.py` says why). Raise the version in `package.json` with each new one, and say what changed in `changes.json`, in plain words: once it is on `main`, every installed copy offers it as an update. GitHub runs the tests on every push, and one of them fails if the zips were not rebuilt.
 
 | File | Holds |
 |---|---|
@@ -168,6 +170,7 @@ pnpm run package   # download/SteamyLegion.zip
 | `py_modules/steamy/fantest.py` | The fan test, and which ways it tries on which handheld |
 | `py_modules/steamy/deckfan.py`, `tablefan.py`, `portfan.py` | Those ways: Steam Deck, Lenovo's own speed table, the fan chip of newer Legions |
 | `py_modules/steamy/diagnose.py` | Why is the fan loud? |
+| `py_modules/steamy/rename.py`, `src/rename.ts` | How an installed copy gets the new name, with all its settings |
 | `py_modules/steamy/hw.py` | The only code that touches the Legion Go's fan chip |
 | `src/strings/` | Every visible word, one file per language. `src/say.ts` decides which of them to say |
 | `tests/fakes.py`, `tests/fans.py`, `tests/handheld_sim.py` | The pretend Legion Go, pretend fans, and 23 other pretend handhelds |

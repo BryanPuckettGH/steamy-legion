@@ -29,4 +29,4 @@ jobs:
       - run: pnpm run typecheck
       - run: bash scripts/package.sh
       - uses: actions/upload-artifact@v4
-        with: { name: SteamyLegion, path: out/SteamyLegion.zip }
+        with: { name: SteamyPower, path: out/SteamyPower.zip }

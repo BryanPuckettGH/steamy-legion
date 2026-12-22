@@ -6,7 +6,7 @@ export type Pair = [name: string, about: string];
 export const en = {
   /** For numbers and dates. */
   locale: "en-US",
-  name: "Steamy Legion",
+  name: "Steamy Power",
   loading: "Reading your handheld…",
   done: "Done",
   cancel: "Cancel",
@@ -30,7 +30,7 @@ export const en = {
 
   /** For handhelds that nobody tried on a real one, or that the app cannot control. */
   newcomer: {
-    unknown: "Steamy Legion does not know this device yet, so it changes nothing on it.",
+    unknown: "Steamy Power does not know this device yet, so it changes nothing on it.",
     unknownHelp: (me: string) =>
       `It calls itself "${me}". If you know which one it is, pick it. If it is not in the list, tell us about it, and it may be added.`,
     pick: "Pick your handheld",
@@ -55,7 +55,7 @@ export const en = {
     how: "Point your phone's camera at the code. It opens a short form. You need a free GitHub account.",
     report: "The report from this handheld helps a lot. It has no serial number, no names and no games in it.",
     here: "Open it here",
-    link: "github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml",
+    link: "github.com/BryanPuckettGH/steamy-power/issues/new?template=handheld.yml",
   },
 
   /** Where the power, or a part of it, cannot be set: on this system, or on this model. */
@@ -63,7 +63,7 @@ export const en = {
     system: (me: string) => `The power of the ${me} cannot be set on this system.`,
     systemWhy: "This version of Linux has no control for it. An update of SteamOS may bring it. Everything else works.",
     model: (me: string) => `The power of the ${me} cannot be set yet.`,
-    modelWhy: "Steamy Legion cannot do that on this model yet. Temperatures and battery work, and graphics and processor are under Advanced.",
+    modelWhy: "Steamy Power cannot do that on this model yet. Temperatures and battery work, and graphics and processor are under Advanced.",
   },
   noWatts: "This version of Linux cannot set exact watts here, so you get the closest of these choices.",
 
@@ -129,9 +129,9 @@ export const en = {
     yourFan: "You pick the fan yourself.",
     yourPower: "You pick the power yourself.",
     yourBoth: "You pick the fan and the power yourself.",
-    offBoth: (me: string) => `The ${me} runs its own fan and power. Pick Together to let Steamy Legion do it.`,
+    offBoth: (me: string) => `The ${me} runs its own fan and power. Pick Together to let Steamy Power do it.`,
     offFan: (me: string) => `The ${me} runs its own fan. Pick "Yourself" to change that.`,
-    offPower: 'Steamy Legion changes nothing. Pick "By game" or "Yourself" to start.',
+    offPower: 'Steamy Power changes nothing. Pick "By game" or "Yourself" to start.',
   },
 
   modes: {
@@ -332,7 +332,7 @@ export const en = {
     turnOff: "Turn full speed off",
     keepOff: "Keep full speed off",
     keepOffHelp: "If it switches itself on again, for example after a restart, this turns it off within seconds. Never while the device is above 80°C.",
-    keepOffLost: "Full speed keeps coming back, so Steamy Legion stopped fighting it for now. Save a report under Help.",
+    keepOffLost: "Full speed keeps coming back, so Steamy Power stopped fighting it for now. Save a report under Help.",
     overrideOn: "Lenovo's full speed setting is on. That is why the fan is so loud. Turn it off below.",
     report: "Save a report",
     reportHelp: "A text file with everything about the fan, for someone who helps you.",
@@ -349,8 +349,8 @@ export const en = {
     /** Lenovo's and the other makers' own modes. */
     modes: { "low-power": "Quiet", balanced: "Balanced", performance: "Performance", custom: "Custom", unknown: "unknown" } as Record<string, string>,
     modeLights: { "low-power": "Quiet (blue light)", balanced: "Balanced (white light)", performance: "Performance (red light)", custom: "Custom (purple light)" } as Record<string, string>,
-    changedByUs: (mode: string, ago: string) => `Changed from ${mode} ${ago} ago by Steamy Legion.`,
-    changedByOther: (mode: string, ago: string) => `Changed from ${mode} ${ago} ago by SteamOS, the firmware or another tool, not by Steamy Legion.`,
+    changedByUs: (mode: string, ago: string) => `Changed from ${mode} ${ago} ago by Steamy Power.`,
+    changedByOther: (mode: string, ago: string) => `Changed from ${mode} ${ago} ago by SteamOS, the firmware or another tool, not by Steamy Power.`,
     seconds: (n: number) => `${n} seconds`,
     minutes: (n: number) => `${n} minutes`,
     hours: (n: number) => `${n} hours`,
@@ -520,7 +520,7 @@ export const en = {
     needsCustomHelp: "Set the total power to anything but Automatic, and it listens.",
     refused: "The fan chip refused the new speed.",
     refusedHelp: "The firmware has the fan. Restart the device, then try again.",
-    contested: "Something keeps taking the fan away from Steamy Legion.",
+    contested: "Something keeps taking the fan away from Steamy Power.",
     contestedHelp: "Turn off other fan or power tools, then try again. The firmware has the fan for now.",
     error: "Fan control hit an error and stopped.",
     errorHelp: "The firmware has the fan. Save a report below.",
@@ -537,7 +537,7 @@ export const en = {
     windows: "Do you also use Windows? Legion Space and other fan tools there can leave it on.",
     works: "The fan is quiet and does what it is told.",
     worksHelp: "Software control works right now. If the noise comes back, run this again while it is loud.",
-    fixes: "The firmware runs the fan too fast, and Steamy Legion can slow it down.",
+    fixes: "The firmware runs the fan too fast, and Steamy Power can slow it down.",
     fixesHelp: "Pick one of the choices at the top.",
     stuck: "Found it: Lenovo's full speed setting was stuck on.",
     stuckHelp: (from: string, to: string) => `It is off now, and the fan went from ${from} to ${to} RPM.`,
@@ -555,7 +555,7 @@ export const en = {
       "The curve, the full speed setting and the power modes all made no difference, so the fan chip is not taking orders. If the fan is quiet in the BIOS, the fan itself is fine and something puts the chip in this state while the system starts. The saved report shows what the chip was told.",
     ignored: "The fan reacts to some things, but not to its speed table.",
     ignoredHelp:
-      "So the fan itself works, but Steamy Legion's way of steering it does not on this unit. A report from a second Legion Go that is quiet would show whether it is this unit or this BIOS.",
+      "So the fan itself works, but Steamy Power's way of steering it does not on this unit. A report from a second Legion Go that is quiet would show whether it is this unit or this BIOS.",
     early: "The test stopped early. Everything was put back.",
     earlyWhy: {
       temperature: "The device got too warm. Let it cool down and try again.",
@@ -583,8 +583,8 @@ export const en = {
     savingTitle: (percent: number) => `Battery at ${percent}%: save your game`,
     saving: "Everything is on low to give you more time. Plug in the charger to go back.",
     hot: (t: number) => `Your handheld has been at ${t}°C for 10 seconds. Try a choice with fewer watts.`,
-    diagnosis: "The fan test is finished and a report is saved. Open Steamy Legion to read it.",
-    broken: "The fan does not turn. Open Steamy Legion to see what helps.",
+    diagnosis: "The fan test is finished and a report is saved. Open Steamy Power to read it.",
+    broken: "The fan does not turn. Open Steamy Power to see what helps.",
     stopped: (t: number) => `The fan is standing still at ${t}°C. Close the game and let it cool down.`,
     runsAgain: "The fan is running again.",
     calmed: (from: string, to: string) => `After sleep the fan was stuck at ${from} RPM. It is at ${to} RPM now.`,
@@ -593,7 +593,7 @@ export const en = {
     weakTitle: "The charger is too weak",
     weak: "The battery goes down although it is plugged in. Pick fewer watts, or use a stronger charger.",
     gaveUpTitle: "The fan is not listening",
-    gaveUp: "The firmware has the fan again. Open Steamy Legion to see why.",
+    gaveUp: "The firmware has the fan again. Open Steamy Power to see why.",
   },
 
   about: {
@@ -615,9 +615,9 @@ export const en = {
     translated: "",
     thanks: "Free and open source, BSD 3-Clause license. Built on ideas and code from Legion of Fans by marcodifatta, SimpleDeckyTDP by Aarron Lee and Legion Go 2 Companion by Rayek, and on what the maker of Decky Ally Companion measured on their own handhelds. Not made by Valve or by the maker of any handheld.",
   },
-  sister: {
-    name: "Glowy Legion",
-    what: "Stick lights, buttons and startup movies",
+  others: {
+    names: { glowy: "Glowy Lights", remappy: "Remappy Buttons" },
+    what: { glowy: "Stick lights and startup movies", remappy: "Back buttons, vibration and touchpad" },
     /** On handhelds without lights that it knows. */
     whatDark: "Startup movies and the microphone",
     get: "Get it",
@@ -626,7 +626,14 @@ export const en = {
     busy: "Downloading",
     notOpen: "It is still starting. Try again in a moment.",
   },
-  credit: { by: "Created by Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-legion" },
+  renamed: {
+    /** The app is installed under both names. */
+    two: "The app is here twice, once with its old name. The old one is being removed. Your settings stay.",
+    stuck: "The app is here twice. Open Decky's settings, then Plugins, and uninstall Steamy Legion. Your settings stay.",
+    /** Until then Decky knows it by the old one. */
+    list: "Decky's own list says Steamy Legion until you restart your handheld.",
+  },
+  credit: { by: "Created by Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-power" },
   coffee: {
     title: "Buy me a coffee",
     text: "This app is free. To say thanks, point your phone's camera at the code.",
@@ -635,7 +642,7 @@ export const en = {
 
   kid: {
     title: "Kid Mode",
-    about: "Locks every setting in this app, and in Glowy Legion if you have it, with one PIN. Playing works as always, and the fan stays just as safe.",
+    about: "Locks every setting in this app, and in Glowy Lights and Remappy Buttons if you have them, with one PIN. Playing works as always, and the fan stays just as safe.",
     cannot: "It cannot stop someone from removing the app in Decky or using Desktop Mode. Removing the app also clears the PIN.",
     on: "Kid Mode is on",
     onHelp: "Enter the PIN to change settings",
@@ -656,7 +663,7 @@ export const en = {
     lockIt: "Lock now",
     wrong: "That was not right. Try again.",
     wait: (left: string) => `Too many tries. Wait ${left}.`,
-    forgot: "Forgot the PIN? Ask a grown-up to uninstall Steamy Legion in Decky's settings and install it again. Settings you saved can be restored afterward.",
+    forgot: "Forgot the PIN? Ask a grown-up to uninstall Steamy Power in Decky's settings and install it again. Settings you saved can be restored afterward.",
     different: "Those were not the same. Start again.",
     failed: "That did not work. Try again.",
   },

@@ -1,5 +1,6 @@
 """Updates, without a network. The last test guards the zip that is really shipped."""
 
+import asyncio
 import io
 import json
 import pathlib
@@ -10,12 +11,26 @@ import pytest
 from steamy import update
 
 ROOT = pathlib.Path(__file__).parent.parent
-ZIP = (ROOT / "download/SteamyLegion.zip").read_bytes()
+NEW, OLD = "Steamy Power", "Steamy Legion"
+ZIPS = {NEW: (ROOT / "download/SteamyPower.zip").read_bytes(), OLD: (ROOT / "download/SteamyLegion.zip").read_bytes()}
+ZIP = ZIPS[NEW]
 VERSION = json.loads((ROOT / "package.json").read_text())["version"]
 
 
 def server(version=VERSION, data=ZIP):
     return lambda path: json.dumps({"version": version}).encode() if path == "package.json" else data
+
+
+def github(files):
+    """`files`: path -> bytes. Everything else is not there."""
+    def fetch(path):
+        if path not in files:
+            raise update.UpdateError("not_found")
+        return files[path]
+    return fetch
+
+
+REPO = github({"package.json": json.dumps({"version": VERSION}).encode(), "download/SteamyPower.zip": ZIPS[NEW], "download/SteamyLegion.zip": ZIPS[OLD]})
 
 
 def rebuilt(change):
@@ -35,58 +50,115 @@ def test_versions():
 
 
 def test_good_update(tmp_path):
-    r = update.download(str(tmp_path), "1.0.0", server())
+    r = update.download(str(tmp_path), "1.0.0", NEW, server())
     assert r["version"] == VERSION and open(r["path"], "rb").read() == ZIP
+
+
+@pytest.mark.parametrize("name", [NEW, OLD])
+def test_a_copy_is_updated_under_the_name_that_decky_knows(tmp_path, name):
+    """Under the other one it would become a second app."""
+    r = update.download(str(tmp_path), "1.0.0", name, REPO)
+    assert r["name"] == name and open(r["path"], "rb").read() == ZIPS[name]
+
+
+def test_the_address_before_and_after_the_repository_is_renamed(monkeypatch):
+    there, asked = {"steamy-legion"}, []
+
+    def get(repo, path):
+        asked.append(repo)
+        if repo not in there:
+            raise update.UpdateError("not_found")
+        return b'{"version": "9.0.0"}'
+    monkeypatch.setattr(update, "_get", get)
+    assert update.latest() == "9.0.0" and asked == ["steamy-power", "steamy-legion"]
+    there.add("steamy-power")
+    assert update.latest() == "9.0.0" and asked[2:] == ["steamy-power"]
+    there.clear()
+    with pytest.raises(update.UpdateError, match="not_found"):
+        update.latest()
+
+    def offline(repo, path):
+        asked.append(repo)
+        raise update.UpdateError("offline")
+    monkeypatch.setattr(update, "_get", offline)
+    asked.clear()
+    with pytest.raises(update.UpdateError, match="offline"):
+        update.latest()
+    assert len(asked) == 1
 
 
 @pytest.mark.parametrize("code,current,fetch", [
     ("up_to_date", VERSION, server()),
     ("too_soon", "1.0.0", server(version="99.0.0")),
     ("bad_file", "1.0.0", server(data=ZIP[:5000])),
+    ("bad_file", "1.0.0", server(data=ZIPS[OLD])),
     ("bad_file", "1.0.0", server(data=b"<html>")),
     ("bad_file", "1.0.0", server(version="latest")),
-    ("bad_file", "1.0.0", server(data=rebuilt(lambda n, b: None if n.endswith("fan.py") else (n, b)))),
+    ("bad_file", "1.0.0", server(data=rebuilt(lambda n, b: None if n.endswith("steamy/update.py") else (n, b)))),
     ("bad_file", "1.0.0", server(data=rebuilt(lambda n, b: (n.replace("main.py", "../main.py"), b)))),
-    ("bad_file", "1.0.0", server(data=rebuilt(lambda n, b: (n, b.replace(b"Steamy Legion", b"Other") if n.endswith("plugin.json") else b)))),
+    ("bad_file", "1.0.0", server(data=rebuilt(lambda n, b: (n, b.replace(b"Steamy Power", b"Other") if n.endswith("plugin.json") else b)))),
 ])
 def test_bad_updates_never_reach_decky(tmp_path, code, current, fetch):
     with pytest.raises(update.UpdateError, match=code):
-        update.download(str(tmp_path), current, fetch)
+        update.download(str(tmp_path), current, NEW, fetch)
     assert not list(tmp_path.iterdir())
 
 
-def test_the_shipped_zip_matches_the_source():
+@pytest.mark.parametrize("name", [NEW, OLD])
+def test_the_shipped_zips_match_the_source(name):
     """Fails when somebody forgets `pnpm run package`."""
-    update.check_zip(ZIP, VERSION)
+    update.check_zip(ZIPS[name], VERSION, name, "steamy")
+    with zipfile.ZipFile(io.BytesIO(ZIPS[name])) as z, zipfile.ZipFile(io.BytesIO(ZIPS[NEW])) as new:
+        for f in ("main.py", "package.json", *(str(p.relative_to(ROOT)) for p in (ROOT / "py_modules/steamy").glob("*.py"))):
+            assert z.read(f"{name}/{f}") == (ROOT / f).read_bytes(), f
+        assert json.loads(z.read(f"{name}/plugin.json")) == {**json.loads((ROOT / "plugin.json").read_text()), "name": name}
+        assert z.read(f"{name}/dist/index.js") == new.read(f"{NEW}/dist/index.js")
+        assert [n.partition("/")[2] for n in z.namelist()] == [n.partition("/")[2] for n in new.namelist()]
+
+
+def test_the_page_does_not_have_a_name_built_in():
+    """It would call the backend by it, and get no answer from a copy with the other name."""
     with zipfile.ZipFile(io.BytesIO(ZIP)) as z:
-        for f in ("main.py", "plugin.json", "package.json", *map(str, pathlib.Path("py_modules/steamy").glob("*.py"))):
-            assert z.read(f"Steamy Legion/{f}") == (ROOT / f).read_bytes(), f
+        page = z.read(f"{NEW}/dist/index.js").decode()
+    assert "import.meta.url" in page and 'const manifest = {"name"' not in page
 
 
-def test_the_sister_app_is_checked_the_same_way(tmp_path):
-    def app(name):
-        out = io.BytesIO()
-        with zipfile.ZipFile(out, "w") as z:
-            for f in ("main.py", "dist/index.js", "py_modules/glowy/engine.py"):
-                z.writestr(f"{name}/{f}", "x")
-            z.writestr(f"{name}/plugin.json", json.dumps({"name": name}))
-            z.writestr(f"{name}/package.json", '{"version": "1.0.0"}')
-        return {"package.json": b'{"version": "1.0.0"}', "download/GlowyLegion.zip": out.getvalue()}
-    r = update.download(str(tmp_path), None, app(update.SISTER).__getitem__, update.SISTER)
-    assert (r["name"], r["version"]) == ("Glowy Legion", "1.0.0") and r["path"].endswith("sister.zip")
-    with pytest.raises(update.UpdateError, match="bad_file"):
-        update.download(str(tmp_path), None, app("Something Else").__getitem__, update.SISTER)
+def app(name, key):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for f in ("main.py", "dist/index.js", f"py_modules/{key}/update.py"):
+            z.writestr(f"{name}/{f}", "x")
+        z.writestr(f"{name}/plugin.json", json.dumps({"name": name}))
+        z.writestr(f"{name}/package.json", '{"version": "1.0.0"}')
+    return out.getvalue()
 
 
-def test_whether_the_sister_app_is_there(tmp_path):
-    from steamy import system
-    assert system.plugins(str(tmp_path)) == {}
-    (tmp_path / "plugins/x").mkdir(parents=True)
-    (tmp_path / "plugins/x/plugin.json").write_text('{"name": "Glowy Legion"}')
-    assert system.plugins(str(tmp_path)) == {update.SISTER: True}
+@pytest.mark.parametrize("key,files,name", [
+    ("glowy", {"GlowyLegion.zip": "Glowy Legion"}, "Glowy Legion"),       # it has no zip with its new name yet
+    ("glowy", {"GlowyLegion.zip": "Glowy Legion", "GlowyLights.zip": "Glowy Lights"}, "Glowy Lights"),
+    ("remappy", {"RemappyButtons.zip": "Remappy Buttons"}, "Remappy Buttons"),
+    ("remappy", {"RemappyButtons.zip": "Something Else"}, "bad_file"), ("remappy", {}, "not_found")])
+def test_another_app_is_checked_the_same_way(tmp_path, key, files, name):
+    fetch = github({"package.json": b'{"version": "1.0.0"}', **{f"download/{f}": app(n, key) for f, n in files.items()}})
+    if name in ("bad_file", "not_found"):
+        with pytest.raises(update.UpdateError, match=name):
+            update.download(str(tmp_path), None, fetch=fetch, app=update.APPS[key])
+    else:
+        r = update.download(str(tmp_path), None, fetch=fetch, app=update.APPS[key])
+        assert (r["name"], r["version"]) == (name, "1.0.0") and r["path"].endswith(f"{key}.zip")
+
+
+def test_which_apps_are_there(tmp_path, monkeypatch):
+    import main
+    monkeypatch.setattr(main.decky, "DECKY_HOME", str(tmp_path))
+    assert main.others() == {"glowy": None, "remappy": None}
+    for folder, name in {"x": "Glowy Legion", "y": "Remappy Buttons"}.items():
+        (tmp_path / "plugins" / folder).mkdir(parents=True)
+        (tmp_path / "plugins" / folder / "plugin.json").write_text(json.dumps({"name": name}))
+    assert main.others() == {"glowy": True, "remappy": True}
     (tmp_path / "settings").mkdir()
     (tmp_path / "settings/loader.json").write_text('{"disabled_plugins": ["Glowy Legion"]}')
-    assert system.plugins(str(tmp_path)) == {update.SISTER: False}
+    assert main.others() == {"glowy": False, "remappy": True}
 
 
 CHANGES = json.loads((ROOT / "changes.json").read_text())
@@ -114,3 +186,32 @@ def test_no_network_for_the_list():
     def fetch(path):
         raise update.UpdateError("offline")
     assert update.changes("1.0.0", "9.0.0", fetch) == []
+
+
+def test_a_new_app_is_offered_once_it_is_out(monkeypatch):
+    """Without a new version of this one. Nothing about it can spoil the look for updates."""
+    import main
+    asked, there = [], {"steamy-power": "9.0.0"}
+
+    def get(repo, path):
+        asked.append((repo, path))
+        if repo not in there:
+            raise update.UpdateError("not_found")
+        return json.dumps({"version": there[repo]}).encode()
+    monkeypatch.setattr(update, "_get", get)
+
+    async def go():
+        p = main.Plugin()
+        p.update, p.out = {"latest": None, "at": None}, ["glowy"]
+        for remappy, out in ((None, ["glowy"]), ("0.9.0", ["glowy"]), ("no number", ["glowy"]), ("1.0.0", ["glowy", "remappy"])):
+            there.pop("remappy-buttons", None)
+            if remappy:
+                there["remappy-buttons"] = remappy
+            p.update["at"] = None
+            r = await p.check_update()
+            assert (r["latest"], r["error"], p.out) == ("9.0.0", None, out)
+        asked.clear()
+        p.update["at"] = None
+        await p.check_update()
+        assert asked == [("steamy-power", "package.json")]      # known now, not asked again
+    asyncio.run(go())

@@ -1,5 +1,5 @@
 // The window that greets somebody the first time an app is opened: which handheld it found, and
-// where things are. The same file in Steamy Legion and Glowy Legion: whatever differs between
+// where things are. The same file in all our apps: whatever differs between
 // the two comes in as `WelcomeApp`, and the words come from strings.
 import { ConfirmModal, Focusable, showModal } from "@decky/ui";
 import { useState, type CSSProperties, type ReactNode } from "react";

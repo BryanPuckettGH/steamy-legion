@@ -1,6 +1,6 @@
 // What the panel says about the state of the handheld, and when. The words themselves
 // are in strings/, one file per language.
-import type { Diagnosis, Num, Preset, Source, State } from "./api";
+import type { Diagnosis, Num, Other, Preset, Source, State } from "./api";
 import { T } from "./strings";
 
 export type Verdict = { tone: "good" | "wait" | "bad" | "idle"; text: string; detail?: string };
@@ -177,8 +177,9 @@ export function tour(s: State): [part: "control" | "battery" | "help" | "advance
   return s.can.power || s.can.fan ? [["control", T.control.title, all(W.begin(name), about)], ...rest] : rest;
 }
 
-/** What the other app can do on this handheld. */
-export const sisterDoes = (s: State) => (["legion", "ally", "claw"].includes(s.handheld.family ?? "") ? T.sister.what : T.sister.whatDark);
+/** What another app of ours can do on this handheld. */
+export const otherDoes = (s: State, which: Other) =>
+  which === "glowy" && !["legion", "ally", "claw"].includes(s.handheld.family ?? "") ? T.others.whatDark : T.others.what[which];
 
 /** The message for a fan that stands still. */
 export const stoppedToast = (t: number | null, why?: string) => (why === "broken" || t == null ? T.toast.broken : T.toast.stopped(Math.round(t)));

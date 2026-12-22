@@ -158,7 +158,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
       if (!ok) return setFailed(true);
       leave();
     } catch (e) {
-      console.error("Steamy Legion: the curve was not saved", e);
+      console.error("Steamy Power: the curve was not saved", e);
       setFailed(true);
     }
   };

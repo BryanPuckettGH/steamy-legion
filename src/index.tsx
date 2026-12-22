@@ -3,7 +3,7 @@ import { addEventListener, definePlugin, removeEventListener, toaster } from "@d
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FaBatteryThreeQuarters, FaChartArea, FaChevronRight, FaFan, FaSlidersH, FaStethoscope } from "react-icons/fa";
 import { version as BUILT } from "../package.json";
-import { openAbout, openWeb, SisterCard } from "./about";
+import { openAbout, openWeb, OtherApps } from "./about";
 import { api, type HistoryPoint, type Source, type State } from "./api";
 import { MainChoice, SourceChoice } from "./choices";
 import { CoffeeCard } from "./coffee";
@@ -12,6 +12,7 @@ import { KidBanner, openKid } from "./kid";
 import { SteamyLogo } from "./logo";
 import { Newcomer } from "./newcomer";
 import { engineChanged } from "./power";
+import { oneName, running, useSituation } from "./rename";
 import { AdvancedSection, BatterySection, HelpSection, HistorySection } from "./sections";
 import { conflict, helpHint, noPower, num, slowVerdict, stoppedToast } from "./say";
 import { T } from "./strings";
@@ -20,6 +21,7 @@ import { isOldPage, justUpdated, replaceOldPage, RestartPage, SafePage, useUpdat
 import { Note, Row, Section, VerdictBox, type Act } from "./ui";
 import { openWelcome } from "./welcome";
 
+const OLD_NAME = "Steamy Legion";
 let greeted = false;   // once per start of Steam, also when somebody left the window without an answer
 
 function Content() {
@@ -28,6 +30,7 @@ function Content() {
   const tick = useRef(0);
   const view = useRef<Source | null>(null);   // null: the choices in use, also when the charger goes in or out
   const update = useUpdate();
+  const situation = useSituation();
   const refresh = useCallback(async () => {
     try {
       const asked = view.current;
@@ -36,7 +39,7 @@ function Content() {
       if (tick.current++ % 2 === 0) setHistory(await api.getHistory());
       return next;
     } catch (e) {
-      console.error("Steamy Legion: refresh failed", e);
+      console.error("Steamy Power: refresh failed", e);
       return null;
     }
   }, []);
@@ -60,11 +63,21 @@ function Content() {
       // Locked by Kid Mode: the backend said no, so ask for the PIN.
       if ((await p) === false && state?.kid.locked) openKid("unlock", state, () => void refresh());
     } catch (e) {
-      console.error("Steamy Legion: action failed", e);
+      console.error("Steamy Power: action failed", e);
     }
     await refresh();
   };
 
+  if (situation !== "one") {
+    return (
+      <div className="sl">
+        <Styles />
+        <PanelSection>
+          <Note warn={situation === "stuck"}>{T.renamed[situation]}</Note>
+        </PanelSection>
+      </div>
+    );
+  }
   if (!state || isOldPage(state.version)) {
     return (
       <div className="sl">
@@ -132,7 +145,7 @@ function Content() {
         </Section>
         {!update.available && update.ui}
         <Row>
-          <SisterCard state={state} />
+          <OtherApps state={state} />
         </Row>
         <Row>
           <Focusable className="sl-sec-head sl-sec" onActivate={about} onClick={about}>
@@ -152,6 +165,11 @@ function Content() {
             <small>{T.credit.link}</small>
           </Focusable>
         </Row>
+        {running === OLD_NAME && (
+          <Row>
+            <div className="sl-note" style={{ textAlign: "center" }}>{T.renamed.list}</div>
+          </Row>
+        )}
         <Row>
           <CoffeeCard />
         </Row>
@@ -221,7 +239,7 @@ export default definePlugin(() => {
     if (g.appid === last) return;
     api.setRunningGame(g.appid, g.name).then(
       () => (last = g.appid),
-      (e) => console.error("Steamy Legion: game change failed", e),
+      (e) => console.error("Steamy Power: game change failed", e),
     );
   }, 2000);
 
@@ -230,6 +248,7 @@ export default definePlugin(() => {
     if (updated || replaced) toaster.toast({ title: T.name, body: T.update.done(BUILT), icon });
   });
 
+  const stopTidying = oneName(T.name, OLD_NAME);
   const hooks: { unregister: () => void }[] = [];
   try {
     type Register = (cb: () => void) => { unregister: () => void };
@@ -238,7 +257,7 @@ export default definePlugin(() => {
     const b = sys?.RegisterForOnResumeFromSuspend?.(() => void api.onResume());
     for (const h of [a, b]) if (h) hooks.push(h);
   } catch (e) {
-    console.warn("Steamy Legion: no sleep hooks, the backend detects waking up by itself", e);
+    console.warn("Steamy Power: no sleep hooks, the backend detects waking up by itself", e);
   }
 
   return {
@@ -270,6 +289,7 @@ export default definePlugin(() => {
       removeEventListener("slow_after_sleep", onSlow);
       clearInterval(gameTimer);
       stopReplacing();
+      stopTidying();
       hooks.forEach((h) => h.unregister());
     },
   };

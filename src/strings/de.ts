@@ -3,7 +3,7 @@ import type { Strings } from "./en";
 
 export const de: Strings = {
   locale: "de-DE",
-  name: "Steamy Legion",
+  name: "Steamy Power",
   loading: "Einen Moment…",
   done: "Fertig",
   cancel: "Abbrechen",
@@ -23,7 +23,7 @@ export const de: Strings = {
   metrics: { cpu: "Prozessor", gpu: "Grafik", fan: "Lüfter", battery: "Akku", power: "Leistung", board: "Platine", ssd: "SSD", limit: "Grenze", asked: "gewünscht" },
 
   newcomer: {
-    unknown: "Steamy Legion kennt dieses Gerät noch nicht und ändert deshalb nichts daran.",
+    unknown: "Steamy Power kennt dieses Gerät noch nicht und ändert deshalb nichts daran.",
     unknownHelp: (me) => `Es nennt sich selbst „${me}“. Wenn du weißt, welches es ist, wähle es aus. Steht es nicht in der Liste, erzähl uns davon, dann kommt es vielleicht dazu.`,
     pick: "Handheld auswählen",
     picked: (me) => `Du hast selbst ${me} gewählt.`,
@@ -47,14 +47,14 @@ export const de: Strings = {
     how: "Halte die Kamera deines Handys auf den Code. Ein kurzes Formular geht auf. Du brauchst ein kostenloses GitHub-Konto.",
     report: "Der Bericht von diesem Gerät hilft sehr. Darin stehen keine Seriennummer, keine Namen und keine Spiele.",
     here: "Hier öffnen",
-    link: "github.com/BryanPuckettGH/steamy-legion/issues/new?template=handheld.yml",
+    link: "github.com/BryanPuckettGH/steamy-power/issues/new?template=handheld.yml",
   },
 
   noPower: {
     system: (me) => `Die Leistung des ${me} lässt sich auf diesem System nicht einstellen.`,
     systemWhy: "Diese Linux-Version hat dafür keinen Schalter. Vielleicht kommt er mit einem Update von SteamOS. Alles andere geht.",
     model: (me) => `Die Leistung des ${me} lässt sich noch nicht einstellen.`,
-    modelWhy: "Das kann Steamy Legion auf diesem Modell noch nicht. Temperaturen und Akku gehen, Grafik und Prozessor findest du unter „Erweitert“.",
+    modelWhy: "Das kann Steamy Power auf diesem Modell noch nicht. Temperaturen und Akku gehen, Grafik und Prozessor findest du unter „Erweitert“.",
   },
   noWatts: "Diese Linux-Version kann hier keine genauen Watt einstellen. Du bekommst die Wahl, die am nächsten liegt.",
 
@@ -118,9 +118,9 @@ export const de: Strings = {
     yourFan: "Du wählst den Lüfter selbst.",
     yourPower: "Du wählst die Leistung selbst.",
     yourBoth: "Du wählst Lüfter und Leistung selbst.",
-    offBoth: (me) => `Dein ${me} steuert Lüfter und Leistung allein. Wähle „Zusammen“, damit Steamy Legion das macht.`,
+    offBoth: (me) => `Dein ${me} steuert Lüfter und Leistung allein. Wähle „Zusammen“, damit Steamy Power das macht.`,
     offFan: (me) => `Dein ${me} steuert den Lüfter allein. Wähle „Selbst“, um das zu ändern.`,
-    offPower: "Steamy Legion ändert nichts. Wähle „Nach Spiel“ oder „Selbst“, um anzufangen.",
+    offPower: "Steamy Power ändert nichts. Wähle „Nach Spiel“ oder „Selbst“, um anzufangen.",
   },
 
   modes: {
@@ -316,7 +316,7 @@ export const de: Strings = {
     turnOff: "Volle Drehzahl ausschalten",
     keepOff: "Volle Drehzahl aus lassen",
     keepOffHelp: "Wenn sie von selbst wieder angeht, zum Beispiel nach einem Neustart, schaltet das hier sie in Sekunden aus. Nie, wenn es über 80°C hat.",
-    keepOffLost: "Die volle Drehzahl kommt immer wieder, deshalb versucht Steamy Legion es erst einmal nicht mehr. Speichere unter „Hilfe“ einen Bericht.",
+    keepOffLost: "Die volle Drehzahl kommt immer wieder, deshalb versucht Steamy Power es erst einmal nicht mehr. Speichere unter „Hilfe“ einen Bericht.",
     overrideOn: "Lenovos volle Drehzahl ist an. Darum ist der Lüfter so laut. Schalte sie unten aus.",
     report: "Bericht speichern",
     reportHelp: "Eine Textdatei mit allem über den Lüfter, für jemanden, der dir hilft.",
@@ -332,8 +332,8 @@ export const de: Strings = {
     },
     modes: { "low-power": "Leise", balanced: "Ausgewogen", performance: "Leistung", custom: "Benutzerdefiniert", unknown: "unbekannt" },
     modeLights: { "low-power": "Leise (blaues Licht)", balanced: "Ausgewogen (weißes Licht)", performance: "Leistung (rotes Licht)", custom: "Benutzerdefiniert (lila Licht)" },
-    changedByUs: (mode, ago) => `Vor ${ago} von Steamy Legion geändert. Vorher: ${mode}.`,
-    changedByOther: (mode, ago) => `Vor ${ago} von SteamOS, der Firmware oder einem anderen Programm geändert, nicht von Steamy Legion. Vorher: ${mode}.`,
+    changedByUs: (mode, ago) => `Vor ${ago} von Steamy Power geändert. Vorher: ${mode}.`,
+    changedByOther: (mode, ago) => `Vor ${ago} von SteamOS, der Firmware oder einem anderen Programm geändert, nicht von Steamy Power. Vorher: ${mode}.`,
     seconds: (n) => `${n} Sekunden`,
     minutes: (n) => `${n} Minuten`,
     hours: (n) => `${n} Stunden`,
@@ -492,7 +492,7 @@ export const de: Strings = {
     needsCustomHelp: "Stell die Gesamtleistung auf irgendetwas außer Automatisch, dann hört er zu.",
     refused: "Der Lüfterchip hat die neue Stufe abgelehnt.",
     refusedHelp: "Die Firmware hat den Lüfter. Starte das Gerät neu und versuch es noch einmal.",
-    contested: "Etwas nimmt Steamy Legion immer wieder den Lüfter weg.",
+    contested: "Etwas nimmt Steamy Power immer wieder den Lüfter weg.",
     contestedHelp: "Schalte andere Programme für Lüfter oder Leistung aus und versuch es noch einmal. Bis dahin hat die Firmware den Lüfter.",
     error: "Bei der Lüftersteuerung gab es einen Fehler, sie hat aufgehört.",
     errorHelp: "Die Firmware hat den Lüfter. Speichere unten einen Bericht.",
@@ -507,7 +507,7 @@ export const de: Strings = {
     windows: "Nutzt du auch Windows? Legion Space und andere Lüfterprogramme dort können sie angeschaltet lassen.",
     works: "Der Lüfter ist leise und tut, was man ihm sagt.",
     worksHelp: "Die Steuerung klappt gerade. Wenn der Lärm zurückkommt, mach den Test noch einmal, solange es laut ist.",
-    fixes: "Die Firmware lässt den Lüfter zu schnell laufen, und Steamy Legion kann ihn bremsen.",
+    fixes: "Die Firmware lässt den Lüfter zu schnell laufen, und Steamy Power kann ihn bremsen.",
     fixesHelp: "Wähle oben eine der Möglichkeiten.",
     stuck: "Gefunden: Lenovos volle Drehzahl war hängen geblieben.",
     stuckHelp: (from, to) => `Jetzt ist sie aus, und der Lüfter ging von ${from} auf ${to} RPM.`,
@@ -523,7 +523,7 @@ export const de: Strings = {
     nothing: (rpm) => `Nichts ändert diesen Lüfter. Er blieb in jedem Test bei etwa ${rpm} RPM.`,
     nothingHelp: "Die Stufen, die volle Drehzahl und die Leistungsmodi haben nichts geändert, der Lüfterchip nimmt also keine Befehle an. Ist der Lüfter im BIOS leise, dann ist er in Ordnung, und etwas bringt den Chip beim Start des Systems in diesen Zustand. Im gespeicherten Bericht steht, was dem Chip gesagt wurde.",
     ignored: "Der Lüfter reagiert auf manches, aber nicht auf seine Stufentabelle.",
-    ignoredHelp: "Der Lüfter selbst geht also, aber so, wie Steamy Legion ihn steuert, klappt es auf diesem Gerät nicht. Ein Bericht von einem zweiten, leisen Legion Go würde zeigen, ob es an diesem Gerät oder an diesem BIOS liegt.",
+    ignoredHelp: "Der Lüfter selbst geht also, aber so, wie Steamy Power ihn steuert, klappt es auf diesem Gerät nicht. Ein Bericht von einem zweiten, leisen Legion Go würde zeigen, ob es an diesem Gerät oder an diesem BIOS liegt.",
     early: "Der Test hat früher aufgehört. Alles ist wieder wie vorher.",
     earlyWhy: {
       temperature: "Das Gerät wurde zu warm. Lass es abkühlen und versuch es noch einmal.",
@@ -550,8 +550,8 @@ export const de: Strings = {
     savingTitle: (percent) => `Akku bei ${percent}%: Speichere dein Spiel`,
     saving: "Alles läuft auf niedrig, damit du mehr Zeit hast. Steck das Ladegerät ein, um zurückzukommen.",
     hot: (t) => `Dein Gerät hat seit 10 Sekunden ${t}°C. Probier etwas mit weniger Watt.`,
-    diagnosis: "Der Lüftertest ist fertig, und ein Bericht ist gespeichert. Öffne Steamy Legion, um ihn zu lesen.",
-    broken: "Der Lüfter dreht sich nicht. Öffne Steamy Legion und schau, was hilft.",
+    diagnosis: "Der Lüftertest ist fertig, und ein Bericht ist gespeichert. Öffne Steamy Power, um ihn zu lesen.",
+    broken: "Der Lüfter dreht sich nicht. Öffne Steamy Power und schau, was hilft.",
     stopped: (t) => `Der Lüfter steht bei ${t}°C still. Schließ das Spiel und lass es abkühlen.`,
     runsAgain: "Der Lüfter dreht sich wieder.",
     calmed: (from, to) => `Nach dem Ruhezustand hing der Lüfter bei ${from} RPM. Jetzt läuft er mit ${to} RPM.`,
@@ -560,7 +560,7 @@ export const de: Strings = {
     weakTitle: "Das Ladegerät ist zu schwach",
     weak: "Der Akku wird leerer, obwohl das Ladegerät steckt. Wähle weniger Watt oder nimm ein stärkeres Ladegerät.",
     gaveUpTitle: "Der Lüfter hört nicht",
-    gaveUp: "Die Firmware hat den Lüfter wieder. Öffne Steamy Legion, um zu sehen, warum.",
+    gaveUp: "Die Firmware hat den Lüfter wieder. Öffne Steamy Power, um zu sehen, warum.",
   },
 
   about: {
@@ -581,9 +581,9 @@ export const de: Strings = {
     translated: "Von einem Computer übersetzt. Klingt etwas komisch? Sag es uns auf GitHub.",
     thanks: "Kostenlos und quelloffen, BSD-3-Clause-Lizenz. Baut auf Ideen und Code von Legion of Fans von marcodifatta, SimpleDeckyTDP von Aarron Lee und Legion Go 2 Companion von Rayek auf, und auf dem, was für Decky Ally Companion auf echten Geräten gemessen wurde. Nicht von Valve oder vom Hersteller eines Handhelds.",
   },
-  sister: {
-    name: "Glowy Legion",
-    what: "Stick-Lichter, Tasten und Startvideos",
+  others: {
+    names: { glowy: "Glowy Lights", remappy: "Remappy Buttons" },
+    what: { glowy: "Stick-Lichter und Startvideos", remappy: "Rücktasten, Vibration und Touchpad" },
     whatDark: "Startvideos und das Mikrofon",
     get: "Holen",
     open: "Öffnen",
@@ -591,7 +591,12 @@ export const de: Strings = {
     busy: "Wird geladen",
     notOpen: "Sie startet noch. Versuch es gleich noch einmal.",
   },
-  credit: { by: "Erstellt von Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-legion" },
+  renamed: {
+    two: "Die App ist doppelt da, einmal mit dem alten Namen. Die alte wird gerade entfernt. Deine Einstellungen bleiben.",
+    stuck: "Die App ist doppelt da. Öffne die Einstellungen von Decky, dann „Plugins“, und deinstalliere Steamy Legion. Deine Einstellungen bleiben.",
+    list: "In Deckys eigener Liste steht noch Steamy Legion, bis du dein Handheld neu startest.",
+  },
+  credit: { by: "Erstellt von Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-power" },
   coffee: {
     title: "Spendier mir einen Kaffee",
     text: "Diese App ist kostenlos. Wenn du Danke sagen willst, halte die Kamera deines Handys auf den Code.",
@@ -600,7 +605,7 @@ export const de: Strings = {
 
   kid: {
     title: "Kindermodus",
-    about: "Sperrt mit einer PIN alle Einstellungen in dieser App, und in Glowy Legion, wenn du es hast. Spielen geht wie immer, und der Lüfter bleibt genauso sicher.",
+    about: "Sperrt mit einer PIN alle Einstellungen in dieser App, und in Glowy Lights und Remappy Buttons, wenn du sie hast. Spielen geht wie immer, und der Lüfter bleibt genauso sicher.",
     cannot: "Er kann niemanden daran hindern, die App in Decky zu entfernen oder den Desktop-Modus zu benutzen. Wird die App entfernt, ist auch die PIN weg.",
     on: "Der Kindermodus ist an",
     onHelp: "Gib die PIN ein, um etwas zu ändern",
@@ -621,7 +626,7 @@ export const de: Strings = {
     lockIt: "Jetzt sperren",
     wrong: "Das war nicht richtig. Versuch es noch einmal.",
     wait: (left) => `Zu viele Versuche. Warte ${left}.`,
-    forgot: "PIN vergessen? Bitte einen Erwachsenen, Steamy Legion in den Einstellungen von Decky zu entfernen und neu zu installieren. Gespeicherte Einstellungen lassen sich danach zurückholen.",
+    forgot: "PIN vergessen? Bitte einen Erwachsenen, Steamy Power in den Einstellungen von Decky zu entfernen und neu zu installieren. Gespeicherte Einstellungen lassen sich danach zurückholen.",
     different: "Das war nicht dasselbe. Fang noch einmal an.",
     failed: "Das hat nicht geklappt. Versuch es noch einmal.",
   },

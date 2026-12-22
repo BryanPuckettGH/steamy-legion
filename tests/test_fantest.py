@@ -736,6 +736,15 @@ def test_the_keeper_only_steers_what_it_recognizes(go2):
     assert go2.make().run() == "unreadable"
 
 
+@pytest.mark.parametrize("per_second,why", [(3, None), (-3, None), (12, "not_recognized")])
+def test_a_handheld_that_warms_up_is_still_recognized(go2, per_second, why):
+    """Somebody may start the test right after a game. No chip changes by 12 degrees every second."""
+    def warmer():
+        go2.chip.memory[0xC307] += per_second
+    go2.clock.each.append(warmer)
+    assert go2.make().look()[0] == why
+
+
 def test_the_apps_side_of_the_keeper(world, monkeypatch):
     """It only leaves wishes, reads the answers, and stops after three failures."""
     w = world(code="83N0")

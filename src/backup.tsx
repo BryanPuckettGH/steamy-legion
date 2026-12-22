@@ -29,7 +29,7 @@ function BackupModal({ state, closeModal, close, done }: { state: State; closeMo
     setPicked((old) => r.backups.find((b) => same(old, b)) ?? null);
   }, []);
   useEffect(() => {
-    const look = () => void refresh().catch((e) => console.error("Steamy Legion: no backups", e));
+    const look = () => void refresh().catch((e) => console.error("Steamy Power: no backups", e));
     look();
     const timer = setInterval(look, 4000);
     return () => clearInterval(timer);
@@ -39,7 +39,7 @@ function BackupModal({ state, closeModal, close, done }: { state: State; closeMo
       const r = await work;
       setNote(r ? good(r) : bad);
     } catch (e) {
-      console.error("Steamy Legion: backup failed", e);
+      console.error("Steamy Power: backup failed", e);
       setNote(bad);
     }
     setSure(false);

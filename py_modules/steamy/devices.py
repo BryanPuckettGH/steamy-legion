@@ -1,7 +1,7 @@
 """Which handheld is this? Reads the name the maker put in the BIOS, or takes the one that
 its owner picked by hand, because a modified BIOS or system can hide the name.
 
-Used unchanged by Steamy Legion and Glowy Legion. It only says who the device is,
+Used unchanged by Steamy Power, Glowy Lights and Remappy Buttons. It only says who the device is,
 never what an app may do with it: that is for each app to decide. A pick can be wrong, so
 an app must still look for the parts it wants to steer before it writes to them.
 """
@@ -10,6 +10,7 @@ import json
 import os
 
 DMI = "/sys/class/dmi/id/"
+PICKED = "legion-handheld.json"      # in Decky's settings folder. All our apps read it, so the name stays
 
 # By product name. Lenovo's are machine types, which no other device has.
 LENOVO = {
@@ -123,12 +124,12 @@ def detect(read, picked=None):
 
 
 class Picked:
-    """What was picked by hand, for both apps: one small file in Decky's settings folder,
+    """What was picked by hand, for all our apps: one small file in Decky's settings folder,
     next to the one of Kid Mode. It only counts on the device it was picked on, so a drive
     that moves to another handheld does not take the pick along."""
 
     def __init__(self, settings_root, read):
-        self.path = os.path.join(settings_root, "legion-handheld.json")
+        self.path = os.path.join(settings_root, PICKED)
         self.own = _by_itself(read)["id"]
         self.on = [(read(DMI + name) or "").strip() for name in ("sys_vendor", "product_name", "board_name")]
 
