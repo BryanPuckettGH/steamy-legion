@@ -2,7 +2,7 @@
 
 A [Decky Loader](https://decky.xyz/) plugin for the **original Lenovo Legion Go (83E1)** on SteamOS. Fan and power in one place, in plain English, and it never says the fan is fixed unless the measured RPM agrees.
 
-![Controlled together, controlled separately, and off](docs/images/panel.png)
+![Low watts on battery, full power plugged in, and fan and power picked separately](docs/images/panel.png)
 
 *Screenshots come from a simulated Legion Go, not a real one.*
 
@@ -53,7 +53,9 @@ It is always on and only reads. It writes down when the fan starts and stops roa
 
 ## What it does
 
-**One question first:** how do you want to control it?
+**On battery and plugged in** each have their own choices, for example low watts on the go and full power at the desk. Pick one at the top to see and change it; the one in use is marked. It switches by itself with the charger. Until you change something for one of them, both do the same.
+
+**Then one question:** how do you want to control it?
 
 - **Together:** pick the kind of game, and fan, power and light follow.
 - **Separately:** pick the fan (Quiet, Balanced, Loud) and the power (8, 15, 20 or 30 W, or your own watts) on their own, for example a quiet fan at 15 W, or full power on a dock with its own cooling. Either one can also be left to the device.
@@ -79,10 +81,10 @@ Only the settings that belong to the answer are shown. Picked while a game runs,
 - **Tries, then stops.** If the fan ignores it: rewrite the table, then release and retake the fan twice. After that the firmware gets the fan back and you are told what to do next.
 - **One owner for power.** SteamOS (default, the plugin never writes the watts or power mode) or Steamy Legion.
 - **Keeps the full speed override off**, if you ask it to, in case it returns after a restart or sleep.
-- **Per-game choices** for power, fan, graphics and processor.
+- **Choices per game, and for battery and charger** for power, fan, graphics and processor.
 - **Cleans up.** Turning a control off, disabling the plugin or uninstalling it puts back what was there before, and a crash is cleaned up at the next start.
 - **Names conflicts** with other fan and power tools.
-- **Optional:** charge limit, heat warning, lowering the watts when it stays hot, copying profiles from Legion of Fans or SimpleDeckyTDP.
+- **Optional:** charge limit, heat warning, lowering the watts when it stays hot.
 
 ## Safety
 

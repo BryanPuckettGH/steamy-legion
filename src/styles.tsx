@@ -47,6 +47,14 @@ const CSS = `
 .sl-tab.on { background: var(--accent); color: #0b1a24; }
 .sl-tab.gpfocus, .sl-tab:hover { outline: 2px solid #fff; }
 
+.sl-two { grid-template-columns: 1fr 1fr; }
+.sl-tab-name { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.sl-tab small { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; }
+
+.sl-credit { margin-top: 10px; padding: 10px; border-radius: 10px; text-align: center; font-size: 13px; font-weight: 600; border-top: 1px solid ${CARD_BORDER}; }
+.sl-credit small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: var(--accent); }
+.sl-credit.gpfocus, .sl-credit:hover { outline: 2px solid #fff; }
+
 .sl-group { margin-top: 14px; padding: 4px 2px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); border-bottom: 1px solid var(--accent-soft); }
 
 .sl-points { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0; }

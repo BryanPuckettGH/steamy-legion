@@ -167,7 +167,7 @@ def test_per_game_fan_and_tdp(world):
         await w.run(5)
         assert p.fan.requested == 0 and p.power.rails()["ppt_pl1_spl"] == 10
         again = main.cfg.load(main.SETTINGS)
-        assert again["profiles"]["730"]["fan"] == "loud"
+        assert again["sets"]["battery"]["profiles"]["730"]["fan"] == "loud"
     asyncio.run(go())
 
 
@@ -502,18 +502,18 @@ def test_power_and_fan_can_be_set_apart(world):
         await w.run(40)
         assert p.power.mode() == "balanced" and p.fan.requested == 20
         await p.set_setting("sync_fan", False)
-        assert p._fan_choice() == "balanced"            # nothing jumps
+        assert p.now.fan() == "balanced"            # nothing jumps
         await p.set_fan_preset("quiet")
         await w.run(40)
         assert p.power.mode() == "balanced" and p.fan.requested == 0
         await p.set_game_mode("full")
         await w.run(10)
-        assert p._fan_choice() == "quiet"
+        assert p.now.fan() == "quiet"
         assert p.power.rails() == {"ppt_pl3_fppt": 41, "ppt_pl2_sppt": 35, "ppt_pl1_spl": 30}
         await p.set_setting("sync_fan", True)
-        assert p._fan_choice() == "loud"
+        assert p.now.fan() == "loud"
         await p.set_game_mode("own")                    # own watts and own fan speed go together
-        assert p._control() == "separate" and p._fan_choice() == "loud"
+        assert p.now.control() == "separate" and p.now.fan() == "loud"
     asyncio.run(go())
 
 
@@ -527,13 +527,13 @@ def test_the_legion_button_steps_through_the_choices(world, only_custom):
         await w.run(5)
         put(w.root, MODE, "performance")
         await w.run(8)
-        assert p._power_choice() == "indie"             # just started: that is SteamOS, not a person
+        assert p.now.power() == "indie"             # just started: that is SteamOS, not a person
         await w.run(60)
         order = ["low-power", "balanced", "performance", "custom"]
         for want in ("middle", "aaa", "full", "indie", "middle"):
             put(w.root, MODE, order[(order.index(p.power.mode()) + 1) % 4])   # what the firmware does
             await w.run(8)
-            assert p._power_choice() == want and p.power_status == "ok"
+            assert p.now.power() == want and p.power_status == "ok"
     asyncio.run(go())
 
 
@@ -634,13 +634,13 @@ def test_one_question_decides_what_is_controlled(world):
         await p.set_game_mode("aaa")
         assert await shown() == ("together", "aaa")
         await p.set_control("separate")                 # starts from what was in force
-        assert await shown() == ("separate", "aaa") and p._fan_choice() == "loud"
+        assert await shown() == ("separate", "aaa") and p.now.fan() == "loud"
         await p.set_fan_preset("quiet")
         assert await shown() == ("separate", "aaa") and p.fan.requested == 0
         await p.set_power("own")
         await p.set_profile_value("tdp", 9)
         await w.run(6)
-        assert p.power.rails()["ppt_pl1_spl"] == 9 and p._fan_choice() == "quiet"
+        assert p.power.rails()["ppt_pl1_spl"] == 9 and p.now.fan() == "quiet"
         await p.set_control("together")                 # own watts turn into the closest choice
         assert await shown() == ("together", "indie") and p.power.mode() == "low-power"
         await p.set_control("separate")
@@ -653,7 +653,7 @@ def test_one_question_decides_what_is_controlled(world):
         await p.set_engine("gpu", "MAX")
         await p.set_control("off")
         assert await shown() == ("off", "off")
-        assert w.ec.switch() == 0 and not p.settings["gpu_enabled"] and w.sys.read(GPU) == "auto"
+        assert w.ec.switch() == 0 and not p.now["gpu_enabled"] and w.sys.read(GPU) == "auto"
         assert not await p.set_control("x") and not await p.set_power("x")
     asyncio.run(go())
 
@@ -664,9 +664,9 @@ def test_leaving_both_to_the_device_is_off(world):
         await p.set_control("separate")
         await p.set_fan_preset("device")
         await p.set_power("steamos")
-        assert p._control() == "off"
+        assert p.now.control() == "off"
         await p.set_control("separate")                 # and picking it again starts both
-        assert p.settings["fan_enabled"] and p.settings["power_owner"] == "app" and p._control() == "separate"
+        assert p.now["fan_enabled"] and p.now["power_owner"] == "app" and p.now.control() == "separate"
     asyncio.run(go())
 
 
@@ -696,13 +696,13 @@ def test_an_own_curve_is_kept_and_used(world):
         p = await w.start()
         await p.set_control("separate")
         mine = [10, 30, 35, 55, 90, 100]
-        assert await p.set_steps(mine) and p._fan_choice() == "balanced"      # drawing alone changes nothing
+        assert await p.set_steps(mine) and p.now.fan() == "balanced"      # drawing alone changes nothing
         assert await p.set_fan_preset("custom")
         await w.run(30)
         assert p.fan.requested == 10 and p.fan.status == "ok"
         await p.set_fan_preset("quiet")
         await p.set_fan_preset("custom")
-        assert p.settings["steps"] == mine
+        assert p.now["steps"] == mine
         await p.set_steps([0, 0, 0, 0, 0, 0])
-        assert p.settings["steps"][-1] == 100                                 # the safety limit stays
+        assert p.now["steps"][-1] == 100                                 # the safety limit stays
     asyncio.run(go())

@@ -22,17 +22,18 @@ export function engineChanged(state: State) {
 
 /** Graphics and processor. Own limits and options start from the values in force. */
 export function AdvancedPower({ state, act }: Props) {
-  const { settings: s, power } = state;
+  const { settings: s, power, source } = state;
   const p = power.profile;
-  const setP = (field: keyof Profile) => (v: unknown) => act(api.setProfileValue(field, v));
+  const setP = (field: keyof Profile) => (v: unknown) => act(api.setProfileValue(field, v, source.shown));
   const [lo, hi] = power.gpu_range;
   const { gpu, cpu } = engine(state);
+  const which = source.split ? `, ${T.source.names[source.shown]}` : "";
   const off = !state.supported;
   const low = state.game_mode === "indie" || (state.game_mode === "own" && p.tdp < 12);
   const wasted = gpu === "MAX" && low;
   return (
     <>
-      <Group title={A.groups.gpu}>
+      <Group title={A.groups.gpu + which}>
         <Note>{P.intro}</Note>
         <Row>
           <DropdownItem
@@ -42,7 +43,7 @@ export function AdvancedPower({ state, act }: Props) {
             rgOptions={options(P.gpuModes)}
             selectedOption={gpu}
             disabled={off}
-            onChange={(o) => act(api.setEngine("gpu", o.data))}
+            onChange={(o) => act(api.setEngine("gpu", o.data, source.shown))}
           />
         </Row>
         {gpu === "RANGE" && (
@@ -52,7 +53,7 @@ export function AdvancedPower({ state, act }: Props) {
           </>
         )}
       </Group>
-      <Group title={A.groups.cpu}>
+      <Group title={A.groups.cpu + which}>
         <Row>
           <DropdownItem
             label={P.cpu}
@@ -61,7 +62,7 @@ export function AdvancedPower({ state, act }: Props) {
             rgOptions={options(P.cpuModes)}
             selectedOption={cpu}
             disabled={off}
-            onChange={(o) => act(api.setEngine("cpu", o.data))}
+            onChange={(o) => act(api.setEngine("cpu", o.data, source.shown))}
           />
         </Row>
         {cpu === "manual" && (
@@ -96,13 +97,10 @@ export function AdvancedPower({ state, act }: Props) {
               label={A.smtSleep}
               help={A.smtSleepHelp}
               on={s.smt_before_sleep}
-              set={(v) => act(api.setSetting("smt_before_sleep", v))}
+              set={(v) => act(api.setSetting("smt_before_sleep", v, source.shown))}
             />
           </>
         )}
-      </Group>
-      <Group title={A.groups.ac}>
-        <Toggle label={A.ac} help={A.acHelp} on={s.ac_profiles} set={(v) => act(api.setSetting("ac_profiles", v))} />
       </Group>
     </>
   );
@@ -110,7 +108,7 @@ export function AdvancedPower({ state, act }: Props) {
 
 export function HeatGroup({ state, act }: Props) {
   const { settings: s } = state;
-  const set = (name: keyof Settings) => (v: unknown) => act(api.setSetting(name, v));
+  const set = (name: keyof Settings) => (v: unknown) => act(api.setSetting(name, v, state.source.shown));
   return (
     <Group title={A.groups.heat}>
       <Toggle label={A.heatCap} help={A.heatCapHelp(s.heat_cap_minutes)} on={s.heat_cap_enabled} set={set("heat_cap_enabled")} />

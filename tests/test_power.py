@@ -2,7 +2,8 @@ import json
 
 import pytest
 from fakes import legion_go, put
-from steamy import settings as cfg, system
+from steamy import hw, settings as cfg, system
+from steamy.choices import EMPTY, Choices
 from steamy.power import HeatCap, Power
 
 GPU = "/sys/class/drm/card0/device/power_dpm_force_performance_level"
@@ -103,32 +104,11 @@ def test_heat_cap():
 
 def test_settings_start_off_and_reject_junk():
     d = cfg.clean(None)
-    assert not any(d[k] for k in ("fan_enabled", "gpu_enabled", "cpu_enabled", "charge_limit", "heat_cap_enabled"))
-    assert d["power_owner"] == "steamos"
+    assert not any(d[k] for k in ("charge_limit", "heat_cap_enabled")) and d["sets"] == {"battery": None, "charger": None}
+    assert Choices(EMPTY).control() == "off"
     assert cfg.clean({"steps": "x", "preset": "silenziosa", "alert_temp": 500, "profiles": {"a": 1}}) == dict(d, alert_temp=95)
-    d["steps"].append(1)
-    assert len(cfg.DEFAULTS["steps"]) == 6
-
-
-def test_import(go, tmp_path):
-    _, p = go
-    root = tmp_path / "settings"
-    for name, data in {
-        "Legion of Fans": {"preset": "silenziosa", "steps": [15, 25, 45, 75, 100, 100], "enabled": True, "tdp_enabled": True,
-                           "tdp_profiles": {"default": {"tdp": 10, "powerGovernor": "performance"}, "730": {"tdp": 25, "gpuMode": "?"}}},
-        "SimpleDeckyTDP": {"enableTdpProfiles": True, "tdpProfiles": {
-            "default": {"tdp": 12, "smt": False, "powerControls": {"amd-pstate-epp": {"powerGovernor": "powersave", "epp": "power"}}}}},
-    }.items():
-        (root / name).mkdir(parents=True)
-        (root / name / "settings.json").write_text(json.dumps(data))
-    s = cfg.clean(None)
-    assert cfg.import_sources(str(root)) == ["Legion of Fans", "SimpleDeckyTDP"]
-    assert cfg.import_old(s, str(root), "Legion of Fans", p.current_profile()) == 2
-    assert s["preset"] == "quiet" and s["profiles"]["730"]["gpuMode"] == "BALANCE"
-    assert s["profiles"]["default"]["powerGovernor"] == "powersave"
-    assert cfg.import_old(s, str(root), "SimpleDeckyTDP", p.current_profile()) == 1
-    assert s["profiles"]["default"]["epp"] == "power" and s["profiles"]["default"]["tdp"] == 12
-    assert not s["fan_enabled"] and s["power_owner"] == "steamos"
+    assert cfg.clean({"sets": {"battery": 5, "charger": {"power": "x", "steps": "x"}, "z": {}}})["sets"] == {
+        "battery": None, "charger": EMPTY}
 
 
 def test_conflicts(go, tmp_path):
@@ -155,20 +135,49 @@ def test_easy_processor_choices(go):
     assert p.apply(dict(base, gpuMode="MAX"), only("gpu")) and s.read(GPU) == "high"
 
 
+def now(raw):
+    s = cfg.clean(raw)
+    assert cfg.clean(s) == s and s["sets"]["charger"] is None     # follows, and today's settings stay as they are
+    return s["sets"]["battery"]
+
+
 def test_settings_from_before_1_7_are_translated():
     old = {"power_owner": "linked", "preset": "cool", "cpu_enabled": True, "profiles": {
         "default": {"tdp": 12, "fan": None, "gpuMode": "FIXED", "fixedGpuFrequency": 1500},
         "730": {"tdp": 12, "fan": "silent", "gpuMode": "BATTERY"}}}
-    s = cfg.clean(old)
+    s = now(old)
     assert (s["power_owner"], s["power"], s["sync_fan"], s["preset"]) == ("app", "aaa", True, "loud")
     d, g = s["profiles"]["default"], s["profiles"]["730"]
     assert (g["power"], g["fan"], d["power"], d["cpuMode"]) == ("indie", "quiet", None, "manual")
     assert d["gpuMode"] == "RANGE" and d["minGpuFrequency"] == d["maxGpuFrequency"] == 1500
-    s = cfg.clean({"power_owner": "plugin", "preset": "max"})
+    s = now({"power_owner": "plugin", "preset": "max"})
     assert (s["power_owner"], s["power"], s["sync_fan"], s["preset"]) == ("app", "own", False, "loud")
-    assert cfg.clean(s) == s     # today's settings stay as they are
 
 
 def test_own_watts_in_sync_from_1_7_become_separate():
-    s = cfg.clean({"power_owner": "app", "power": "own", "sync_fan": True, "profiles": {"default": {"tdp": 9}}})
+    s = now({"power_owner": "app", "power": "own", "sync_fan": True, "profiles": {"default": {"tdp": 9}}})
     assert (s["power"], s["sync_fan"], s["preset"]) == ("own", False, "quiet")
+
+
+def test_charger_values_from_before_2_0_become_a_set():
+    old = {"fan_enabled": True, "power_owner": "app", "power": "own", "sync_fan": False, "ac_profiles": True,
+           "per_game": False, "profiles": {"default": {"tdp": 9}, "default-ac-power": {"tdp": 28}, "7": {"tdp": 12}}}
+    s = cfg.clean(old)
+    b, c = s["sets"]["battery"], s["sets"]["charger"]
+    assert (b["profiles"]["default"]["tdp"], c["profiles"]["default"]["tdp"], c["power"]) == (9, 28, "own")
+    assert set(b["profiles"]) == set(c["profiles"]) == {"default", "7"} and not s["per_game"]
+    assert cfg.clean(s) == s
+    assert cfg.clean(dict(old, ac_profiles=False))["sets"]["charger"] is None
+
+
+def test_any_mains_supply_counts_as_plugged_in(go):
+    s, _ = go
+    base = "/sys/class/power_supply"
+    assert not hw.plugged_in(s)
+    put(s.root, f"{base}/ADP1/type", "Mains")
+    put(s.root, f"{base}/ADP1/online", "1")
+    assert hw.plugged_in(s)
+    put(s.root, f"{base}/ADP1/online", "0")
+    put(s.root, f"{base}/usbc/type", "USB")       # a phone on a cable is no charger
+    put(s.root, f"{base}/usbc/online", "1")
+    assert not hw.plugged_in(s)

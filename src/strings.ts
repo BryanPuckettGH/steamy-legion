@@ -1,6 +1,6 @@
 // Every word the user can see lives in this file, so another language only needs
 // another copy of it.
-import type { Diagnosis, Fan, Num } from "./api";
+import type { Diagnosis, Fan, Num, Source, State } from "./api";
 
 const n = (v: Num | undefined) => (v == null ? "?" : v.toLocaleString("en-US"));
 
@@ -27,6 +27,9 @@ const STAGES: Record<string, string> = {
   mode_performance: "Performance mode",
 };
 
+const SOURCE_NAMES: Record<Source, string> = { battery: "On battery", charger: "Plugged in" };
+const otherSource = (s: Source): Source => (s === "battery" ? "charger" : "battery");
+
 export const T = {
   name: "Steamy Legion",
   loading: "Reading your Legion Go…",
@@ -38,7 +41,20 @@ export const T = {
     `${name} is also installed and can control ${controls}. Turn it off in Decky's plugin list so the two do not fight.`,
   foreignTable:
     "Another tool had already taken over the fan. It has been left alone. Picking a choice below replaces it.",
+  credit: { by: "Created by Bryan Puckett", link: "github.com/BryanPuckettGH/steamy-legion" },
   metrics: { cpu: "CPU", gpu: "GPU", fan: "Fan", power: "Power", board: "Board", ssd: "SSD", limit: "limit", asked: "asked" },
+
+  source: {
+    title: "Choices for",
+    order: ["battery", "charger"] as Source[],
+    names: SOURCE_NAMES,
+    inUse: "In use now",
+    about: ({ in_use, shown, follows, split }: State["source"]) =>
+      follows ? `The same as ${SOURCE_NAMES[otherSource(shown)]} until you change something below.`
+      : shown !== in_use ? `Not in use yet. It starts by itself when you ${in_use === "battery" ? "plug in" : "unplug"} the charger.`
+      : split ? `It switches by itself when you ${in_use === "battery" ? "plug in" : "unplug"} the charger.`
+      : `Used all the time. Tap ${SOURCE_NAMES[otherSource(shown)]} if you want something else there.`,
+  },
 
   control: {
     title: "How do you want to control it?",
@@ -82,6 +98,7 @@ export const T = {
 
   curve: {
     title: "Your own fan speeds",
+    titleFor: (source: string) => `Your own fan speeds: ${source}`,
     how: "Left is cool, right is hot. Drag a point up to make the fan faster at that temperature. With the controller, pick a temperature and press Y for faster or X for slower.",
     at: (t: number, v: number) => (v ? `At ${t}°C the fan runs at ${v}%` : `At ${t}°C the fan is off`),
     faster: "Faster",
@@ -115,8 +132,6 @@ export const T = {
     }),
     notReady: "The Lenovo power driver is not available, so the power cannot be set.",
     failed: "The last power change did not stick. The limit next to Power is what the device really uses.",
-    default: "Default",
-    defaultAc: "Default, plugged in",
     game: (g: string | null) => g ?? "this game",
     real: "Watts in use (steady / short / peak)",
     tdp: (w: number) => `${w} W`,
@@ -146,12 +161,12 @@ export const T = {
     intro: "Nothing here is needed for normal use.",
     pickSeparately: "Graphics and processor run on automatic. To change them, pick Separately at the top first.",
     changed: "Changed",
-    groups: { games: "Games", gpu: "Graphics", cpu: "Processor", ac: "Charger", heat: "Heat", fan: "Fan override", import: "Other tools", info: "Technical details" },
+    groups: { games: "Games", gpu: "Graphics", cpu: "Processor", source: "On battery and plugged in", heat: "Heat", fan: "Fan override", info: "Technical details" },
     perGame: "Remember choices per game",
     perGameHelp: "What you change while a game runs is saved for that game",
     resetGame: (g: string) => `Forget my choices for ${g}`,
-    ac: "Separate choices when plugged in",
-    acHelp: "Your own wattage, graphics and processor are saved separately for battery and charger",
+    follow: (s: Source) => `Use the same as ${SOURCE_NAMES[otherSource(s)]}`,
+    followHelp: (s: Source) => `Forgets the choices you made for ${SOURCE_NAMES[s]}`,
     gpuMin: (v: number) => `Never slower than ${v} MHz`,
     gpuMax: (v: number) => `Never faster than ${v} MHz`,
     smt: "Use all 16 threads",
@@ -216,9 +231,6 @@ export const T = {
     reportHelp: "Writes everything worth knowing to a text file. No typing.",
     reportSaved: (p: string) => `Saved to ${p}`,
     reportFailed: "The report could not be saved.",
-    import: (s: string) => `Copy my settings from ${s}`,
-    importHelp: "Copies profiles only. Nothing gets switched on.",
-    imported: (c: number | null) => (c == null ? "Nothing could be read." : `Copied ${c} profile${c === 1 ? "" : "s"}.`),
     lightTitle: "What the power light means",
     lights: [
       ["#4c8dff", "Blue: Quiet"],

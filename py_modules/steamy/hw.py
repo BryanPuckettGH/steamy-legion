@@ -195,6 +195,13 @@ def snapshot_diff(a, b):
             for off in sorted(a.keys() & b.keys()) if off not in RESTLESS and a[off] != b[off]]
 
 
+def plugged_in(s):
+    """The charger. Kernels name it differently, so any mains supply counts."""
+    supplies = s.glob("/sys/class/power_supply/*/online")
+    mains = [f for f in supplies if s.read(f.replace("/online", "/type")) in ("Mains", None)]
+    return any(s.read(f) == "1" for f in mains or supplies)
+
+
 def read_sensors(s):
     cpu, gpu, nvme, acpi, bath = (s.hwmon(n) for n in ("k10temp", "amdgpu", "nvme", "acpitz", "BATT"))
     bat = "/sys/class/power_supply/BATT"
@@ -216,7 +223,7 @@ def read_sensors(s):
         "battery_pct": s.int(f"{bat}/capacity"),
         "battery_status": status,
         "battery_w": bat_w,
-        "ac_online": s.read("/sys/class/power_supply/ACAD/online") == "1",
+        "ac_online": plugged_in(s),
     }
     # Never trust a sensor that returns nonsense: that counts as "cannot be read".
     temps = [t for t in (out["cpu_c"], out["gpu_c"]) if t is not None and 0 < t < 130]

@@ -129,6 +129,7 @@ const Press = ({ on, onPress, children }: { on?: boolean; onPress: () => void; c
 
 /** Steam hands `closeModal` to whatever is shown in a pop-up; `close` is ours, in case it does not. */
 function CurveModal({ first, closeModal, close, done }: { first: State; closeModal?: () => void; close: () => void; done: () => void }) {
+  const { source } = first;   // stays the same while this is open, also when the charger goes in
   const { step_temps: temps, presets, choice } = first.fan;
   const last = temps.length - 1;
   const [steps, setSteps] = useState(() => startCurve(first));
@@ -137,7 +138,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const timer = setInterval(() => {
-      api.getState().then((s) => setNow(s.sensors.control_temp ?? null), () => undefined);
+      api.getState(null).then((s) => setNow(s.sensors.control_temp ?? null), () => undefined);
     }, 2000);
     return () => clearInterval(timer);
   }, []);
@@ -148,7 +149,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
   const move = (i: number, v: number) => setSteps((old) => moveStep(old, i, v));
   const save = async () => {
     try {
-      const ok = (await api.setSteps(steps)) && (choice === "custom" || (await api.setFanPreset("custom")));
+      const ok = (await api.setSteps(steps, source.shown)) && (choice === "custom" || (await api.setFanPreset("custom", source.shown)));
       if (!ok) return setFailed(true);
       leave();
     } catch (e) {
@@ -159,7 +160,7 @@ function CurveModal({ first, closeModal, close, done }: { first: State; closeMod
   const risky = temps.find((t, i) => (t >= 80 && steps[i] < 50) || (t >= 70 && steps[i] < 30));
   return (
     <ConfirmModal
-      strTitle={C.title}
+      strTitle={source.split || !source.live ? C.titleFor(T.source.names[source.shown]) : C.title}
       strOKButtonText={C.save}
       strCancelButtonText={C.cancel}
       onOK={() => void save()}

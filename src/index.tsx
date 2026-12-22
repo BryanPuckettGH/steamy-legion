@@ -1,9 +1,9 @@
-import { ButtonItem, DropdownItem, Focusable, PanelSection, Router, staticClasses } from "@decky/ui";
+import { ButtonItem, DropdownItem, Focusable, Navigation, PanelSection, Router, staticClasses } from "@decky/ui";
 import { addEventListener, definePlugin, removeEventListener, toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FaBatteryThreeQuarters, FaChartArea, FaCheck, FaFan, FaSlidersH, FaStethoscope } from "react-icons/fa";
+import { FaBatteryThreeQuarters, FaChartArea, FaCheck, FaFan, FaPlug, FaSlidersH, FaStethoscope } from "react-icons/fa";
 import { version as BUILT } from "../package.json";
-import { api, type HistoryPoint, type State } from "./api";
+import { api, type HistoryPoint, type Source, type State } from "./api";
 import { CurveChart, HistoryChart, tempColor } from "./charts";
 import { openCurve } from "./curve";
 import { AdvancedPower, engineChanged, HeatGroup } from "./power";
@@ -16,19 +16,43 @@ const deg = (v: number | null | undefined) => (v == null ? "–" : `${Math.round
 const watts = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)} W`);
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+/** Before anything else: which of the two sets of choices is shown and changed below. */
+function SourceChoice({ state, show }: { state: State; show: (source: Source) => void }) {
+  const S = T.source;
+  const { in_use, shown } = state.source;
+  const icons = { battery: <FaBatteryThreeQuarters />, charger: <FaPlug /> };
+  return (
+    <Row>
+      <div className="sl-metric-label" style={{ paddingTop: 8 }}>{S.title}</div>
+      <Focusable className="sl-tabs sl-two" flow-children="horizontal">
+        {S.order.map((id) => (
+          <Focusable key={id} className={`sl-tab${shown === id ? " on" : ""}`} onActivate={() => show(id)} onClick={() => show(id)}>
+            <span className="sl-tab-name">
+              {icons[id]} {S.names[id]}
+            </span>
+            <small>{id === in_use ? S.inUse : "\u00a0"}</small>
+          </Focusable>
+        ))}
+      </Focusable>
+      <div className="sl-note">{S.about(state.source)}</div>
+      <div className="sl-line" />
+    </Row>
+  );
+}
+
 /** One question first. Only what its answer needs is shown below it. */
 function MainChoice({ state, act }: { state: State; act: Act }) {
   const C = T.control;
   const M = T.modes;
-  const { settings: s, power, control } = state;
-  const app = s.power_owner === "app";
+  const { settings: s, power, control, source } = state;
+  const app = source.live && s.power_owner === "app";   // the notes below are about the choices in use
   return (
     <>
       <Row>
         <div className="sl-metric-label" style={{ paddingTop: 8 }}>{C.title}</div>
         <Focusable className="sl-tabs" flow-children="horizontal">
           {C.list.map(([id, name]) => {
-            const pick = () => state.supported && void act(api.setControl(id));
+            const pick = () => state.supported && void act(api.setControl(id, source.shown));
             return (
               <Focusable key={id} className={`sl-tab${control === id ? " on" : ""}`} onActivate={pick} onClick={pick}>
                 {name}
@@ -44,7 +68,7 @@ function MainChoice({ state, act }: { state: State; act: Act }) {
       {app && !power.ready && <Note warn>{T.power.notReady}</Note>}
       {app && power.ready && power.status === "failed" && <Note warn>{T.power.failed}</Note>}
       {app && power.status === "contested" && <Note warn>{M.contested}</Note>}
-      {power.cap != null && <Note warn>{T.power.capped(power.cap)}</Note>}
+      {source.live && power.cap != null && <Note warn>{T.power.capped(power.cap)}</Note>}
       {app && s.fan_needs_custom && <Note>{M.needsCustom}</Note>}
       {app && state.legion_button && <Note>{M.button(state.legion_button)}</Note>}
     </>
@@ -60,7 +84,7 @@ function GameChoice({ state, act }: { state: State; act: Act }) {
       <Focusable className="sl-modes">
         {M.list.map(([id, color, text]) => {
           const on = state.game_mode === id;
-          const pick = () => void act(api.setGameMode(id));
+          const pick = () => void act(api.setGameMode(id, state.source.shown));
           return (
             <Focusable key={id} className={`sl-mode${on ? " on" : ""}`} onActivate={pick} onClick={pick}>
               <span className="sl-dot" style={{ background: color }} />
@@ -83,7 +107,7 @@ function GameChoice({ state, act }: { state: State; act: Act }) {
 function SeparateChoices({ state, act }: { state: State; act: Act }) {
   const F = T.fan;
   const P = T.power;
-  const { settings: s, fan, power } = state;
+  const { settings: s, fan, power, source } = state;
   const game = s.per_game && state.game.appid ? P.game(state.game.name) : null;
   const fanNow = s.fan_enabled ? fan.choice : "device";
   const powerNow = s.power_owner === "app" ? (state.game_mode ?? "middle") : "steamos";
@@ -106,13 +130,13 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
           disabled={!state.ec_ok}
           rgOptions={fans.map((k) => ({ data: k, label: F.names[k] }))}
           selectedOption={fanNow}
-          onChange={(o) => (o.data === "custom" ? edit() : act(api.setFanPreset(o.data)))}
+          onChange={(o) => (o.data === "custom" ? edit() : act(api.setFanPreset(o.data, source.shown)))}
         />
       </Row>
       {fanNow === "custom" && (
         <Row>
           <div className="sl-card" style={{ marginTop: 6 }}>
-            <CurveChart stepTemps={fan.step_temps} steps={s.steps} temp={state.sensors.control_temp} duty={fan.requested} />
+            <CurveChart stepTemps={fan.step_temps} steps={s.steps} temp={state.sensors.control_temp} duty={source.live ? fan.requested : null} />
           </div>
           <ButtonItem layout="below" onClick={edit}>
             {F.change}
@@ -126,7 +150,7 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
           description={P.about(power.full.ppt_pl3_fppt)[powerNow]}
           rgOptions={Object.keys(powers).map((k) => ({ data: k, label: powers[k] }))}
           selectedOption={powerNow}
-          onChange={(o) => act(api.setPower(o.data))}
+          onChange={(o) => act(api.setPower(o.data, source.shown))}
         />
       </Row>
       {powerNow === "own" && (
@@ -135,7 +159,7 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
           value={power.profile.tdp}
           min={power.tdp_range[0]}
           max={power.tdp_range[1]}
-          save={(v) => act(api.setProfileValue("tdp", v))}
+          save={(v) => act(api.setProfileValue("tdp", v, source.shown))}
         />
       )}
       {game && <Note>{P.savedFor(game)}</Note>}
@@ -144,21 +168,27 @@ function SeparateChoices({ state, act }: { state: State; act: Act }) {
 }
 
 function AdvancedSection({ state, act }: { state: State; act: Act }) {
-  const { settings: s, fan, info, control } = state;
+  const { settings: s, fan, info, control, source } = state;
   const A = T.advanced;
   const H = T.help;
-  const [note, setNote] = useState<string | null>(null);
-  const copy = (from: string) =>
-    act(api.importSettings(from).then((n) => setNote(H.imported(n)), () => setNote(H.imported(null))));
   return (
     <>
       <Note>{A.intro}</Note>
+      {source.split && (
+        <Group title={A.groups.source}>
+          <Row>
+            <ButtonItem layout="below" description={A.followHelp(source.shown)} onClick={() => act(api.followOther(source.shown))}>
+              {A.follow(source.shown)}
+            </ButtonItem>
+          </Row>
+        </Group>
+      )}
       {control !== "off" && (
         <Group title={A.groups.games}>
-          <Toggle label={A.perGame} help={A.perGameHelp} on={s.per_game} set={(v) => act(api.setSetting("per_game", v))} />
+          <Toggle label={A.perGame} help={A.perGameHelp} on={s.per_game} set={(v) => act(api.setSetting("per_game", v, state.source.shown))} />
           {state.power.has_game_profile && (
             <Row>
-              <ButtonItem layout="below" onClick={() => act(api.resetGameProfile())}>
+              <ButtonItem layout="below" onClick={() => act(api.resetGameProfile(source.shown))}>
                 {A.resetGame(T.power.game(state.game.name))}
               </ButtonItem>
             </Row>
@@ -175,21 +205,9 @@ function AdvancedSection({ state, act }: { state: State; act: Act }) {
             help={H.keepOffHelp}
             on={s.keep_override_off}
             disabled={!state.supported}
-            set={(v) => act(api.setSetting("keep_override_off", v))}
+            set={(v) => act(api.setSetting("keep_override_off", v, state.source.shown))}
           />
           {state.override_contested && <Note warn>{H.keepOffLost}</Note>}
-        </Group>
-      )}
-      {state.import_sources.length > 0 && (
-        <Group title={A.groups.import}>
-          {state.import_sources.map((src) => (
-            <Row key={src}>
-              <ButtonItem layout="below" description={H.importHelp} onClick={() => copy(src)}>
-                {H.import(src)}
-              </ButtonItem>
-            </Row>
-          ))}
-          {note && <Note>{note}</Note>}
         </Group>
       )}
       <Group title={A.groups.info}>
@@ -240,12 +258,12 @@ function BatterySection({ state, act }: { state: State; act: Act }) {
           help={!s.charge_limit && power.charge_type === "Long_Life" ? B.limitAlready : B.limitHelp}
           on={s.charge_limit}
           disabled={!state.supported}
-          set={(v) => act(api.setSetting("charge_limit", v))}
+          set={(v) => act(api.setSetting("charge_limit", v, state.source.shown))}
         />
       )}
-      <Toggle label={B.alert} help={B.alertHelp} on={s.alert_enabled} set={(v) => act(api.setSetting("alert_enabled", v))} />
+      <Toggle label={B.alert} help={B.alertHelp} on={s.alert_enabled} set={(v) => act(api.setSetting("alert_enabled", v, state.source.shown))} />
       {s.alert_enabled && (
-        <Slide label={B.alertTemp} value={s.alert_temp} min={70} max={95} save={(v) => act(api.setSetting("alert_temp", v))} />
+        <Slide label={B.alertTemp} value={s.alert_temp} min={70} max={95} save={(v) => act(api.setSetting("alert_temp", v, state.source.shown))} />
       )}
     </>
   );
@@ -314,14 +332,22 @@ function HelpSection({ state, act }: { state: State; act: Act }) {
   );
 }
 
+const openGitHub = () => {
+  Navigation.CloseSideMenus?.();
+  Navigation.NavigateToExternalWeb(`https://${T.credit.link}`);
+};
+
 function Content() {
   const [state, setState] = useState<State | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const tick = useRef(0);
+  const view = useRef<Source | null>(null);   // null: the choices in use, also when the charger goes in or out
   const update = useUpdate();
   const refresh = useCallback(async () => {
     try {
-      setState(await api.getState());
+      const asked = view.current;
+      const next = await api.getState(asked);
+      if (asked === view.current) setState(next);
       if (tick.current++ % 2 === 0) setHistory(await api.getHistory());
     } catch (e) {
       console.error("Steamy Legion: refresh failed", e);
@@ -332,6 +358,10 @@ function Content() {
     const timer = setInterval(refresh, 1000);
     return () => clearInterval(timer);
   }, [refresh]);
+  const show = (source: Source) => {
+    view.current = source === state?.source.in_use ? null : source;
+    void refresh();
+  };
   const act: Act = async (p) => {
     try {
       await p;
@@ -397,8 +427,10 @@ function Content() {
             </ButtonItem>
           </Row>
         )}
-        <MainChoice state={state} act={act} />
-        {fan.gave_up && s.fan_enabled && (
+        <SourceChoice state={state} show={show} />
+        {/* The key: a slider that still has to save does so before the other choices are shown. */}
+        <MainChoice key={state.source.shown} state={state} act={act} />
+        {fan.gave_up && state.source.live && s.fan_enabled && (
           <Row>
             <ButtonItem layout="below" onClick={() => act(api.retryFan())}>
               {T.fan.retry}
@@ -445,12 +477,18 @@ function Content() {
           title={T.advanced.title}
           hint={state.control === "separate" && engineChanged(state) ? T.advanced.changed : undefined}
         >
-          <AdvancedSection state={state} act={act} />
+          <AdvancedSection key={state.source.shown} state={state} act={act} />
         </Section>
         {!update.available && update.ui}
         <Note>
           {T.name} {state.version}
         </Note>
+        <Row>
+          <Focusable className="sl-credit" onActivate={openGitHub} onClick={openGitHub}>
+            {T.credit.by}
+            <small>{T.credit.link}</small>
+          </Focusable>
+        </Row>
       </PanelSection>
     </div>
   );

@@ -26,7 +26,6 @@ export type Settings = {
   cpu_enabled: boolean;
   charge_limit: boolean;
   per_game: boolean;
-  ac_profiles: boolean;
   smt_before_sleep: boolean;
   heat_cap_enabled: boolean;
   keep_override_off: boolean;
@@ -74,6 +73,9 @@ export type Fan = {
 
 export type UpdateCheck = { latest: string | null; available: boolean; error: string | null };
 export type UpdateFile = { error: string } | { error?: undefined; path: string; version: string; hash: string };
+
+/** Choices are kept for each of these. */
+export type Source = "battery" | "charger";
 
 export type State = {
   version: string;
@@ -126,32 +128,32 @@ export type State = {
   control: "together" | "separate" | "off";
   legion_button: "left" | "right" | null;
   chip_states: { loud?: string; quiet?: string };
-  import_sources: string[];
+  source: { in_use: Source; shown: Source; follows: boolean; split: boolean; live: boolean };
 };
 
 export type HistoryPoint = [number, Num, Num, Num];
 
 export const api = {
-  getState: callable<[], State>("get_state"),
+  getState: callable<[source: Source | null], State>("get_state"),
   getHistory: callable<[], HistoryPoint[]>("get_history"),
-  setSetting: callable<[name: keyof Settings, value: unknown], boolean>("set_setting"),
-  setFanPreset: callable<[name: string], boolean>("set_fan_preset"),
-  setSteps: callable<[steps: number[]], boolean>("set_steps"),
+  setSetting: callable<[name: keyof Settings, value: unknown, source: Source], boolean>("set_setting"),
+  setFanPreset: callable<[name: string, source: Source], boolean>("set_fan_preset"),
+  setSteps: callable<[steps: number[], source: Source], boolean>("set_steps"),
   retryFan: callable<[], boolean>("retry_fan"),
-  setGameMode: callable<[name: string], boolean>("set_game_mode"),
-  setControl: callable<[how: string], boolean>("set_control"),
-  setPower: callable<[name: string], boolean>("set_power"),
-  setEngine: callable<[part: "gpu" | "cpu", value: string], boolean>("set_engine"),
+  setGameMode: callable<[name: string, source: Source], boolean>("set_game_mode"),
+  setControl: callable<[how: string, source: Source], boolean>("set_control"),
+  setPower: callable<[name: string, source: Source], boolean>("set_power"),
+  setEngine: callable<[part: "gpu" | "cpu", value: string, source: Source], boolean>("set_engine"),
   checkUpdate: callable<[now: boolean], UpdateCheck>("check_update"),
   downloadUpdate: callable<[], UpdateFile>("download_update"),
   startDiagnosis: callable<[], string>("start_diagnosis"),
   stopDiagnosis: callable<[], boolean>("stop_diagnosis"),
   setFullSpeed: callable<[on: boolean], boolean>("set_full_speed"),
-  setProfileValue: callable<[field: keyof Profile, value: unknown], boolean>("set_profile_value"),
-  resetGameProfile: callable<[], boolean>("reset_game_profile"),
+  setProfileValue: callable<[field: keyof Profile, value: unknown, source: Source], boolean>("set_profile_value"),
+  resetGameProfile: callable<[source: Source], boolean>("reset_game_profile"),
   setRunningGame: callable<[appid: Num, name: string | null], boolean>("set_running_game"),
   resetStats: callable<[], boolean>("reset_stats"),
-  importSettings: callable<[source: string], number | null>("import_settings"),
+  followOther: callable<[source: Source], boolean>("follow_other"),
   saveReport: callable<[], string>("save_report"),
   onSuspend: callable<[], boolean>("on_suspend"),
   onResume: callable<[], boolean>("on_resume"),
