@@ -30,3 +30,21 @@ jobs:
       - run: bash scripts/package.sh
       - uses: actions/upload-artifact@v4
         with: { name: SteamyPower, path: out/SteamyPower.zip }
+  # Each new version also becomes a release, because GitHub counts how often a file of a release is
+  # downloaded. A release that is there is never touched: a file that is replaced counts from 0 again.
+  # The zip with the old name is left out: only installed copies need it, and they take it from main.
+  release:
+    needs: [test, build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(jq -r .version package.json)"
+          if gh release view "v$version" > /dev/null 2>&1; then echo "$version is already out."; exit 0; fi
+          jq -r --arg v "$version" '.[] | select(.version == $v) | .changes[] | "- " + .' changes.json > notes.md
+          gh release create "v$version" download/SteamyPower.zip --target "$GITHUB_SHA" --title "Steamy Power $version" --notes-file notes.md --latest
