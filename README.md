@@ -46,7 +46,7 @@ curl -fL https://raw.githubusercontent.com/BryanPuckettGH/steamy-power/main/inst
 
 **From the zip**, with nothing to type
 
-1. On the handheld, open [download/SteamyPower.zip](download/SteamyPower.zip) and press the download button. Do not unzip it.
+1. On the handheld, download [SteamyPower.zip](https://github.com/BryanPuckettGH/steamy-power/releases/latest/download/SteamyPower.zip). Do not unzip it.
 2. In Game Mode open Decky, go to its settings, General, and turn on Developer mode.
 3. In the new Developer tab choose **Install Plugin from ZIP File** and pick the file.
 
@@ -157,7 +157,7 @@ pnpm run typecheck
 pnpm run package   # the two zips in download/
 ```
 
-`download/SteamyPower.zip` is built by hand with the last command and committed, and so is `download/SteamyLegion.zip`: the same app under its old name, because copies installed under it accept nothing else (`rename.py` says why). Raise the version in `package.json` with each new one, and say what changed in `changes.json`, in plain words: once it is on `main`, every installed copy offers it as an update. GitHub runs the tests on every push, and one of them fails if the zips were not rebuilt.
+`download/SteamyPower.zip` is built by hand with the last command and committed, and so is `download/SteamyLegion.zip`: the same app under its old name, because copies installed under it accept nothing else (`rename.py` says why). Raise the version in `package.json` with each new one, and say what changed in `changes.json`, in plain words: once it is on `main`, every installed copy offers it as an update. GitHub runs the tests on every push, and one of them fails if the zips were not rebuilt. When they pass, GitHub also puts the zip out as a release. The install command and the download link take that one, because GitHub counts its downloads; the app itself reports nothing.
 
 | File | Holds |
 |---|---|
